@@ -1,16 +1,18 @@
 import React from 'react';
 import {
+  AlertTriangle,
   Check,
   Coins,
   Crown,
-  Flame,
   Loader2,
-  Shield,
+  Package,
+  Sparkles,
   Swords,
-  Target,
+  Wand2,
 } from 'lucide-react';
 import {
   PvEEnemyTier,
+  PvEShopDivision,
   PvETowerEnemyKeySprite,
   PvETowerEnemyOption,
 } from '../../../domain/models/pve';
@@ -19,77 +21,69 @@ import { BossAugmentCallout } from './TowerAugmentHud';
 
 interface TowerEnemyPickerProps {
   floor: number;
+  totalFloors: number;
   format: 'singles' | 'doubles';
   partySize: number;
   options: PvETowerEnemyOption[];
   selectedTier: PvEEnemyTier | null;
+  itemShopBlocked?: boolean;
+  itemShopBlockedBy?: string | null;
   onSelectTier: (tier: PvEEnemyTier) => void;
-  onHoverTier: (tier: PvEEnemyTier | null) => void;
+  onHoverDivision: (division: PvEShopDivision | null) => void;
   onStartBattle: () => void;
   starting: boolean;
   mutatingRun: boolean;
 }
 
-const TIER_UI: Record<
-  PvEEnemyTier,
+const DIVISION_UI: Record<
+  PvEShopDivision,
   {
+    title: string;
     borderSelected: string;
     borderIdle: string;
     bgSelected: string;
     accentText: string;
     Icon: React.ComponentType<{ className?: string }>;
-    multLabel: string;
   }
 > = {
-  easy: {
-    borderSelected: 'border-emerald-400',
-    borderIdle: 'border-[#252E3A] hover:border-emerald-500/60',
-    bgSelected: 'bg-emerald-500/10',
-    accentText: 'text-emerald-300',
-    Icon: Shield,
-    multLabel: '0,8x',
+  items: {
+    title: 'Loja de Itens',
+    borderSelected: 'border-amber-400',
+    borderIdle: 'border-[#252E3A] hover:border-amber-400/60',
+    bgSelected: 'bg-amber-500/10',
+    accentText: 'text-amber-300',
+    Icon: Package,
   },
-  normal: {
+  moves: {
+    title: 'Dojo de Golpes',
     borderSelected: 'border-[#38C8E8]',
     borderIdle: 'border-[#252E3A] hover:border-[#38C8E8]/60',
     bgSelected: 'bg-[#38C8E8]/10',
     accentText: 'text-[#38C8E8]',
-    Icon: Target,
-    multLabel: '1,0x',
+    Icon: Wand2,
   },
-  hard: {
-    borderSelected: 'border-rose-400',
-    borderIdle: 'border-[#252E3A] hover:border-rose-500/60',
-    bgSelected: 'bg-rose-500/10',
-    accentText: 'text-rose-300',
-    Icon: Flame,
-    multLabel: '1,35x',
-  },
-  milestone: {
-    borderSelected: 'border-amber-400',
-    borderIdle: 'border-amber-500/45 hover:border-amber-400',
-    bgSelected: 'bg-amber-500/10',
-    accentText: 'text-amber-300',
-    Icon: Crown,
-    multLabel: 'Marco',
+  abilities: {
+    title: 'Laboratório de Habilidades',
+    borderSelected: 'border-violet-400',
+    borderIdle: 'border-[#252E3A] hover:border-violet-400/60',
+    bgSelected: 'bg-violet-500/10',
+    accentText: 'text-violet-300',
+    Icon: Sparkles,
   },
 };
 
-const KeySpriteThumb: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => {
+const EnemySpriteTile: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => {
   const candidates = getPvESpriteCandidates(mon.dexNum, mon.species, mon.spriteId);
   const [idx, setIdx] = React.useState(0);
   const src = candidates[idx];
 
   return (
-    <div
-      className="w-12 h-12 rounded border border-[#222B36] bg-[#10151F] flex items-center justify-center shrink-0 overflow-hidden"
-      title={mon.species}
-    >
+    <div className="h-12 sm:h-13 rounded border border-[#1E2633] bg-[#10151F] flex items-center justify-center overflow-hidden p-1">
       {src ? (
         <img
           src={src}
           alt={mon.species}
-          className="w-11 h-11 object-contain"
+          className="w-10 h-10 sm:w-11 sm:h-11 object-contain"
           loading="lazy"
           onError={() => {
             if (idx + 1 < candidates.length) {
@@ -98,9 +92,7 @@ const KeySpriteThumb: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => {
           }}
         />
       ) : (
-        <span className="text-[10px] font-mono text-[#6E7C8C]">
-          {mon.species.slice(0, 3).toUpperCase()}
-        </span>
+        <span className="text-[10px] font-mono text-[#6E7C8C]">?</span>
       )}
     </div>
   );
@@ -108,20 +100,23 @@ const KeySpriteThumb: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => {
 
 export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   floor,
+  totalFloors,
   format,
   partySize,
   options,
   selectedTier,
+  itemShopBlocked = false,
+  itemShopBlockedBy = null,
   onSelectTier,
-  onHoverTier,
+  onHoverDivision,
   onStartBattle,
   starting,
   mutatingRun,
 }) => {
-  const isMilestoneFloor = options.length === 1 && options[0]?.isMilestone;
-  const activeOption = isMilestoneFloor
-    ? options[0]
-    : options.find((opt) => opt.tier === selectedTier) || null;
+  const isFinalFloor = floor >= totalFloors;
+  const isMilestoneFloor = options.some((opt) => opt.isMilestone);
+  const activeOption = options.find((opt) => opt.tier === selectedTier) || null;
+  const sharedBossAugment = options.find((opt) => opt.bossAugment)?.bossAugment || null;
 
   return (
     <section className="gls-panel overflow-hidden">
@@ -133,47 +128,46 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
         <div className="border-b border-[#222B36] pb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2
-              className="text-lg font-bold text-[#F0F2F5]"
+              className="text-lg font-bold text-[#F0F2F5] flex items-center gap-2"
               style={{ fontFamily: 'Space Grotesk, sans-serif' }}
             >
-              {isMilestoneFloor
-                ? `Chefe de Marco · Andar ${String(floor).padStart(2, '0')}`
-                : `Escolha seu Oponente · Andar ${String(floor).padStart(2, '0')}`}
+              <span>
+                Escolha sua Rota · Andar {String(floor).padStart(2, '0')}
+              </span>
+              {isMilestoneFloor && <Crown className="w-4 h-4 text-amber-400 shrink-0" />}
             </h2>
             <p className="text-xs text-[#8793A1]">
-              {isMilestoneFloor
-                ? 'Todos os caminhos convergem para o guardião do setor.'
-                : 'Avalie risco e recompensa pela especialidade, tipo dominante e sprites chave.'}
+              {isFinalFloor
+                ? 'Escolha um dos 3 desafiantes finais observando a recompensa e a equipe adversária.'
+                : 'Vencer dá 1× grátis da divisão escolhida + moedas extras para a Loja Bônus sorteada.'}
             </p>
           </div>
-          {!isMilestoneFloor && (
-            <span className="text-[11px] font-mono text-[#6E7C8C]">
-              3 opções · Global do Dia
-            </span>
-          )}
+          <span className="text-[11px] font-mono text-[#6E7C8C]">
+            3 rotas · Global do Dia
+          </span>
         </div>
 
         <div
-          className={`grid grid-cols-1 gap-3 ${
-            isMilestoneFloor ? 'max-w-xl' : 'md:grid-cols-3'
-          }`}
+          className="grid grid-cols-1 md:grid-cols-3 gap-3"
           data-testid="tower-enemy-options"
         >
           {options.map((opt) => {
-            const ui = TIER_UI[opt.tier] || TIER_UI.normal;
-            const TierIcon = ui.Icon;
-            const isSelected = isMilestoneFloor || selectedTier === opt.tier;
+            const div = opt.rewardShopDivision || 'moves';
+            const ui = DIVISION_UI[div] || DIVISION_UI.moves;
+            const RewardIcon = isFinalFloor ? Crown : ui.Icon;
+            const isSelected = selectedTier === opt.tier;
+            const isBlockedItemRoute = !isFinalFloor && div === 'items' && itemShopBlocked;
 
             return (
               <button
-                key={opt.tier}
+                key={`${div}-${opt.tier}`}
                 type="button"
                 disabled={starting || mutatingRun}
                 aria-pressed={isSelected}
-                onMouseEnter={() => onHoverTier(opt.tier)}
-                onMouseLeave={() => onHoverTier(null)}
-                onFocus={() => onHoverTier(opt.tier)}
-                onBlur={() => onHoverTier(null)}
+                onMouseEnter={() => onHoverDivision(div)}
+                onMouseLeave={() => onHoverDivision(null)}
+                onFocus={() => onHoverDivision(div)}
+                onBlur={() => onHoverDivision(null)}
                 onClick={() => onSelectTier(opt.tier)}
                 className={`text-left rounded border p-3.5 transition-colors duration-150 flex flex-col justify-between gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   isSelected
@@ -182,17 +176,32 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 }`}
               >
                 <div className="space-y-3">
+                  {/* Recompensa: Divisão da Loja desbloqueada + Moedas */}
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${ui.accentText}`}>
-                      <TierIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{opt.label}</span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold min-w-0 ${ui.accentText}`}
+                    >
+                      <RewardIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isFinalFloor ? 'Cúpula Final' : opt.rewardShopLabel || ui.title}
+                      </span>
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-300 tabular-nums">
-                      <Coins className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                      <Coins className="w-3.5 h-3.5" />
                       <span>+{opt.estimatedCoins}</span>
                     </span>
                   </div>
 
+                  {isBlockedItemRoute && (
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-amber-300/90">
+                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        Bloqueada por {itemShopBlockedBy || 'Augment'} (só moedas)
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Treinador */}
                   <div>
                     <div
                       className="text-sm font-bold text-[#F0F2F5] truncate"
@@ -205,57 +214,47 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-[11px] font-mono text-[#C3CCD6] space-y-1 border-t border-[#1D2430] pt-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#6E7C8C]">Especialidade</span>
-                      <span className="text-right truncate">{opt.specialty}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#6E7C8C]">Tipo dominante</span>
-                      <span className="text-right text-[#38C8E8]">{opt.dominantTypeLabel}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#6E7C8C]">Recompensa</span>
-                      <span className={`text-right tabular-nums ${ui.accentText}`}>
-                        {ui.multLabel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
+                  {/* Todos os Pokémon da equipe adversária (até 6) — apenas imagem */}
+                  <div className="space-y-1.5 border-t border-[#1D2430] pt-2.5">
                     <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#6E7C8C]">
-                      Sprites chave · equipe de {opt.teamSize}
+                      Equipe adversária ({opt.teamSize})
                     </div>
-                    <div className="flex items-center gap-2">
-                      {opt.keySprites.slice(0, 3).map((mon, idx) => (
-                        <KeySpriteThumb key={`${opt.tier}-${mon.species}-${idx}`} mon={mon} />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {opt.keySprites.slice(0, 6).map((mon, idx) => (
+                        <EnemySpriteTile key={`${div}-${mon.species}-${idx}`} mon={mon} />
                       ))}
                     </div>
                   </div>
                 </div>
 
-                {!isMilestoneFloor && (
-                  <div className="pt-2 border-t border-[#1D2430] flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#6E7C8C] truncate">{opt.difficultyLabel}</span>
-                    {isSelected ? (
-                      <span className={`inline-flex items-center gap-1 font-semibold ${ui.accentText}`}>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Selecionado</span>
-                      </span>
-                    ) : (
-                      <span className="text-[#C3CCD6] font-medium">Escolher</span>
-                    )}
-                  </div>
-                )}
+                <div className="pt-2 border-t border-[#1D2430] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#8793A1] truncate">
+                    {isFinalFloor
+                      ? 'Batalha decisiva'
+                      : isBlockedItemRoute
+                        ? 'Apenas moedas bônus'
+                        : `1× ${opt.rewardShopLabel || ui.title} grátis`}
+                  </span>
+                  {isSelected ? (
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold shrink-0 ${ui.accentText}`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Selecionado</span>
+                    </span>
+                  ) : (
+                    <span className="text-[#C3CCD6] font-medium shrink-0">Escolher</span>
+                  )}
+                </div>
               </button>
             );
           })}
         </div>
 
-        {isMilestoneFloor && activeOption?.bossAugment && (
+        {sharedBossAugment && (
           <BossAugmentCallout
-            bossAugment={activeOption.bossAugment}
-            bossName={activeOption.trainerName}
+            bossAugment={sharedBossAugment}
+            bossName={activeOption?.trainerName || `Desafiantes do Andar ${floor}`}
           />
         )}
 
@@ -263,9 +262,17 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           <div className="text-xs text-[#8793A1]">
             {activeOption
               ? format === 'doubles'
-                ? `${activeOption.trainerName} · Doubles (traz ${partySize}, escolhe 4) · derrota encerra a run.`
-                : `${activeOption.trainerName} · ${partySize}v${activeOption.teamSize} · derrota encerra a run.`
-              : 'Selecione Fácil, Normal ou Difícil para liberar a batalha.'}
+                ? `${activeOption.trainerName} · Doubles (traz ${partySize}, escolhe 4) · ${
+                    isFinalFloor
+                      ? 'batalha final da Torre.'
+                      : `vitória dá 1× ${activeOption.rewardShopLabel} grátis + moedas bônus.`
+                  }`
+                : `${activeOption.trainerName} · ${partySize}v${activeOption.teamSize} · ${
+                    isFinalFloor
+                      ? 'batalha final da Torre.'
+                      : `vitória dá 1× ${activeOption.rewardShopLabel} grátis + moedas bônus.`
+                  }`
+              : 'Selecione uma das 3 rotas acima para iniciar a batalha.'}
           </div>
 
           <button
@@ -284,8 +291,8 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 <Swords className="w-4 h-4" />
                 <span>
                   {activeOption
-                    ? `Desafiar ${activeOption.label} · Andar ${floor}`
-                    : `Escolha um oponente`}
+                    ? `Desafiar ${activeOption.trainerName} · Andar ${floor}`
+                    : 'Escolha uma rota'}
                 </span>
               </>
             )}

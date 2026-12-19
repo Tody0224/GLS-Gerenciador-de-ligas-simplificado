@@ -1,18 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Crown,
-  Flame,
   Package,
-  Shield,
   Sparkles,
-  Target,
+  Swords,
   Wand2,
 } from 'lucide-react';
 import {
   PvEEnemyTier,
   PvEShopDivision,
+  PvETowerEnemyOption,
   PvETowerMapNode,
 } from '../../../domain/models/pve';
 
@@ -21,50 +21,90 @@ interface TowerRouteMapProps {
   currentFloor: number;
   totalFloors: number;
   floorsCleared: number;
-  selectedEnemyTier?: PvEEnemyTier | null;
-  hoveredTier?: PvEEnemyTier | null;
+  enemyOptions?: PvETowerEnemyOption[];
+  selectedDivision?: PvEShopDivision | null;
+  hoveredDivision?: PvEShopDivision | null;
   onSelectTier?: (tier: PvEEnemyTier) => void;
-  onHoverTier?: (tier: PvEEnemyTier | null) => void;
+  onHoverDivision?: (division: PvEShopDivision | null) => void;
   interactive?: boolean;
   isVictory?: boolean;
   isDefeated?: boolean;
   compactOnMobile?: boolean;
 }
 
-const LANE_X: Record<'easy' | 'normal' | 'hard' | 'milestone', number> = {
-  easy: 34,
-  normal: 88,
-  hard: 142,
-  milestone: 88,
+const DIVISIONS: PvEShopDivision[] = ['items', 'moves', 'abilities'];
+
+const LANE_X: Record<PvEShopDivision, number> = {
+  items: 32,
+  moves: 88,
+  abilities: 144,
 };
 
-const ROW_HEIGHT = 40;
+const FLOOR_STEP = 56;
+const SHOP_OFFSET = 22;
+const TOP_PAD = 18;
 const SVG_WIDTH = 176;
 
-const TIER_STROKE: Record<PvEEnemyTier, string> = {
-  easy: '#34d399',
-  normal: '#38c8e8',
-  hard: '#fb7185',
-  milestone: '#fbbf24',
+const DIVISION_STYLE: Record<
+  PvEShopDivision,
+  {
+    stroke: string;
+    label: string;
+    shortLabel: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    textClass: string;
+    activeNodeClass: string;
+    clearedNodeClass: string;
+    idleCurrentNodeClass: string;
+    shopActiveClass: string;
+    shopClearedClass: string;
+  }
+> = {
+  items: {
+    stroke: '#fbbf24',
+    label: 'Loja de Itens',
+    shortLabel: 'Itens',
+    Icon: Package,
+    textClass: 'text-amber-300',
+    activeNodeClass: 'border-amber-400 bg-amber-500/20 text-amber-200 scale-110',
+    clearedNodeClass: 'border-amber-400 bg-amber-500/25 text-amber-200',
+    idleCurrentNodeClass: 'border-amber-500/55 bg-[#1B170E] text-amber-300',
+    shopActiveClass: 'border-amber-400 bg-amber-500/25 text-amber-200',
+    shopClearedClass: 'border-amber-400/80 bg-amber-500/20 text-amber-200',
+  },
+  moves: {
+    stroke: '#38c8e8',
+    label: 'Dojo de Golpes',
+    shortLabel: 'Golpes',
+    Icon: Wand2,
+    textClass: 'text-[#38C8E8]',
+    activeNodeClass: 'border-[#38C8E8] bg-[#38C8E8]/20 text-[#38C8E8] scale-110',
+    clearedNodeClass: 'border-[#38C8E8] bg-[#38C8E8]/25 text-[#38C8E8]',
+    idleCurrentNodeClass: 'border-[#38C8E8]/55 bg-[#0D1A24] text-[#38C8E8]',
+    shopActiveClass: 'border-[#38C8E8] bg-[#38C8E8]/25 text-[#38C8E8]',
+    shopClearedClass: 'border-[#38C8E8]/80 bg-[#38C8E8]/20 text-[#38C8E8]',
+  },
+  abilities: {
+    stroke: '#a78bfa',
+    label: 'Laboratório de Habilidades',
+    shortLabel: 'Habil.',
+    Icon: Sparkles,
+    textClass: 'text-violet-300',
+    activeNodeClass: 'border-violet-400 bg-violet-500/20 text-violet-200 scale-110',
+    clearedNodeClass: 'border-violet-400 bg-violet-500/25 text-violet-200',
+    idleCurrentNodeClass: 'border-violet-500/55 bg-[#161224] text-violet-300',
+    shopActiveClass: 'border-violet-400 bg-violet-500/25 text-violet-200',
+    shopClearedClass: 'border-violet-400/80 bg-violet-500/20 text-violet-200',
+  },
 };
 
-const TIER_NODE_LABEL: Record<PvEEnemyTier, string> = {
-  easy: 'Fácil',
-  normal: 'Normal',
-  hard: 'Difícil',
-  milestone: 'Marco',
-};
-
-const SHOP_META: Record<PvEShopDivision, { label: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  items: { label: 'Itens', Icon: Package },
-  moves: { label: 'Golpes', Icon: Wand2 },
-  abilities: { label: 'Habilidades', Icon: Sparkles },
-};
-
-const SECTOR_LABELS: Record<string, string> = {
-  summit: 'Cúpula · 11–15',
-  'high-tier': 'Alto Escalão · 6–10',
-  regional: 'Regional · 1–5',
+const getNodeDivision = (node: PvETowerMapNode): PvEShopDivision => {
+  const div = node.historyEntry?.shopDivision;
+  if (div === 'items' || div === 'moves' || div === 'abilities') return div;
+  const legacyTier = node.historyEntry?.tier;
+  if (legacyTier === 'easy') return 'items';
+  if (legacyTier === 'hard') return 'abilities';
+  return 'moves';
 };
 
 export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
@@ -72,68 +112,69 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   currentFloor,
   totalFloors,
   floorsCleared,
-  selectedEnemyTier = null,
-  hoveredTier = null,
+  enemyOptions = [],
+  selectedDivision = null,
+  hoveredDivision = null,
   onSelectTier,
-  onHoverTier,
+  onHoverDivision,
   interactive = false,
   isVictory = false,
   isDefeated = false,
   compactOnMobile = true,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const currentRowRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const safeNodes = mapNodes.length > 0 ? mapNodes : [];
   const orderedTopDown = [...safeNodes].sort((a, b) => b.floor - a.floor);
-  const remainingFloors = isVictory
-    ? 0
-    : Math.max(0, totalFloors - floorsCleared);
+  const remainingFloors = isVictory ? 0 : Math.max(0, totalFloors - floorsCleared);
+
+  const getBattleY = (floor: number) =>
+    TOP_PAD + 14 + (totalFloors - floor) * FLOOR_STEP;
+  const getShopY = (floor: number) => getBattleY(floor) - SHOP_OFFSET;
+
+  const svgHeight = Math.max(
+    FLOOR_STEP + TOP_PAD,
+    TOP_PAD + 14 + Math.max(0, totalFloors - 1) * FLOOR_STEP + 26
+  );
 
   useEffect(() => {
     const container = scrollRef.current;
     if (!container || safeNodes.length === 0) return;
     const frame = window.requestAnimationFrame(() => {
       const paddingTop = 12;
-      const rowCenterY = (totalFloors - currentFloor) * ROW_HEIGHT + ROW_HEIGHT / 2 + paddingTop;
-      const targetTop = Math.max(0, rowCenterY - container.clientHeight / 2);
+      const targetCenterY = getBattleY(currentFloor) + paddingTop - 10;
+      const targetTop = Math.max(0, targetCenterY - container.clientHeight / 2);
       container.scrollTop = targetTop;
     });
     return () => window.cancelAnimationFrame(frame);
   }, [currentFloor, totalFloors, safeNodes.length, mobileOpen]);
 
-  const getYForFloor = (floor: number) => {
-    const idxFromTop = totalFloors - floor;
-    return idxFromTop * ROW_HEIGHT + ROW_HEIGHT / 2;
-  };
+  const activeHighlightDiv = hoveredDivision || selectedDivision;
 
-  const getNodeCenterX = (node: PvETowerMapNode, tier?: PvEEnemyTier | null) => {
-    if (node.isMilestone) return LANE_X.milestone;
-    if (tier && tier !== 'milestone') return LANE_X[tier];
-    if (node.historyEntry?.tier && node.historyEntry.tier !== 'milestone') {
-      return LANE_X[node.historyEntry.tier];
+  const optionByDivision = new Map<PvEShopDivision, PvETowerEnemyOption>();
+  enemyOptions.forEach((opt) => {
+    optionByDivision.set(opt.rewardShopDivision, opt);
+  });
+
+  const handleSelectLane = (div: PvEShopDivision) => {
+    if (!onSelectTier) return;
+    const opt = optionByDivision.get(div);
+    if (opt) {
+      onSelectTier(opt.tier);
     }
-    return LANE_X.normal;
-  };
-
-  const activeHighlightTier = hoveredTier || selectedEnemyTier;
-  const svgHeight = Math.max(ROW_HEIGHT, orderedTopDown.length * ROW_HEIGHT);
-
-  const renderTierGlyph = (tier: PvEEnemyTier, className = 'w-3 h-3') => {
-    if (tier === 'milestone') return <Crown className={className} />;
-    if (tier === 'easy') return <Shield className={className} />;
-    if (tier === 'hard') return <Flame className={className} />;
-    return <Target className={className} />;
   };
 
   const mapBody = (
     <div
       ref={scrollRef}
-      className="relative max-h-[420px] lg:max-h-[468px] overflow-y-auto px-2 py-3"
+      className="relative max-h-[360px] lg:max-h-[390px] overflow-y-auto px-2 py-3"
       data-testid="tower-route-map"
     >
-      <div className="relative mx-auto" style={{ height: svgHeight, width: '100%', maxWidth: 268 }}>
+      <div
+        className="relative mx-auto"
+        style={{ height: svgHeight, width: '100%', maxWidth: 268 }}
+      >
         <svg
           width={SVG_WIDTH}
           height={svgHeight}
@@ -141,234 +182,325 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
           className="absolute left-8 top-0 pointer-events-none"
           aria-hidden="true"
         >
-          {orderedTopDown.map((upper) => {
-            if (upper.floor <= 1) return null;
-            const lower = safeNodes.find((n) => n.floor === upper.floor - 1);
-            if (!lower) return null;
-            const yUpper = getYForFloor(upper.floor);
-            const yLower = getYForFloor(lower.floor);
-            const midY = (yUpper + yLower) / 2;
+          {orderedTopDown.map((node) => {
+            const f = node.floor;
+            const yBattle = getBattleY(f);
+            const hasShopAbove = f < totalFloors;
+            const yShop = getShopY(f);
+            const upperNode = hasShopAbove ? safeNodes.find((n) => n.floor === f + 1) : null;
+            const yNextBattle = upperNode ? getBattleY(f + 1) : null;
 
-            const isClearedEdge = upper.state === 'cleared' && lower.state === 'cleared';
-            const isActiveIncoming =
-              upper.state === 'current' &&
-              (lower.state === 'cleared' || lower.floor === currentFloor - 1);
+            const isCleared = node.state === 'cleared';
+            const isCurrent = node.state === 'current';
+            const clearedDiv = isCleared ? getNodeDivision(node) : null;
 
             const drawCurve = (
               key: string,
               x1: number,
+              y1: number,
               x2: number,
+              y2: number,
               stroke: string,
               width: number,
               opacity: number,
               dashed = false
-            ) => (
-              <path
-                key={key}
-                d={`M ${x1} ${yLower} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${yUpper}`}
-                fill="none"
-                stroke={stroke}
-                strokeWidth={width}
-                strokeOpacity={opacity}
-                strokeDasharray={dashed ? '3 4' : undefined}
-                strokeLinecap="round"
-              />
-            );
-
-            if (isClearedEdge) {
-              const xLower = getNodeCenterX(lower);
-              const xUpper = getNodeCenterX(upper);
-              const edgeColor =
-                upper.historyEntry?.tier ? TIER_STROKE[upper.historyEntry.tier] : '#38c8e8';
+            ) => {
+              const midY = (y1 + y2) / 2;
               return (
-                <g key={`edge-${upper.floor}`}>
-                  {drawCurve(`c-${upper.floor}`, xLower, xUpper, edgeColor, 2.25, 0.9)}
-                </g>
+                <path
+                  key={key}
+                  d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={width}
+                  strokeOpacity={opacity}
+                  strokeDasharray={dashed ? '3 4' : undefined}
+                  strokeLinecap="round"
+                />
               );
-            }
-
-            if (isActiveIncoming) {
-              const xLower = getNodeCenterX(lower);
-              const targetTiers: PvEEnemyTier[] = upper.isMilestone
-                ? ['milestone']
-                : ['easy', 'normal', 'hard'];
-              return (
-                <g key={`active-${upper.floor}`}>
-                  {targetTiers.map((t) => {
-                    const isFocused = activeHighlightTier === t || upper.isMilestone;
-                    const xUpper = LANE_X[t];
-                    return drawCurve(
-                      `a-${upper.floor}-${t}`,
-                      xLower,
-                      xUpper,
-                      isFocused ? TIER_STROKE[t] : '#384658',
-                      isFocused ? 2.2 : 1.3,
-                      isFocused ? 0.95 : 0.45,
-                      !isFocused
-                    );
-                  })}
-                </g>
-              );
-            }
-
-            const upperLanes: PvEEnemyTier[] = upper.isMilestone
-              ? ['milestone']
-              : ['easy', 'normal', 'hard'];
-            const lowerLanes: PvEEnemyTier[] = lower.isMilestone
-              ? ['milestone']
-              : ['easy', 'normal', 'hard'];
-
-            const pairs: Array<[number, number]> = [];
-            if (upper.isMilestone) {
-              lowerLanes.forEach((lt) => pairs.push([LANE_X[lt], LANE_X.milestone]));
-            } else if (lower.isMilestone) {
-              upperLanes.forEach((ut) => pairs.push([LANE_X.milestone, LANE_X[ut]]));
-            } else {
-              pairs.push([LANE_X.easy, LANE_X.easy]);
-              pairs.push([LANE_X.normal, LANE_X.normal]);
-              pairs.push([LANE_X.hard, LANE_X.hard]);
-            }
+            };
 
             return (
-              <g key={`up-${upper.floor}`}>
-                {pairs.map(([x1, x2], idx) =>
-                  drawCurve(`u-${upper.floor}-${idx}`, x1, x2, '#222b36', 1.1, 0.75, true)
-                )}
+              <g key={`edges-${f}`}>
+                {/* 1. Conector vertical curto: Batalha do andar f -> Momento de Loja do andar f */}
+                {hasShopAbove &&
+                  DIVISIONS.map((div) => {
+                    const x = LANE_X[div];
+                    const isClearedPath = isCleared && clearedDiv === div;
+                    const isFocusedPath = isCurrent && activeHighlightDiv === div;
+                    if (isClearedPath) {
+                      return (
+                        <line
+                          key={`b2s-${f}-${div}`}
+                          x1={x}
+                          y1={yBattle}
+                          x2={x}
+                          y2={yShop}
+                          stroke={DIVISION_STYLE[div].stroke}
+                          strokeWidth={2.2}
+                          strokeOpacity={0.92}
+                          strokeLinecap="round"
+                        />
+                      );
+                    }
+                    if (isFocusedPath) {
+                      return (
+                        <line
+                          key={`b2s-${f}-${div}`}
+                          x1={x}
+                          y1={yBattle}
+                          x2={x}
+                          y2={yShop}
+                          stroke={DIVISION_STYLE[div].stroke}
+                          strokeWidth={2.1}
+                          strokeOpacity={0.95}
+                          strokeLinecap="round"
+                        />
+                      );
+                    }
+                    return (
+                      <line
+                        key={`b2s-${f}-${div}`}
+                        x1={x}
+                        y1={yBattle}
+                        x2={x}
+                        y2={yShop}
+                        stroke={isCurrent ? '#384658' : '#222b36'}
+                        strokeWidth={1.15}
+                        strokeOpacity={isCurrent ? 0.65 : 0.55}
+                        strokeDasharray="2 3"
+                      />
+                    );
+                  })}
+
+                {/* 2. Bifurcação: Momento de Loja do andar f -> 3 batalhas do andar f+1 */}
+                {hasShopAbove && yNextBattle !== null && upperNode && (() => {
+                  if (isCleared && clearedDiv && upperNode.state === 'cleared') {
+                    const nextDiv = getNodeDivision(upperNode);
+                    return drawCurve(
+                      `s2n-c-${f}`,
+                      LANE_X[clearedDiv],
+                      yShop,
+                      LANE_X[nextDiv],
+                      yNextBattle,
+                      DIVISION_STYLE[nextDiv].stroke,
+                      2.2,
+                      0.9
+                    );
+                  }
+
+                  if (isCleared && clearedDiv && upperNode.state === 'current') {
+                    return DIVISIONS.map((targetDiv) => {
+                      const isFocused = activeHighlightDiv === targetDiv;
+                      return drawCurve(
+                        `s2n-a-${f}-${targetDiv}`,
+                        LANE_X[clearedDiv],
+                        yShop,
+                        LANE_X[targetDiv],
+                        yNextBattle,
+                        isFocused ? DIVISION_STYLE[targetDiv].stroke : '#384658',
+                        isFocused ? 2.2 : 1.25,
+                        isFocused ? 0.95 : 0.48,
+                        !isFocused
+                      );
+                    });
+                  }
+
+                  if (isCurrent && activeHighlightDiv) {
+                    return DIVISIONS.map((targetDiv) =>
+                      drawCurve(
+                        `s2n-p-${f}-${targetDiv}`,
+                        LANE_X[activeHighlightDiv],
+                        yShop,
+                        LANE_X[targetDiv],
+                        yNextBattle,
+                        DIVISION_STYLE[activeHighlightDiv].stroke,
+                        1.3,
+                        0.42,
+                        true
+                      )
+                    );
+                  }
+
+                  return DIVISIONS.map((div) =>
+                    drawCurve(
+                      `s2n-u-${f}-${div}`,
+                      LANE_X[div],
+                      yShop,
+                      LANE_X[div],
+                      yNextBattle,
+                      '#222b36',
+                      1.05,
+                      0.5,
+                      true
+                    )
+                  );
+                })()}
               </g>
             );
           })}
         </svg>
 
         {orderedTopDown.map((node) => {
+          const f = node.floor;
           const isCurrent = node.state === 'current';
           const isCleared = node.state === 'cleared';
-          const isSectorTop = node.floor === 15 || node.floor === 10 || node.floor === 5;
-          const shopDivision = node.historyEntry?.shopDivision;
-          const ShopIcon = shopDivision ? SHOP_META[shopDivision].Icon : null;
-          const lanes: PvEEnemyTier[] = node.isMilestone
-            ? ['milestone']
-            : ['easy', 'normal', 'hard'];
+          const clearedDiv = isCleared ? getNodeDivision(node) : null;
+          const yBattle = getBattleY(f);
+          const hasShopAbove = f < totalFloors;
+          const yShop = getShopY(f);
 
           return (
-            <div
-              key={node.floor}
-              ref={isCurrent ? currentRowRef : undefined}
-              className="absolute left-0 right-0 flex items-center"
-              style={{
-                top: (totalFloors - node.floor) * ROW_HEIGHT,
-                height: ROW_HEIGHT,
-              }}
-            >
-              <div className="w-8 pr-1 flex flex-col items-end justify-center shrink-0 leading-none">
-                <span
-                  className={`font-mono text-[10px] tabular-nums ${
-                    isCurrent
-                      ? 'text-[#38C8E8] font-bold'
-                      : isCleared
-                        ? 'text-[#C3CCD6]'
-                        : 'text-[#637080]'
-                  }`}
+            <React.Fragment key={`floor-${f}`}>
+              {/* Momento de Loja Pós-Vitória do Andar f (acima da batalha) */}
+              {hasShopAbove && (
+                <div
+                  className="absolute left-0 right-0 flex items-center pointer-events-none"
+                  style={{ top: yShop - 10, height: 20 }}
                 >
-                  {String(node.floor).padStart(2, '0')}
-                </span>
-                {node.hasAugment && (
+                  <div className="w-8 pr-1 shrink-0" />
+                  <div className="relative h-full shrink-0" style={{ width: SVG_WIDTH }}>
+                    {DIVISIONS.map((div) => {
+                      const style = DIVISION_STYLE[div];
+                      const ShopIcon = style.Icon;
+                      const isShopCleared = isCleared && clearedDiv === div;
+                      const isShopFocused = isCurrent && activeHighlightDiv === div;
+                      const isVisibleStrong = isShopCleared || isShopFocused;
+
+                      const badgeClass = isShopCleared
+                        ? style.shopClearedClass
+                        : isShopFocused
+                          ? style.shopActiveClass
+                          : isCurrent
+                            ? 'border-[#334154] bg-[#0D131D] text-[#8793A1]'
+                            : 'border-[#253040] bg-[#0B1018] text-[#607082]';
+
+                      return (
+                        <div
+                          key={`shop-${f}-${div}`}
+                          title={`${style.label} · desbloqueada ao vencer esta rota no Andar ${f}`}
+                          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-sm border flex items-center justify-center transition-transform duration-150 ${
+                            isVisibleStrong ? 'w-5 h-5' : 'w-4 h-4'
+                          } ${badgeClass}`}
+                          style={{ left: LANE_X[div] }}
+                        >
+                          <ShopIcon className={isVisibleStrong ? 'w-2.5 h-2.5' : 'w-2 h-2'} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex-1 min-w-0 pl-1 flex items-center">
+                    {isCurrent && activeHighlightDiv ? (
+                      <span
+                        className={`text-[8px] font-mono uppercase tracking-[0.04em] truncate ${DIVISION_STYLE[activeHighlightDiv].textClass}`}
+                      >
+                        + {DIVISION_STYLE[activeHighlightDiv].shortLabel}
+                      </span>
+                    ) : isCleared && clearedDiv ? (
+                      <span className="text-[8px] font-mono text-[#6E7C8C] truncate">
+                        Loja
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {/* Linha de Batalha do Andar f (sempre 3 opções) */}
+              <div
+                className="absolute left-0 right-0 flex items-center"
+                style={{ top: yBattle - 14, height: 28 }}
+              >
+                <div className="w-8 pr-1 flex flex-col items-end justify-center shrink-0 leading-none">
                   <span
-                    className="text-[8px] font-mono text-amber-300 mt-0.5"
-                    title={`Escolha de Augment no Andar ${node.floor}`}
-                  >
-                    AUG
-                  </span>
-                )}
-              </div>
-
-              <div className="relative h-full shrink-0" style={{ width: SVG_WIDTH }}>
-                {lanes.map((tier) => {
-                  const chosenPast = isCleared && (
-                    node.isMilestone
-                      ? true
-                      : (node.historyEntry?.tier || 'normal') === tier
-                  );
-                  const isSelectedHere = isCurrent && selectedEnemyTier === tier;
-                  const isHoveredHere = isCurrent && hoveredTier === tier;
-                  const isClickable = interactive && isCurrent && Boolean(onSelectTier);
-                  const xCenter = LANE_X[tier];
-
-                  const nodeColorClass = chosenPast
-                    ? tier === 'easy'
-                      ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                      : tier === 'hard'
-                        ? 'border-rose-400 bg-rose-500/25 text-rose-200'
-                        : tier === 'milestone'
-                          ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                          : 'border-[#38C8E8] bg-[#38C8E8]/25 text-[#38C8E8]'
-                    : isSelectedHere || isHoveredHere
-                      ? tier === 'easy'
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200 scale-110'
-                        : tier === 'hard'
-                          ? 'border-rose-400 bg-rose-500/20 text-rose-200 scale-110'
-                          : tier === 'milestone'
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200 scale-110'
-                            : 'border-[#38C8E8] bg-[#38C8E8]/20 text-[#38C8E8] scale-110'
-                      : isCurrent
-                        ? tier === 'easy'
-                          ? 'border-emerald-500/55 bg-[#0F1B18] text-emerald-300'
-                          : tier === 'hard'
-                            ? 'border-rose-500/55 bg-[#1D1216] text-rose-300'
-                            : tier === 'milestone'
-                              ? 'border-amber-400/70 bg-[#1D1910] text-amber-300'
-                              : 'border-[#38C8E8]/60 bg-[#0D1A24] text-[#38C8E8]'
+                    className={`font-mono text-[10px] tabular-nums inline-flex items-center gap-0.5 ${
+                      isCurrent
+                        ? 'text-[#38C8E8] font-bold'
                         : isCleared
-                          ? 'border-[#1E2633] bg-[#0A0E14] text-[#394554] opacity-40'
-                          : isDefeated && node.floor === currentFloor
-                            ? 'border-rose-500/45 bg-[#191114] text-rose-300/70'
-                            : 'border-[#252E3A] bg-[#0C1017] text-[#556272]';
-
-                  const sizeClass = node.isMilestone ? 'w-7 h-7' : isCurrent || chosenPast ? 'w-6 h-6' : 'w-5 h-5';
-
-                  return (
-                    <button
-                      key={`${node.floor}-${tier}`}
-                      type="button"
-                      disabled={!isClickable}
-                      aria-label={`Andar ${node.floor} · ${TIER_NODE_LABEL[tier]}${chosenPast ? ' (vencido)' : isCurrent ? ' (atual)' : ''}`}
-                      onMouseEnter={isClickable ? () => onHoverTier?.(tier) : undefined}
-                      onMouseLeave={isClickable ? () => onHoverTier?.(null) : undefined}
-                      onFocus={isClickable ? () => onHoverTier?.(tier) : undefined}
-                      onBlur={isClickable ? () => onHoverTier?.(null) : undefined}
-                      onClick={isClickable ? () => onSelectTier?.(tier) : undefined}
-                      className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border flex items-center justify-center transition-transform duration-150 ${sizeClass} ${nodeColorClass} ${
-                        isClickable ? 'cursor-pointer hover:scale-110' : 'cursor-default'
-                      }`}
-                      style={{ left: xCenter }}
+                          ? 'text-[#C3CCD6]'
+                          : 'text-[#637080]'
+                    }`}
+                  >
+                    {node.isMilestone && (
+                      <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                    )}
+                    <span>{String(f).padStart(2, '0')}</span>
+                  </span>
+                  {node.hasAugment && (
+                    <span
+                      className="text-[8px] font-mono text-amber-300 mt-0.5"
+                      title={`Escolha de Augment no Andar ${f}`}
                     >
-                      {renderTierGlyph(tier, node.isMilestone ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5')}
-                    </button>
-                  );
-                })}
-              </div>
+                      AUG
+                    </span>
+                  )}
+                </div>
 
-              <div className="flex-1 min-w-0 pl-1 flex items-center gap-1">
-                {ShopIcon && shopDivision ? (
-                  <span
-                    className="inline-flex items-center gap-0.5 text-[9px] font-mono text-[#8793A1]"
-                    title={`Loja escolhida: ${SHOP_META[shopDivision].label}`}
-                  >
-                    <ShopIcon className="w-2.5 h-2.5 text-[#38C8E8]" />
-                  </span>
-                ) : isCurrent ? (
-                  <span className="text-[9px] font-mono uppercase tracking-[0.04em] text-[#38C8E8] truncate">
-                    Atual
-                  </span>
-                ) : isSectorTop ? (
-                  <span
-                    className="text-[8px] font-mono text-[#6E7C8C] truncate"
-                    title={SECTOR_LABELS[node.sectorId] || node.sectorName}
-                  >
-                    Marco
-                  </span>
-                ) : null}
+                <div className="relative h-full shrink-0" style={{ width: SVG_WIDTH }}>
+                  {DIVISIONS.map((div) => {
+                    const style = DIVISION_STYLE[div];
+                    const chosenPast = isCleared && clearedDiv === div;
+                    const isSelectedHere = isCurrent && selectedDivision === div;
+                    const isHoveredHere = isCurrent && hoveredDivision === div;
+                    const opt = optionByDivision.get(div);
+                    const isClickable =
+                      interactive && isCurrent && Boolean(onSelectTier) && Boolean(opt);
+
+                    const nodeColorClass = chosenPast
+                      ? style.clearedNodeClass
+                      : isSelectedHere || isHoveredHere
+                        ? style.activeNodeClass
+                        : isCurrent
+                          ? style.idleCurrentNodeClass
+                          : isCleared
+                            ? 'border-[#1E2633] bg-[#0A0E14] text-[#394554] opacity-35'
+                            : isDefeated && f === currentFloor
+                              ? 'border-rose-500/45 bg-[#191114] text-rose-300/70'
+                              : 'border-[#252E3A] bg-[#0C1017] text-[#556272]';
+
+                    const sizeClass =
+                      isCurrent || chosenPast ? 'w-6 h-6' : 'w-5 h-5';
+
+                    return (
+                      <button
+                        key={`battle-${f}-${div}`}
+                        type="button"
+                        disabled={!isClickable}
+                        aria-label={`Andar ${f} · ${style.label}${chosenPast ? ' (vencido)' : isCurrent ? ' (atual)' : ''}`}
+                        onMouseEnter={isClickable ? () => onHoverDivision?.(div) : undefined}
+                        onMouseLeave={isClickable ? () => onHoverDivision?.(null) : undefined}
+                        onFocus={isClickable ? () => onHoverDivision?.(div) : undefined}
+                        onBlur={isClickable ? () => onHoverDivision?.(null) : undefined}
+                        onClick={isClickable ? () => handleSelectLane(div) : undefined}
+                        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border flex items-center justify-center transition-transform duration-150 ${sizeClass} ${nodeColorClass} ${
+                          isClickable ? 'cursor-pointer hover:scale-110' : 'cursor-default'
+                        }`}
+                        style={{ left: LANE_X[div] }}
+                      >
+                        {chosenPast ? (
+                          <Check className="w-3 h-3" />
+                        ) : node.isMilestone ? (
+                          <Crown className="w-2.5 h-2.5" />
+                        ) : (
+                          <Swords className="w-2.5 h-2.5" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex-1 min-w-0 pl-1 flex items-center gap-1">
+                  {isCurrent ? (
+                    <span className="text-[9px] font-mono uppercase tracking-[0.04em] text-[#38C8E8] truncate">
+                      Atual
+                    </span>
+                  ) : node.isMilestone ? (
+                    <span className="text-[8px] font-mono text-amber-300/80 truncate">
+                      Marco
+                    </span>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            </React.Fragment>
           );
         })}
       </div>
@@ -397,25 +529,52 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
             className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#28313C] bg-[#0B0E14] text-[11px] font-medium text-[#C3CCD6] hover:text-[#F0F2F5] cursor-pointer"
           >
             <span>{mobileOpen ? 'Ocultar' : 'Ver mapa'}</span>
-            {mobileOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            {mobileOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
           </button>
         )}
       </div>
 
       <div className={compactOnMobile && !mobileOpen ? 'hidden lg:block' : 'block'}>
+        {/* Cabeçalho das 3 colunas de recompensa de loja */}
+        <div className="px-2 py-1.5 border-b border-[#1D2430] bg-[#0B0E14]/70">
+          <div
+            className="relative mx-auto flex items-center text-[10px] font-mono"
+            style={{ width: '100%', maxWidth: 268 }}
+          >
+            <div className="w-8 shrink-0" />
+            <div className="relative h-4 shrink-0" style={{ width: SVG_WIDTH }}>
+              {DIVISIONS.map((div) => {
+                const style = DIVISION_STYLE[div];
+                const Icon = style.Icon;
+                return (
+                  <span
+                    key={`col-${div}`}
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 inline-flex items-center gap-1 whitespace-nowrap ${style.textClass}`}
+                    style={{ left: LANE_X[div] }}
+                  >
+                    <Icon className="w-2.5 h-2.5 shrink-0" />
+                    <span>{style.shortLabel}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {mapBody}
+
         <div className="px-3 py-2 border-t border-[#1D2430] bg-[#0B0E14]/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono text-[#8793A1]">
           <span className="inline-flex items-center gap-1">
-            <Shield className="w-2.5 h-2.5 text-emerald-400" />
-            <span>Fácil</span>
+            <Swords className="w-2.5 h-2.5 text-[#C3CCD6]" />
+            <span>Batalha</span>
           </span>
           <span className="inline-flex items-center gap-1">
-            <Target className="w-2.5 h-2.5 text-[#38C8E8]" />
-            <span>Normal</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Flame className="w-2.5 h-2.5 text-rose-400" />
-            <span>Difícil</span>
+            <Package className="w-2.5 h-2.5 text-amber-300" />
+            <span>Loja pós-vitória</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <Crown className="w-2.5 h-2.5 text-amber-400" />

@@ -3,6 +3,7 @@ import {
   getLearnsetMoveIdsForSpecies,
   replaceProtectMovesForSpecies,
 } from './roguelikeTowerEngine.js';
+import { EXTRA_BALANCED_POKEMON_POOL } from './balancedExtraPool.js';
 
 const { Dex } = showdownPkg;
 
@@ -1476,6 +1477,7 @@ export const BALANCED_POKEMON_POOL = [
       moves: ['Follow Me', 'Super Fang', 'Helping Hand', 'Protect'],
     },
   },
+  ...EXTRA_BALANCED_POKEMON_POOL,
 ];
 
 // Itens seguros universais de reserva caso os altItems entrem em conflito com Item Clause

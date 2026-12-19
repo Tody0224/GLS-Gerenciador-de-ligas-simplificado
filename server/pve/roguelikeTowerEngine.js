@@ -1,5 +1,7 @@
 import showdownPkg from 'pokemon-showdown';
 import { buildExtraRoguelikeLines } from './roguelikeExtraLines.js';
+import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
+import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 
 const { Dex } = showdownPkg;
 
@@ -35,46 +37,60 @@ export function getLearnsetMoveIdsForSpecies(speciesName) {
   if (!sp || !sp.exists) return new Set();
   if (LEARNSET_CACHE.has(sp.id)) return LEARNSET_CACHE.get(sp.id);
 
-  const collected = new Set();
+  const chain = [];
   const visited = new Set();
-
-  const collectFromSpecies = (curr) => {
+  const walkChain = (curr) => {
     if (!curr || !curr.exists || visited.has(curr.id)) return;
     visited.add(curr.id);
+    chain.push(curr);
+    if (curr.prevo) {
+      walkChain(Dex.species.get(curr.prevo));
+    }
+    if (curr.changesFrom && curr.changesFrom !== curr.name) {
+      walkChain(Dex.species.get(curr.changesFrom));
+    }
+    if (
+      curr.baseSpecies &&
+      curr.baseSpecies !== curr.name &&
+      !curr.forme?.includes('Hisui') &&
+      !curr.forme?.includes('Paldea') &&
+      !curr.forme?.includes('Galar') &&
+      !curr.forme?.includes('Alola')
+    ) {
+      walkChain(Dex.species.get(curr.baseSpecies));
+    }
+  };
+  walkChain(sp);
 
+  const collected = new Set();
+  // Passo 1: coleta estritamente golpes marcados para a Geração 9 em toda a cadeia evolutiva
+  for (const curr of chain) {
     const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
-    if (ls) {
-      for (const [moveId, sources] of Object.entries(ls)) {
+    if (!ls) continue;
+    for (const [moveId, sources] of Object.entries(ls)) {
+      if (moveId === 'terablast') continue;
+      const mv = Dex.moves.get(moveId);
+      if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
+      if (Array.isArray(sources) && sources.some((s) => String(s).startsWith('9'))) {
+        collected.add(moveId);
+      }
+    }
+  }
+
+  // Passo 2: fallback apenas se a cadeia inteira tiver menos de 12 golpes marcados como '9'
+  if (collected.size < 12) {
+    for (const curr of chain) {
+      const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
+      if (!ls) continue;
+      for (const moveId of Object.keys(ls)) {
         if (moveId === 'terablast') continue;
         const mv = Dex.moves.get(moveId);
         if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
-        if (Array.isArray(sources) && sources.some((s) => String(s).startsWith('9'))) {
-          collected.add(moveId);
-        }
-      }
-      // Fallback para espécies cujo learnset tenha poucos registros marcados como '9'
-      if (collected.size < 12) {
-        for (const moveId of Object.keys(ls)) {
-          if (moveId === 'terablast') continue;
-          const mv = Dex.moves.get(moveId);
-          if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
-          collected.add(moveId);
-        }
+        collected.add(moveId);
       }
     }
+  }
 
-    if (curr.prevo) {
-      collectFromSpecies(Dex.species.get(curr.prevo));
-    }
-    if (curr.changesFrom && curr.changesFrom !== curr.name) {
-      collectFromSpecies(Dex.species.get(curr.changesFrom));
-    }
-    if (curr.baseSpecies && curr.baseSpecies !== curr.name && !curr.forme?.includes('Hisui') && !curr.forme?.includes('Paldea') && !curr.forme?.includes('Galar') && !curr.forme?.includes('Alola')) {
-      collectFromSpecies(Dex.species.get(curr.baseSpecies));
-    }
-  };
-
-  collectFromSpecies(sp);
   LEARNSET_CACHE.set(sp.id, collected);
   return collected;
 }
@@ -92,19 +108,33 @@ const HIGH_VALUE_UTILITY_MOVES = new Set([
   'protect', 'fakeout', 'swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup',
   'quiverdance', 'shellsmash', 'agility', 'tailwind', 'trickroom', 'willowisp', 'thunderwave',
   'toxic', 'encore', 'taunt', 'recover', 'roost', 'slackoff', 'synthesis', 'moonlight', 'morningsun',
-  'wish', 'stealthrock', 'spikes', 'toxicspikes', 'uturn', 'voltswitch', 'flipturn', 'partingshot',
-  'knockoff', 'helpinghand', 'followme', 'ragepowder', 'icywind', 'electroweb', 'snarl', 'haze',
-  'clearsmog', 'trick', 'reflect', 'lightscreen', 'yawn', 'spore', 'leechseed', 'substitute',
-  'rapidspin', 'defog', 'wideguard', 'quickguard', 'feint', 'detect', 'lifedew', 'shelter',
-  'irondefense', 'curse', 'rest', 'sleeptalk', 'bellydrum', 'chillyreception', 'tidyup',
+  'wish', 'stealthrock', 'spikes', 'toxicspikes', 'stickyweb', 'uturn', 'voltswitch', 'flipturn',
+  'partingshot', 'knockoff', 'helpinghand', 'followme', 'ragepowder', 'icywind', 'electroweb',
+  'snarl', 'haze', 'clearsmog', 'trick', 'switcheroo', 'reflect', 'lightscreen', 'auroraveil',
+  'yawn', 'spore', 'sleeppowder', 'glare', 'nuzzle', 'leechseed', 'substitute', 'rapidspin',
+  'mortalspin', 'defog', 'wideguard', 'quickguard', 'feint', 'detect', 'spikyshield', 'banefulbunker',
+  'silktrap', 'burningbulwark', 'lifedew', 'shelter', 'irondefense', 'cottonguard', 'acidarmor',
+  'amnesia', 'curse', 'rest', 'sleeptalk', 'bellydrum', 'chillyreception', 'tidyup', 'shiftgear',
+  'victorydance', 'coil', 'clangoroussoul', 'noretreat', 'shedtail', 'filletaway', 'revivalblessing',
+  'strengthsap', 'shoreup', 'softboiled', 'milkdrink', 'painsplit', 'pollenpuff', 'coaching',
+  'healingwish', 'memento', 'roar', 'whirlwind', 'raindance', 'sunnyday', 'snowscape', 'sandstorm',
+  'electricterrain', 'grassyterrain', 'psychicterrain', 'mistyterrain', 'dragoncheer', 'courtchange',
+  'takeheart', 'lunarblessing', 'junglehealing',
 ]);
 
 const HIGH_VALUE_PRIORITY_OR_MULTI_MOVES = new Set([
   'extremespeed', 'bulletpunch', 'aquajet', 'iceshard', 'machpunch', 'shadowsneak', 'suckerpunch',
-  'firstimpression', 'vacuumwave', 'quickattack', 'accelerock', 'jetpunch', 'waterShuriken',
-  'tripleaxel', 'scaleshot', 'bulletseed', 'rockblast', 'iciclespear', 'dualwingbeat',
-  'populationbomb', 'bodypress', 'foulplay', 'superfang', 'nightshade', 'seismictoss',
-  'ceaselessedge', 'stoneaxe', 'dragontail', 'whirlwind',
+  'firstimpression', 'vacuumwave', 'quickattack', 'accelerock', 'jetpunch', 'watershuriken',
+  'thunderclap', 'upperhand', 'grassyglide', 'tripleaxel', 'scaleshot', 'bulletseed', 'rockblast',
+  'iciclespear', 'dualwingbeat', 'populationbomb', 'tailslap', 'pinmissile', 'surgingstrikes',
+  'wickedblow', 'tachyoncutter', 'twinbeam', 'bodypress', 'foulplay', 'superfang', 'ruination',
+  'nightshade', 'seismictoss', 'ceaselessedge', 'stoneaxe', 'dragontail', 'whirlwind', 'saltcure',
+  'storedpower', 'expandingforce', 'risingvoltage', 'poltergeist', 'kowtowcleave', 'bitterblade',
+  'armorcannon', 'ragefist', 'electroshot', 'ficklebeam', 'syrupbomb', 'bloodmoon', 'matchagotcha',
+  'ivycudgel', 'mightycleave', 'makeitrain', 'flowertrick', 'torchsong', 'aquastep', 'gigatonhammer',
+  'wavecrash', 'headlongrush', 'luminacrash', 'triplearrows', 'direclaw', 'barbbarrage', 'esperwing',
+  'mountaingale', 'infernalparade', 'bittermalice', 'lastrespects', 'glaiverush', 'orderup',
+  'sacredsword', 'psychicnoise', 'scorchingsands', 'freezedry', 'malignantchain',
 ]);
 
 export const FORBIDDEN_COMPLEX_AI_MOVES = new Set([
@@ -1927,9 +1957,14 @@ export const ROGUELIKE_EVOLUTION_LINES = [
     ],
   },
   ...buildExtraRoguelikeLines({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch2({ makeStage, makeBranchedStage }),
 ];
 
-const LINE_BY_ID = new Map(ROGUELIKE_EVOLUTION_LINES.map((l) => [l.lineId, l]));
+export const TOWER_ENEMY_EXTRA_LINES = buildTowerEnemyExtraLines({ makeStage });
+
+const LINE_BY_ID = new Map(
+  [...ROGUELIKE_EVOLUTION_LINES, ...TOWER_ENEMY_EXTRA_LINES].map((l) => [l.lineId, l])
+);
 // Alias para compatibilidade com IDs curtos de linhas ramificadas
 if (LINE_BY_ID.has('charcadet-ceruledge')) {
   LINE_BY_ID.set('charcadet', LINE_BY_ID.get('charcadet-ceruledge'));
@@ -1966,6 +2001,7 @@ export const TOWER_SHOP_COSTS = {
   itemSwap: 70,
   moveSwap: 90,
   abilitySwap: 80,
+  megaStone: 140,
 };
 
 export const TOWER_SHOP_ITEMS = [
@@ -2013,6 +2049,206 @@ export const TOWER_SHOP_ITEMS = [
 ];
 
 export const TOWER_SHOP_STOCK_SIZE = 9;
+
+// ======================================================
+// EVENTO ESPECIAL NA LOJA DE MOEDAS: MEGA PEDRAS
+// Catálogo derivado do Dex para todas as linhas da Torre
+// ======================================================
+
+function buildTowerMegaStonesCatalog() {
+  const towerSpeciesSet = new Set();
+  for (const line of ROGUELIKE_EVOLUTION_LINES) {
+    for (const stage of line.stages || []) {
+      const variants = stage?.branches ? Object.values(stage.branches) : [stage];
+      for (const variant of variants) {
+        if (variant?.species) towerSpeciesSet.add(variant.species);
+      }
+    }
+  }
+
+  const catalog = [];
+  const seenNames = new Set();
+  for (const item of Dex.items.all()) {
+    if (!item?.exists || !item.megaStone || typeof item.megaStone !== 'object') continue;
+    if (seenNames.has(item.name)) continue;
+    const entries = Object.entries(item.megaStone);
+    const match = entries.find(([baseSpecies]) => towerSpeciesSet.has(baseSpecies));
+    if (!match) continue;
+    const [baseSpecies, megaFormSpecies] = match;
+    const spMega = Dex.species.get(megaFormSpecies);
+    if (!spMega?.exists) continue;
+    seenNames.add(item.name);
+    const megaAbility = spMega.abilities?.[0] || 'Mega';
+    catalog.push({
+      name: item.name,
+      category: 'Mega Pedra',
+      isMegaStone: true,
+      megaTargetSpecies: baseSpecies,
+      megaFormSpecies: spMega.name,
+      megaTypes: Array.isArray(spMega.types) ? spMega.types : ['Normal'],
+      megaAbility,
+      megaDexNum: spMega.num || 0,
+      megaSpriteId:
+        spMega.spriteid || spMega.name.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+      description: `Permite Mega Evoluir ${baseSpecies} → ${spMega.name} (${megaAbility}) em batalha.`,
+    });
+  }
+
+  catalog.sort((a, b) => a.name.localeCompare(b.name));
+  return catalog;
+}
+
+export const TOWER_MEGA_STONES = buildTowerMegaStonesCatalog();
+const MEGA_STONE_BY_ID = new Map(TOWER_MEGA_STONES.map((st) => [Dex.toID(st.name), st]));
+
+export function getTowerMegaStoneByName(stoneName) {
+  if (!stoneName) return null;
+  return MEGA_STONE_BY_ID.get(Dex.toID(stoneName)) || null;
+}
+
+function getMemberPossibleTargetSpecies(member, format = 'singles') {
+  const resolved = getBuildForMember(member, format);
+  if (!resolved) return { currentSpecies: null, possibleSpecies: new Set() };
+  const currentSpecies = resolved.stage.species;
+  const possibleSpecies = new Set([currentSpecies]);
+  const line = getEvolutionLine(member.lineId);
+  if (line && Array.isArray(line.stages)) {
+    for (let idx = resolved.stageIdx; idx < line.stages.length; idx++) {
+      const stageEntry = line.stages[idx];
+      if (!stageEntry) continue;
+      if (stageEntry.isBranched && stageEntry.branches) {
+        if (member.branchId && stageEntry.branches[member.branchId]) {
+          possibleSpecies.add(stageEntry.branches[member.branchId].species);
+        } else if (idx > resolved.stageIdx) {
+          for (const branchStage of Object.values(stageEntry.branches)) {
+            if (branchStage?.species) possibleSpecies.add(branchStage.species);
+          }
+        }
+      } else if (stageEntry.species) {
+        possibleSpecies.add(stageEntry.species);
+      }
+    }
+  }
+  return { currentSpecies, possibleSpecies };
+}
+
+export function isMegaStoneCompatibleWithMember(member, stoneName, format = 'singles') {
+  const stone = getTowerMegaStoneByName(stoneName);
+  if (!stone || !member) {
+    return { compatible: false, readyNow: false, stone: null };
+  }
+  const { currentSpecies, possibleSpecies } = getMemberPossibleTargetSpecies(member, format);
+  const readyNow = currentSpecies === stone.megaTargetSpecies;
+  const compatible = readyNow || possibleSpecies.has(stone.megaTargetSpecies);
+  return {
+    compatible,
+    readyNow,
+    stone,
+    targetSpecies: stone.megaTargetSpecies,
+    megaFormSpecies: stone.megaFormSpecies,
+  };
+}
+
+export function rollTowerMegaEventForFloor({
+  seedKey = '',
+  floorNumber = 1,
+  floorsCleared = 0,
+  format = 'singles',
+  party = [],
+  count = 3,
+  forceActive = false,
+} = {}) {
+  const cleared = Math.max(0, Number(floorsCleared) || 0);
+  const floor = Math.max(1, Number(floorNumber) || 1);
+  if (!forceActive && cleared < 2 && floor < 3) {
+    return {
+      active: false,
+      title: 'Mercado Mega',
+      subtitle: '',
+      items: [],
+    };
+  }
+
+  const heldIds = new Set();
+  const partyMatchingStones = [];
+  const seenPartyStoneNames = new Set();
+
+  for (const m of party || []) {
+    const built = getBuildForMember(m, format);
+    if (built?.item) heldIds.add(Dex.toID(built.item));
+  }
+
+  for (const stone of TOWER_MEGA_STONES) {
+    if (heldIds.has(Dex.toID(stone.name))) continue;
+    const hasMatch = (party || []).some(
+      (m) => isMegaStoneCompatibleWithMember(m, stone.name, format).compatible
+    );
+    if (hasMatch && !seenPartyStoneNames.has(stone.name)) {
+      seenPartyStoneNames.add(stone.name);
+      partyMatchingStones.push(stone);
+    }
+  }
+
+  const isMilestoneShop = cleared === 5 || cleared === 10;
+  const triggerRng = createSeededRng(hashSeed(`mega-event-trigger:${seedKey}:f${floor}:c${cleared}`));
+  const triggerChance = partyMatchingStones.length > 0 ? 0.45 : 0.3;
+  const active = Boolean(forceActive || isMilestoneShop || triggerRng() < triggerChance);
+
+  if (!active) {
+    return {
+      active: false,
+      title: 'Mercado Mega',
+      subtitle: '',
+      items: [],
+    };
+  }
+
+  const stockRng = createSeededRng(hashSeed(`mega-event-stock:${seedKey}:f${floor}:c${cleared}`));
+  const shuffle = (arr) => {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(stockRng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const picked = [];
+  const usedNames = new Set();
+  const usedTargetSpecies = new Set();
+
+  // Prioriza Mega Pedras compatíveis com a equipe atual do jogador (incluindo pré-evoluções)
+  for (const st of shuffle(partyMatchingStones)) {
+    if (picked.length >= count) break;
+    if (usedNames.has(st.name)) continue;
+    picked.push(st);
+    usedNames.add(st.name);
+    usedTargetSpecies.add(st.megaTargetSpecies);
+  }
+
+  // Completa a vitrine com outras Mega Pedras icônicas do catálogo
+  const remainingPool = shuffle(
+    TOWER_MEGA_STONES.filter((st) => !usedNames.has(st.name) && !heldIds.has(Dex.toID(st.name)))
+  );
+  for (const st of remainingPool) {
+    if (picked.length >= count) break;
+    if (usedTargetSpecies.has(st.megaTargetSpecies) && remainingPool.length > count) continue;
+    picked.push(st);
+    usedNames.add(st.name);
+    usedTargetSpecies.add(st.megaTargetSpecies);
+  }
+
+  return {
+    active: true,
+    isMilestoneSpecial: isMilestoneShop,
+    title: isMilestoneShop ? 'Evento Especial de Marco · Mercado Mega' : 'Evento Especial · Mercado Mega',
+    subtitle:
+      partyMatchingStones.length > 0
+        ? 'Mega Pedras raras apareceram na loja de moedas — compatíveis com Pokémon da sua equipe!'
+        : 'Mega Pedras raras apareceram na loja de moedas neste andar! Recrute ou evolua o Pokémon compatível para Mega Evoluir em batalha.',
+    items: picked,
+  };
+}
 
 export function rollTowerShopItems({
   seedKey = '',
@@ -2129,10 +2365,61 @@ export const TOWER_ENEMY_TIER_CONFIG = {
   },
 };
 
+export const TOWER_SHOP_DIVISION_META = {
+  items: { division: 'items', label: 'Loja de Itens', shortLabel: 'Itens' },
+  moves: { division: 'moves', label: 'Dojo de Golpes', shortLabel: 'Golpes' },
+  abilities: { division: 'abilities', label: 'Laboratório de Habilidades', shortLabel: 'Habilidades' },
+};
+
+const TOWER_IMPLICIT_TIER_PERMUTATIONS = [
+  ['easy', 'normal', 'hard'],
+  ['easy', 'hard', 'normal'],
+  ['normal', 'easy', 'hard'],
+  ['normal', 'hard', 'easy'],
+  ['hard', 'easy', 'normal'],
+  ['hard', 'normal', 'easy'],
+];
+
+export function getFloorShopDivisionAssignments(seedKey = '', floorNumber = 1) {
+  const floor = Math.max(1, Number(floorNumber) || 1);
+  const idx = hashSeed(`shop-div-perm:${seedKey}:f${floor}`) % TOWER_IMPLICIT_TIER_PERMUTATIONS.length;
+  const perm = TOWER_IMPLICIT_TIER_PERMUTATIONS[idx] || TOWER_IMPLICIT_TIER_PERMUTATIONS[0];
+  return TOWER_SHOP_DIVISIONS.map((division, i) => ({
+    division,
+    label: TOWER_SHOP_DIVISION_META[division].label,
+    shortLabel: TOWER_SHOP_DIVISION_META[division].shortLabel,
+    tier: perm[i] || 'normal',
+  }));
+}
+
+export function getShopDivisionForTier(seedKey = '', floorNumber = 1, tier = 'normal') {
+  const safeTier = TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
+  const assignments = getFloorShopDivisionAssignments(seedKey, floorNumber);
+  const match = assignments.find((a) => a.tier === safeTier);
+  return match ? match.division : 'moves';
+}
+
+export function getTierForShopDivision(seedKey = '', floorNumber = 1, division = 'moves') {
+  const safeDiv = TOWER_SHOP_DIVISIONS.includes(division) ? division : 'moves';
+  const assignments = getFloorShopDivisionAssignments(seedKey, floorNumber);
+  const match = assignments.find((a) => a.division === safeDiv);
+  return match ? match.tier : 'normal';
+}
+
+export function rollBonusShopDivision(seedKey = '', excludeDivision = null, itemShopBlocked = false) {
+  const allowed = TOWER_SHOP_DIVISIONS.filter(
+    (div) => !(itemShopBlocked && div === 'items')
+  );
+  const distinct = allowed.filter((div) => div !== excludeDivision);
+  const pool = distinct.length > 0 ? distinct : allowed.length > 0 ? allowed : ['moves'];
+  const idx = hashSeed(`bonus-shop-div:${seedKey}`) % pool.length;
+  return pool[idx] || pool[0];
+}
+
 export function getTowerCoinsRewardForTier(floorNumber, isMilestone = false, tier = 'normal') {
   const base = getTowerCoinsRewardForFloor(floorNumber, isMilestone);
-  const cfg =
-    TOWER_ENEMY_TIER_CONFIG[isMilestone ? 'milestone' : tier] || TOWER_ENEMY_TIER_CONFIG.normal;
+  const safeTier = TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
+  const cfg = TOWER_ENEMY_TIER_CONFIG[safeTier] || TOWER_ENEMY_TIER_CONFIG.normal;
   return Math.max(20, Math.round(base * cfg.rewardMultiplier));
 }
 
@@ -2204,7 +2491,7 @@ export function getTowerTrainerForTier({
   return picked || { name: baseBossName, title: baseBossTitle };
 }
 
-export function computeEnemyTeamSummary(members = [], format = 'singles', maxKeySprites = 3) {
+export function computeEnemyTeamSummary(members = [], format = 'singles', maxKeySprites = 6) {
   const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
   const typeCounts = new Map();
   const roleCounts = { physical: 0, special: 0, bulky: 0, support: 0 };
@@ -2511,14 +2798,37 @@ export function sanitizeCustomMovesForStage(speciesName, customMoves, fallbackMo
   return result.slice(0, 4);
 }
 
-export function getCuratedShopMovesForMember(member, format = 'singles', limit = 18) {
+export function getCuratedShopMovesForMember(member, format = 'singles', limit = 30) {
   const resolved = getBuildForMember(member, format);
   if (!resolved) return [];
   const sp = Dex.species.get(resolved.stage.species);
   if (!sp || !sp.exists) return [];
 
+  const line = getEvolutionLine(member.lineId);
   const legalIds = getLearnsetMoveIdsForSpecies(sp.name);
   const currentMoveIds = new Set(resolved.moves.map((m) => Dex.toID(m)));
+
+  // Golpes recomendados dos builds oficiais do estágio atual (garante signature/coverage ao evoluir)
+  const recommendedStageMoveIds = new Set();
+  for (const setList of [resolved.stage.singlesSets, resolved.stage.doublesSets]) {
+    for (const setObj of setList || []) {
+      for (const mv of setObj?.moves || []) {
+        recommendedStageMoveIds.add(Dex.toID(mv));
+      }
+    }
+  }
+
+  // Identifica golpes desbloqueados pela evolução (presentes na espécie atual, ausentes na pré-evolução)
+  let prevoMoveIds = null;
+  if (line && resolved.stageIdx > 0) {
+    const prevStage = resolveStageFromLine(line, resolved.stageIdx - 1, member.branchId);
+    if (prevStage?.species && prevStage.species !== sp.name) {
+      prevoMoveIds = getLearnsetMoveIdsForSpecies(prevStage.species);
+    }
+  } else if (sp.prevo) {
+    prevoMoveIds = getLearnsetMoveIdsForSpecies(sp.prevo);
+  }
+
   const stats = sp.baseStats || { atk: 80, spa: 80 };
   const preferPhysical = stats.atk >= stats.spa + 15;
   const preferSpecial = stats.spa >= stats.atk + 15;
@@ -2526,32 +2836,51 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
   const list = [];
   for (const moveId of legalIds) {
     if (currentMoveIds.has(moveId)) continue;
+    if (FORBIDDEN_COMPLEX_AI_MOVES.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
     if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast') continue;
     if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+
+    const isRecommendedForStage = recommendedStageMoveIds.has(mv.id);
+    const isEvolutionMove = Boolean(prevoMoveIds && prevoMoveIds.size > 0 && !prevoMoveIds.has(mv.id));
 
     let score = 0;
     const isStab = sp.types?.includes(mv.type);
 
     if (mv.category === 'Status') {
-      if (!HIGH_VALUE_UTILITY_MOVES.has(mv.id)) continue;
+      if (!HIGH_VALUE_UTILITY_MOVES.has(mv.id) && !isRecommendedForStage) continue;
       score = 82;
-      if (format === 'doubles' && ['protect', 'tailwind', 'trickroom', 'helpinghand', 'followme', 'wideguard', 'taunt', 'encore', 'willowisp', 'thunderwave', 'yawn'].includes(mv.id)) {
+      if (format === 'doubles' && ['protect', 'tailwind', 'trickroom', 'helpinghand', 'followme', 'wideguard', 'taunt', 'encore', 'willowisp', 'thunderwave', 'yawn', 'auroraveil'].includes(mv.id)) {
         score += 24;
-      } else if (format !== 'doubles' && ['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup', 'roost', 'recover', 'slackoff', 'stealthrock', 'spikes', 'willowisp', 'thunderwave', 'encore', 'taunt', 'substitute', 'trick'].includes(mv.id)) {
+      } else if (format !== 'doubles' && ['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup', 'quiverdance', 'shellsmash', 'shiftgear', 'victorydance', 'coil', 'roost', 'recover', 'slackoff', 'stealthrock', 'spikes', 'stickyweb', 'willowisp', 'thunderwave', 'encore', 'taunt', 'substitute', 'trick', 'strengthsap'].includes(mv.id)) {
         score += 22;
       }
     } else {
-      if (mv.basePower < 45 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) continue;
-      if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge'].includes(mv.id)) continue;
-      score = (mv.basePower || 55) + (isStab ? 26 : 0) + (mv.priority > 0 ? 22 : 0);
+      if (mv.basePower < 45 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id) && !isRecommendedForStage) continue;
+      if (
+        typeof mv.accuracy === 'number' &&
+        mv.accuracy < 75 &&
+        !isRecommendedForStage &&
+        !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'tripleaxel', 'populationbomb'].includes(mv.id)
+      ) {
+        continue;
+      }
+      score = (mv.basePower || 60) + (isStab ? 26 : 0) + (mv.priority > 0 ? 22 : 0);
+      if (HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) score += 20;
       if (preferPhysical && mv.category === 'Special' && !['icywind', 'snarl', 'electroweb'].includes(mv.id)) score -= 35;
-      if (preferSpecial && mv.category === 'Physical' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'bodypress'].includes(mv.id)) score -= 35;
+      if (preferSpecial && mv.category === 'Physical' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'bodypress', 'mortalspin'].includes(mv.id)) score -= 35;
       if (['uturn', 'voltswitch', 'flipturn', 'knockoff', 'fakeout', 'icywind', 'snarl', 'electroweb'].includes(mv.id)) score += 26;
       if (format === 'doubles' && mv.target === 'allAdjacentFoes') score += 16;
     }
 
-    if (score < 58) continue;
+    if (isRecommendedForStage) {
+      score = Math.max(score + 34, 118);
+    }
+    if (isEvolutionMove) {
+      score += 36;
+    }
+
+    if (score < 58 && !isRecommendedForStage) continue;
 
     list.push({
       name: mv.name,
@@ -2561,6 +2890,7 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
       accuracy: mv.accuracy === true ? 100 : (mv.accuracy || 100),
       priority: mv.priority || 0,
       shortDesc: mv.shortDesc || '',
+      isEvolutionMove,
       score,
     });
   }
@@ -3179,9 +3509,25 @@ export function buildRoguelikeBossForFloor({
     excludeLineIds.map((id) => getLineDexKey(id)).filter(Boolean)
   );
 
+  // A partir do Andar 3, libera inimigos exclusivos (estágio único, especialistas e chefes de elite nos andares altos)
+  const eligibleEnemyExtra =
+    floorNumber >= 3
+      ? TOWER_ENEMY_EXTRA_LINES.filter((l) => floorNumber >= Math.max(3, Number(l.minFloor) || 3))
+      : [];
+  const fullEnemyPool =
+    eligibleEnemyExtra.length > 0
+      ? [...ROGUELIKE_EVOLUTION_LINES, ...eligibleEnemyExtra]
+      : ROGUELIKE_EVOLUTION_LINES;
+
   for (let i = 0; i < teamSize; i++) {
     const desiredRole = roleOrder[i % roleOrder.length];
-    let candidates = ROGUELIKE_EVOLUTION_LINES.filter(
+    // Nos andares 4+, reserva até 2 vagas preferenciais para o elenco exclusivo de inimigos da Torre
+    const preferEnemyExclusive =
+      eligibleEnemyExtra.length > 0 &&
+      ((floorNumber >= 8 && (i === 0 || i === 3)) || (floorNumber >= 4 && floorNumber < 8 && i === 0));
+    const sourcePool = preferEnemyExclusive ? eligibleEnemyExtra : fullEnemyPool;
+
+    let candidates = sourcePool.filter(
       (l) =>
         !usedLineIds.has(l.lineId) &&
         !usedDexKeys.has(getLineDexKey(l)) &&
@@ -3189,7 +3535,16 @@ export function buildRoguelikeBossForFloor({
         !excludedDexKeys.has(getLineDexKey(l))
     );
     if (candidates.length === 0) {
-      candidates = ROGUELIKE_EVOLUTION_LINES.filter(
+      candidates = fullEnemyPool.filter(
+        (l) =>
+          !usedLineIds.has(l.lineId) &&
+          !usedDexKeys.has(getLineDexKey(l)) &&
+          !excluded.has(l.lineId) &&
+          !excludedDexKeys.has(getLineDexKey(l))
+      );
+    }
+    if (candidates.length === 0) {
+      candidates = fullEnemyPool.filter(
         (l) => !usedLineIds.has(l.lineId) && !usedDexKeys.has(getLineDexKey(l))
       );
     }
@@ -3275,7 +3630,7 @@ export function buildRoguelikeBossForFloor({
     explicitLevelBase,
     teamLevelBonus: effectiveTeamLevelBonus,
   });
-  const summary = computeEnemyTeamSummary(pickedMembers, format, 3);
+  const summary = computeEnemyTeamSummary(pickedMembers, format, 6);
 
   return {
     tier: effectiveTier,

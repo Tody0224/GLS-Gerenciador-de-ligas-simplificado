@@ -793,6 +793,10 @@ export function computeAugmentModifiers(run) {
     ? 0
     : Math.round(TOWER_SHOP_COSTS.abilitySwap * (1 - effectiveAbilityDiscountPct / 100));
 
+  const discountedMegaCost = Math.round(
+    TOWER_SHOP_COSTS.megaStone * (1 - effectiveItemAbilityDiscountPct / 100)
+  );
+
   const itemCost = freeItemSwapRemaining > 0 || freeAnyShopRemaining > 0 ? 0 : discountedItemCost;
   const moveCost = freeMoveSwapRemaining > 0 || freeAnyShopRemaining > 0 ? 0 : discountedMoveCost;
   const abilityCost = freeAbilitySwap || freeAnyShopRemaining > 0 ? 0 : discountedAbilityCost;
@@ -830,9 +834,11 @@ export function computeAugmentModifiers(run) {
       itemSwap: itemCost,
       moveSwap: moveCost,
       abilitySwap: abilityCost,
+      megaStone: discountedMegaCost,
       baseItemSwap: TOWER_SHOP_COSTS.itemSwap,
       baseMoveSwap: TOWER_SHOP_COSTS.moveSwap,
       baseAbilitySwap: TOWER_SHOP_COSTS.abilitySwap,
+      baseMegaStone: TOWER_SHOP_COSTS.megaStone,
     },
   };
 }

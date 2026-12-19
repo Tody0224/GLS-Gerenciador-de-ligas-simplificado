@@ -226,7 +226,7 @@ export const TOWER_SECTORS = [
     floorsRange: [6, 10],
     difficulty: 'advanced',
     powerTarget: 12,
-    description: 'Leitura de trocas, controle de velocidade e coordenação de duplas contra IA avançada.',
+    description: 'Leitura de trocas, controle de velocidade e coordenação de duplas em confrontos avançados.',
   },
   {
     id: 'summit',
@@ -234,7 +234,7 @@ export const TOWER_SECTORS = [
     floorsRange: [11, 15],
     difficulty: 'master',
     powerTarget: 13,
-    description: 'IA em profundidade máxima com equipes balanceadas de alto nível em Singles e VGC.',
+    description: 'Desafiantes de elite com equipes balanceadas de alto nível em Singles e VGC.',
   },
 ];
 
@@ -243,18 +243,18 @@ const TOWER_FLOOR_DEFS = [
   { floor: 2, sectorId: 'regional', format: 'doubles', bossName: 'Dupla Clara & Bento', bossTitle: 'Táticos de Dupla', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · 4 de 6 (Nv. 50)' },
   { floor: 3, sectorId: 'regional', format: 'singles', bossName: 'Engenheiro Ravi', bossTitle: 'Estrategista Regional', archetype: 'Aleatório Balanceado', modifier: 'Padrão Singles 6v6' },
   { floor: 4, sectorId: 'regional', format: 'doubles', bossName: 'Baronesa Freya', bossTitle: 'Vanguarda de Duplas', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · 4 de 6 (Nv. 50)' },
-  { floor: 5, sectorId: 'regional', format: 'doubles', isMilestone: true, bossName: 'Líder Kael', bossTitle: 'Chefe do Circuito Regional', archetype: 'Aleatório Balanceado', modifier: 'Chefe de Marco · Desbloqueia Checkpoint 5' },
+  { floor: 5, sectorId: 'regional', format: 'doubles', isMilestone: true, bossName: 'Líder Kael', bossTitle: 'Chefe do Circuito Regional', archetype: 'Aleatório Balanceado', modifier: 'Chefe de Marco · Setor Regional' },
 
-  { floor: 6, sectorId: 'high-tier', format: 'singles', bossName: 'Dra. Helena', bossTitle: 'Analista do Alto Escalão', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · IA Avançada' },
-  { floor: 7, sectorId: 'high-tier', format: 'doubles', bossName: 'Almirante Nereo', bossTitle: 'Comandante de Duplas', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · IA Avançada' },
-  { floor: 8, sectorId: 'high-tier', format: 'singles', bossName: 'Guardião Darius', bossTitle: 'Defensor da Torre', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · IA Avançada' },
-  { floor: 9, sectorId: 'high-tier', format: 'doubles', bossName: 'Oráculo Mirella', bossTitle: 'Estrategista de Elite', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · IA Avançada' },
-  { floor: 10, sectorId: 'high-tier', format: 'singles', isMilestone: true, bossName: 'General Valéria', bossTitle: 'Chefe do Alto Escalão', archetype: 'Aleatório Balanceado', modifier: 'Chefe de Marco · Desbloqueia Checkpoint 10' },
+  { floor: 6, sectorId: 'high-tier', format: 'singles', bossName: 'Dra. Helena', bossTitle: 'Analista do Alto Escalão', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · Alto Escalão' },
+  { floor: 7, sectorId: 'high-tier', format: 'doubles', bossName: 'Almirante Nereo', bossTitle: 'Comandante de Duplas', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · Alto Escalão' },
+  { floor: 8, sectorId: 'high-tier', format: 'singles', bossName: 'Guardião Darius', bossTitle: 'Defensor da Torre', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · Alto Escalão' },
+  { floor: 9, sectorId: 'high-tier', format: 'doubles', bossName: 'Oráculo Mirella', bossTitle: 'Estrategista de Elite', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · Alto Escalão' },
+  { floor: 10, sectorId: 'high-tier', format: 'singles', isMilestone: true, bossName: 'General Valéria', bossTitle: 'Chefe do Alto Escalão', archetype: 'Aleatório Balanceado', modifier: 'Chefe de Marco · Alto Escalão' },
 
-  { floor: 11, sectorId: 'summit', format: 'doubles', bossName: 'Inquisidor Solano', bossTitle: 'Guardião da Cúpula', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · IA Mestre' },
-  { floor: 12, sectorId: 'summit', format: 'singles', bossName: 'Capitão Nereo (Apex)', bossTitle: 'Veterano da Cúpula', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · IA Mestre' },
-  { floor: 13, sectorId: 'summit', format: 'doubles', bossName: 'Comandante Kael (Apex)', bossTitle: 'Estrategista Supremo', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · IA Mestre' },
-  { floor: 14, sectorId: 'summit', format: 'singles', bossName: 'Estrategista Íris', bossTitle: 'Soberana do Equilíbrio', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · IA Mestre' },
+  { floor: 11, sectorId: 'summit', format: 'doubles', bossName: 'Inquisidor Solano', bossTitle: 'Guardião da Cúpula', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · Cúpula' },
+  { floor: 12, sectorId: 'summit', format: 'singles', bossName: 'Capitão Nereo (Apex)', bossTitle: 'Veterano da Cúpula', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · Cúpula' },
+  { floor: 13, sectorId: 'summit', format: 'doubles', bossName: 'Comandante Kael (Apex)', bossTitle: 'Estrategista Supremo', archetype: 'Aleatório Balanceado', modifier: 'Doubles VGC · Cúpula' },
+  { floor: 14, sectorId: 'summit', format: 'singles', bossName: 'Estrategista Íris', bossTitle: 'Soberana do Equilíbrio', archetype: 'Aleatório Balanceado', modifier: 'Singles 6v6 · Cúpula' },
   { floor: 15, sectorId: 'summit', format: 'doubles', isMilestone: true, bossName: 'Campeã Suprema Cynthia', bossTitle: 'Soberana da Torre GLS', archetype: 'Aleatório Balanceado', modifier: 'Chefe Final · Coroação da Torre' },
 ];
 

@@ -15,7 +15,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PvEActiveSession, PvEResultSummary } from '../../../domain/models/pve';
-import { getDifficultyAccentClass } from '../../../domain/pveRules';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GlsGeoLoader } from '../../../components/gls';
 
@@ -203,10 +202,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                 {session.playerBName}
               </div>
               <div className="text-[11px] font-mono text-[#8793A1] truncate">
-                {session.formatLabel} ·{' '}
-                <span className={getDifficultyAccentClass(session.difficulty)}>
-                  IA {session.difficultyLabel}
-                </span>
+                {session.formatLabel}
               </div>
             </div>
           </div>
@@ -248,7 +244,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#080A0E]">
               <GlsGeoLoader />
               <div className="text-xs font-mono text-[#8793A1]">
-                Conectando à arena Pokémon Showdown (IA pronta)...
+                Conectando à arena Pokémon Showdown...
               </div>
             </div>
           )}

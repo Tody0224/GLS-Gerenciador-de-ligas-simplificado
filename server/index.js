@@ -3532,8 +3532,8 @@ app.post('/api/pve/tower/run/enemy/select', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
     presenceTracker.markOnline(userId);
-    const { tier } = req.body ?? {};
-    const result = await pveManager.selectTowerEnemy({ userId, tier });
+    const { tier, division } = req.body ?? {};
+    const result = await pveManager.selectTowerEnemy({ userId, tier, division });
     return res.json(result);
   } catch (err) {
     return res.status(400).json({

@@ -6,10 +6,7 @@ import {
   PvEFormat,
   PvELeaderboardRow,
 } from '../../../domain/models/pve';
-import {
-  formatDailyDatePtBr,
-  getDifficultyAccentClass,
-} from '../../../domain/pveRules';
+import { formatDailyDatePtBr } from '../../../domain/pveRules';
 import { PvEPokemonStrip } from './PvEPokemonStrip';
 import { FriendsLeaderboardPanel } from './FriendsLeaderboardPanel';
 
@@ -106,10 +103,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
 
               <div className="flex items-center gap-3 text-xs font-mono text-[#8793A1]">
                 <span>{formatDailyDatePtBr(challenge.dateKey)}</span>
-                <span aria-hidden="true">·</span>
-                <span className={getDifficultyAccentClass(challenge.difficulty)}>
-                  IA {challenge.difficultyLabel}
-                </span>
               </div>
             </div>
 
@@ -259,7 +252,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               {/* Ação principal */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                 <span className="text-xs text-[#8793A1]">
-                  A batalha abre diretamente na arena Pokémon Showdown com a IA pronta.
+                  A batalha abre diretamente na arena Pokémon Showdown.
                 </span>
 
                 <button

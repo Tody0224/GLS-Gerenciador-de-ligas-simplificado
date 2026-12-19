@@ -217,6 +217,7 @@ export interface PvETowerShopMoveOption {
   accuracy: number;
   priority: number;
   shortDesc: string;
+  isEvolutionMove?: boolean;
 }
 
 export interface PvETowerShopAbilityOption {
@@ -239,6 +240,8 @@ export interface PvETowerEnemyKeySprite {
 export interface PvETowerEnemyOption {
   tier: PvEEnemyTier;
   label: string;
+  rewardShopDivision: PvEShopDivision;
+  rewardShopLabel: string;
   trainerName: string;
   trainerTitle: string;
   specialty: string;
@@ -274,18 +277,48 @@ export interface PvETowerMapNode {
   historyEntry: PvETowerRouteHistoryEntry | null;
 }
 
+export interface PvETowerMegaStoneOption {
+  name: string;
+  category: string;
+  isMegaStone: boolean;
+  megaTargetSpecies: string;
+  megaFormSpecies: string;
+  megaTypes: string[];
+  megaAbility: string;
+  megaDexNum: number;
+  megaSpriteId: string;
+  description: string;
+  matchingPartyIndices: number[];
+  readyPartyIndices: number[];
+}
+
+export interface PvETowerMegaEvent {
+  active: boolean;
+  isMilestoneSpecial?: boolean;
+  title: string;
+  subtitle: string;
+  cost: number;
+  baseCost?: number;
+  items: PvETowerMegaStoneOption[];
+}
+
 export interface PvETowerShopState {
   available: boolean;
   chosenDivision?: PvEShopDivision | null;
+  routeFreeRewardClaimed?: boolean;
+  bonusDivision?: PvEShopDivision | null;
   costs: {
     itemSwap: number;
     moveSwap: number;
     abilitySwap?: number;
+    megaStone?: number;
     baseItemSwap?: number;
     baseMoveSwap?: number;
     baseAbilitySwap?: number;
+    baseMegaStone?: number;
   };
   items: PvETowerShopItemOption[];
+  megaEvent?: PvETowerMegaEvent | null;
   stockSize?: number;
   freeShopRerollsRemaining?: number;
   freeAnyShopRemaining?: number;
@@ -375,7 +408,10 @@ export interface PvERoguelikeRun {
   augmentModifiers?: PvEAugmentModifiers | null;
   shop?: PvETowerShopState;
   selectedEnemyTier?: PvEEnemyTier | null;
+  selectedShopDivision?: PvEShopDivision | null;
   chosenShopDivision?: PvEShopDivision | null;
+  routeFreeRewardClaimed?: boolean;
+  bonusShopDivision?: PvEShopDivision | null;
   routeHistory?: PvETowerRouteHistoryEntry[];
   mapNodes?: PvETowerMapNode[];
   enemyOptions?: PvETowerEnemyOption[];

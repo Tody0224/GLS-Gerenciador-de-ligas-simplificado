@@ -10,6 +10,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Gift,
   GitBranch,
   Loader2,
   Package,
@@ -36,7 +37,7 @@ import {
   PvETowerSector,
   PvEWeeklyTowerInfo,
 } from '../../../domain/models/pve';
-import { getDifficultyAccentClass, getPvESpriteCandidates } from '../../../domain/pveRules';
+import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import { BuyTowerShopParams, ChooseTowerBranchParams } from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { PvEPokemonStrip } from './PvEPokemonStrip';
@@ -298,14 +299,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [confirmDeleteSaveId, setConfirmDeleteSaveId] = useState<string | null>(null);
 
   // Estado local da Loja da Torre (integrada no reward_draft)
-  const [shopTab, setShopTab] = useState<'item' | 'move' | 'ability'>('item');
+  const [activeShopDivision, setActiveShopDivision] = useState<PvEShopDivision | null>(null);
   const [shopPartyIndex, setShopPartyIndex] = useState(0);
   const [selectedShopItem, setSelectedShopItem] = useState<string>('');
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number>(0);
   const [selectedNewMove, setSelectedNewMove] = useState<string>('');
   const [selectedNewAbility, setSelectedNewAbility] = useState<string>('');
   const [shopNotice, setShopNotice] = useState<string | null>(null);
-  const [hoveredEnemyTier, setHoveredEnemyTier] = useState<PvEEnemyTier | null>(null);
+  const [shopError, setShopError] = useState<string | null>(null);
+  const [hoveredShopDivision, setHoveredShopDivision] = useState<PvEShopDivision | null>(null);
 
   useEffect(() => {
     setSelectedStarterIds([]);
@@ -316,16 +318,48 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     setSelectedNewMove('');
     setSelectedNewAbility('');
     setShopNotice(null);
+    setShopError(null);
     setConfirmDeleteSaveId(null);
-    setHoveredEnemyTier(null);
+    setHoveredShopDivision(null);
+    setActiveShopDivision(null);
   }, [activeRun?.runId, activeRun?.phase, activeRun?.currentFloor]);
 
   useEffect(() => {
-    const div = activeRun?.chosenShopDivision ?? activeRun?.shop?.chosenDivision ?? null;
-    if (div === 'items') setShopTab('item');
-    else if (div === 'moves') setShopTab('move');
-    else if (div === 'abilities') setShopTab('ability');
-  }, [activeRun?.chosenShopDivision, activeRun?.shop?.chosenDivision]);
+    if (activeRun?.phase !== 'reward_draft') return;
+    const chosenDiv = activeRun.chosenShopDivision ?? activeRun.shop?.chosenDivision ?? null;
+    const bonusDiv = activeRun.bonusShopDivision ?? activeRun.shop?.bonusDivision ?? null;
+    const claimed = Boolean(
+      activeRun.routeFreeRewardClaimed ?? activeRun.shop?.routeFreeRewardClaimed
+    );
+    const blockedItems = Boolean(activeRun.shop?.itemShopBlocked);
+    const freeOpen = Boolean(chosenDiv && !claimed && !(chosenDiv === 'items' && blockedItems));
+
+    setActiveShopDivision((prev) => {
+      const prevValid =
+        (prev === chosenDiv && freeOpen) ||
+        (prev === bonusDiv && Boolean(bonusDiv) && !(bonusDiv === 'items' && blockedItems));
+      if (prevValid) return prev;
+      if (freeOpen && chosenDiv) return chosenDiv;
+      if (bonusDiv && !(bonusDiv === 'items' && blockedItems)) return bonusDiv;
+      return chosenDiv;
+    });
+  }, [
+    activeRun?.phase,
+    activeRun?.chosenShopDivision,
+    activeRun?.shop?.chosenDivision,
+    activeRun?.bonusShopDivision,
+    activeRun?.shop?.bonusDivision,
+    activeRun?.routeFreeRewardClaimed,
+    activeRun?.shop?.routeFreeRewardClaimed,
+    activeRun?.shop?.itemShopBlocked,
+  ]);
+
+  const activeShopMemberSpecies = activeRun?.party?.[shopPartyIndex]?.species || '';
+  useEffect(() => {
+    setSelectedNewMove('');
+    setSelectedNewAbility('');
+    setSelectedShopItem('');
+  }, [activeShopMemberSpecies]);
 
   const savesCount = savedRuns.length;
   const isSavesFull = savesCount >= maxSaves;
@@ -478,11 +512,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </div>
             <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
               <div className="text-xs font-semibold text-[#F0F2F5]">
-                3. Loja da Torre & Recrutamento
+                3. Recompensa Grátis &amp; Loja Bônus
               </div>
               <p className="text-xs text-[#8793A1] leading-relaxed">
-                Ganhe moedas a cada vitória para trocar itens ou golpes na Loja da Torre, além de
-                recrutar +1 Pokémon entre 3 opções aleatórias sem Terastallization.
+                Cada rota vencida dá 1 melhoria grátis (Item, Golpe ou Habilidade) e moedas extras
+                para gastar na Loja Bônus sorteada após cada vitória, além de +1 recrutamento sem
+                Terastallization.
               </p>
             </div>
           </div>
@@ -1002,19 +1037,59 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const baseItemCost = shop?.costs?.baseItemSwap ?? itemCost;
     const baseMoveCost = shop?.costs?.baseMoveSwap ?? moveCost;
     const baseAbilityCost = shop?.costs?.baseAbilitySwap ?? abilityCost;
+    const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
+    const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
+    const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
     const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
     const freeShopRerolls = shop?.freeShopRerollsRemaining ?? 0;
     const freeRecruitRerolls = mods?.freeRecruitRerollsRemaining ?? 0;
 
     const chosenDivision = activeRun.chosenShopDivision ?? shop?.chosenDivision ?? null;
+    const routeFreeRewardClaimed = Boolean(
+      activeRun.routeFreeRewardClaimed ?? shop?.routeFreeRewardClaimed
+    );
+    const bonusDivision = activeRun.bonusShopDivision ?? shop?.bonusDivision ?? null;
+    const isChosenFreeAvailable = Boolean(
+      chosenDivision &&
+        !routeFreeRewardClaimed &&
+        !(chosenDivision === 'items' && isItemShopBlocked)
+    );
+    const resolvedActiveDivision: PvEShopDivision | null =
+      activeShopDivision &&
+      ((activeShopDivision === chosenDivision && isChosenFreeAvailable) ||
+        (activeShopDivision === bonusDivision &&
+          !(bonusDivision === 'items' && isItemShopBlocked)))
+        ? activeShopDivision
+        : isChosenFreeAvailable
+          ? chosenDivision
+          : bonusDivision && !(bonusDivision === 'items' && isItemShopBlocked)
+            ? bonusDivision
+            : chosenDivision;
+
     const effectiveShopTab: 'item' | 'move' | 'ability' | null =
-      chosenDivision === 'items'
+      resolvedActiveDivision === 'items'
         ? 'item'
-        : chosenDivision === 'moves'
+        : resolvedActiveDivision === 'moves'
           ? 'move'
-          : chosenDivision === 'abilities'
+          : resolvedActiveDivision === 'abilities'
             ? 'ability'
             : null;
+
+    const isFreeRouteMode = Boolean(
+      resolvedActiveDivision &&
+        resolvedActiveDivision === chosenDivision &&
+        isChosenFreeAvailable
+    );
+    const effectiveItemCost = isFreeRouteMode && effectiveShopTab === 'item' ? 0 : itemCost;
+    const effectiveMoveCost = isFreeRouteMode && effectiveShopTab === 'move' ? 0 : moveCost;
+    const effectiveAbilityCost =
+      isFreeRouteMode && effectiveShopTab === 'ability' ? 0 : abilityCost;
+
+    const divisionLabelMap: Record<PvEShopDivision, string> = {
+      items: 'Loja de Itens',
+      moves: 'Dojo de Golpes',
+      abilities: 'Laboratório de Habilidades',
+    };
 
     const teammateItemsInDoubles = new Set(
       activeRun.party
@@ -1023,24 +1098,37 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         .filter((it): it is string => Boolean(it))
     );
 
+    const buildFreeClaimSuffix = () =>
+      bonusDivision
+        ? ` Recompensa grátis resgatada! ${divisionLabelMap[bonusDivision]} está aberta como Loja Bônus para suas moedas.`
+        : ' Recompensa grátis resgatada!';
+
     const handleBuyItem = async () => {
       if (!shopMember || !selectedShopItem) return;
       setShopNotice(null);
+      setShopError(null);
+      const wasFree = isFreeRouteMode;
       const res = await onBuyShop({
         kind: 'item',
         partyIndex: safeShopPartyIdx,
         itemName: selectedShopItem,
       });
       if (res.ok) {
-        setShopNotice(`Item de ${shopMember.species} trocado para ${selectedShopItem}!`);
+        setShopNotice(
+          `Item de ${shopMember.species} trocado para ${selectedShopItem}!${wasFree ? buildFreeClaimSuffix() : ''}`
+        );
         setSelectedShopItem('');
+      } else {
+        setShopError(res.error || 'Não foi possível equipar o item.');
       }
     };
 
     const handleBuyMove = async () => {
       if (!shopMember || !selectedNewMove) return;
       setShopNotice(null);
+      setShopError(null);
       const oldMove = shopMember.moves[selectedMoveSlot] || 'golpe';
+      const wasFree = isFreeRouteMode;
       const res = await onBuyShop({
         kind: 'move',
         partyIndex: safeShopPartyIdx,
@@ -1048,14 +1136,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         moveName: selectedNewMove,
       });
       if (res.ok) {
-        setShopNotice(`${shopMember.species} trocou ${oldMove} por ${selectedNewMove}!`);
+        setShopNotice(
+          `${shopMember.species} trocou ${oldMove} por ${selectedNewMove}!${wasFree ? buildFreeClaimSuffix() : ''}`
+        );
         setSelectedNewMove('');
+      } else {
+        setShopError(res.error || 'Não foi possível aprender o golpe.');
       }
     };
 
     const handleBuyAbility = async () => {
       if (!shopMember || !selectedNewAbility) return;
       setShopNotice(null);
+      setShopError(null);
+      const wasFree = isFreeRouteMode;
       const res = await onBuyShop({
         kind: 'ability',
         partyIndex: safeShopPartyIdx,
@@ -1063,18 +1157,42 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       });
       if (res.ok) {
         setShopNotice(
-          `Habilidade de ${shopMember.species} trocada para ${selectedNewAbility}!`
+          `Habilidade de ${shopMember.species} trocada para ${selectedNewAbility}!${wasFree ? buildFreeClaimSuffix() : ''}`
         );
         setSelectedNewAbility('');
+      } else {
+        setShopError(res.error || 'Não foi possível trocar a habilidade.');
+      }
+    };
+
+    const handleBuyMegaStone = async (stoneName: string, targetPartyIdx: number) => {
+      const targetMon = activeRun.party[targetPartyIdx];
+      if (!targetMon || !stoneName) return;
+      setShopNotice(null);
+      setShopError(null);
+      const res = await onBuyShop({
+        kind: 'mega',
+        partyIndex: targetPartyIdx,
+        itemName: stoneName,
+      });
+      if (res.ok) {
+        setShopNotice(
+          `${stoneName} equipada em ${targetMon.species}! Mega Evolução pronta para entrar em ação na batalha.`
+        );
+      } else {
+        setShopError(res.error || 'Não foi possível comprar a Mega Pedra.');
       }
     };
 
     const handleRerollShop = async () => {
       setShopNotice(null);
+      setShopError(null);
       const res = await onRerollShop();
       if (res.ok) {
         setSelectedShopItem('');
         setShopNotice('Vitrine de itens atualizada gratuitamente!');
+      } else {
+        setShopError(res.error || 'Não foi possível atualizar a vitrine.');
       }
     };
 
@@ -1335,17 +1453,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.08em] text-amber-300">
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Loja da Torre · Preparação Estratégica</span>
+                    <span>Recompensa da Rota &amp; Loja Bônus Sorteada</span>
                   </div>
                   <p className="text-xs text-[#8793A1]">
                     {chosenDivision
-                      ? 'Divisão aberta para este andar. Ajuste sua equipe com suas moedas ou siga para o recrutamento.'
-                      : 'Após cada vitória, escolha apenas 1 divisão da loja. As outras 2 ficam trancadas até o próximo andar.'}
+                      ? 'Resgate 1 melhoria grátis da rota vencida e use suas moedas como bônus na loja sorteada deste andar.'
+                      : 'Escolha 1 divisão para sua recompensa grátis e descubra qual Loja Bônus foi sorteada para suas moedas.'}
                   </p>
                 </div>
 
                 <TowerShopFork
                   chosenDivision={chosenDivision}
+                  routeFreeRewardClaimed={routeFreeRewardClaimed}
+                  bonusDivision={bonusDivision}
+                  activeDivision={resolvedActiveDivision}
                   itemCost={itemCost}
                   moveCost={moveCost}
                   abilityCost={abilityCost}
@@ -1355,14 +1476,216 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   itemShopBlocked={isItemShopBlocked}
                   itemShopBlockedBy={shop?.itemShopBlockedBy}
                   mutatingRun={mutatingRun}
+                  onSelectActiveDivision={(div) => {
+                    setActiveShopDivision(div);
+                    setSelectedShopItem('');
+                    setSelectedNewMove('');
+                    setSelectedNewAbility('');
+                    setShopNotice(null);
+                  }}
                   onChooseDivision={onChooseShopDivision}
                 />
               </div>
+
+              {resolvedActiveDivision && (
+                <div
+                  className={`rounded border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                    isFreeRouteMode
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-medium">
+                    {isFreeRouteMode ? (
+                      <Gift className="w-4 h-4 text-emerald-400 shrink-0" />
+                    ) : (
+                      <Coins className="w-4 h-4 text-amber-300 shrink-0" />
+                    )}
+                    <span>
+                      {isFreeRouteMode
+                        ? `Recompensa Grátis da Rota · ${divisionLabelMap[resolvedActiveDivision]} (1 uso sem gastar moedas)`
+                        : `Loja Bônus Sorteada · ${divisionLabelMap[resolvedActiveDivision]} (compras extras com suas moedas)`}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] opacity-90">
+                    {isFreeRouteMode ? 'Custo: 0 moedas' : `Saldo: ${coins} moedas`}
+                  </span>
+                </div>
+              )}
 
               {shopNotice && (
                 <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>{shopNotice}</span>
+                </div>
+              )}
+
+              {shopError && (
+                <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>{shopError}</span>
+                </div>
+              )}
+
+              {/* EVENTO ESPECIAL DA LOJA DE MOEDAS: MERCADO MEGA */}
+              {megaEvent && (
+                <div className="rounded border border-fuchsia-400/45 bg-fuchsia-500/[0.06] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-fuchsia-400/20 pb-3">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-[0.08em] text-fuchsia-300">
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>{megaEvent.title}</span>
+                        {megaEvent.isMilestoneSpecial && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200">
+                            Marco Garantido
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#C3CCD6]">{megaEvent.subtitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1.5">
+                        <Coins className="w-3.5 h-3.5 text-amber-300" />
+                        {megaCost < baseMegaCost && (
+                          <span className="line-through text-[#6E7C8C]">{baseMegaCost}</span>
+                        )}
+                        <span className="font-bold text-amber-300">{megaCost} moedas</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {isItemShopBlocked ? (
+                    <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+                      <span>
+                        Compra de Mega Pedras bloqueada pelo Augment{' '}
+                        {shop?.itemShopBlockedBy || 'de Risco'} nesta escalada.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      {megaEvent.items.map((stone) => {
+                        const matchingIndices = stone.matchingPartyIndices || [];
+                        const targetIdx =
+                          matchingIndices.length > 0
+                            ? matchingIndices.includes(safeShopPartyIdx)
+                              ? safeShopPartyIdx
+                              : matchingIndices[0]
+                            : -1;
+                        const targetMon = targetIdx >= 0 ? activeRun.party[targetIdx] : null;
+                        const isReadyNow =
+                          targetIdx >= 0 && (stone.readyPartyIndices || []).includes(targetIdx);
+                        const isAlreadyHeld = Boolean(targetMon && targetMon.item === stone.name);
+                        const isUsedByOther = activeRun.party.some(
+                          (m, idx) => idx !== targetIdx && m.item === stone.name
+                        );
+                        const canAfford = coins >= megaCost;
+                        const canBuy =
+                          Boolean(targetMon) &&
+                          !isAlreadyHeld &&
+                          !isUsedByOther &&
+                          canAfford &&
+                          !mutatingRun;
+
+                        return (
+                          <div
+                            key={stone.name}
+                            className={`rounded border p-3 flex flex-col justify-between gap-3 transition-colors ${
+                              targetMon
+                                ? 'border-fuchsia-400/40 bg-[#0B0E14]'
+                                : 'border-[#242E3B] bg-[#090C11]/85 opacity-80'
+                            }`}
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2.5">
+                                <SpriteBox
+                                  dexNum={stone.megaDexNum}
+                                  species={stone.megaFormSpecies}
+                                  spriteId={stone.megaSpriteId}
+                                  size="sm"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <ItemSprite
+                                      name={stone.name}
+                                      className="w-4 h-4 object-contain shrink-0"
+                                      loading="lazy"
+                                    />
+                                    <span className="text-xs font-bold text-[#F0F2F5] truncate">
+                                      {stone.name}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] font-medium text-fuchsia-300 truncate">
+                                    {stone.megaFormSpecies}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-[#8793A1] truncate">
+                                    {stone.megaTypes.join(' / ')}
+                                    {stone.megaAbility ? ` · ${stone.megaAbility}` : ''}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="text-[11px] leading-snug">
+                                {isAlreadyHeld && targetMon ? (
+                                  <span className="text-emerald-300 font-medium">
+                                    Já equipada em {targetMon.species}
+                                  </span>
+                                ) : targetMon && isReadyNow ? (
+                                  <span className="text-fuchsia-200 font-medium">
+                                    Pronta para Mega Evoluir {targetMon.species}
+                                  </span>
+                                ) : targetMon ? (
+                                  <span className="text-amber-300">
+                                    Compatível com {targetMon.species} (ativa ao evoluir para{' '}
+                                    {stone.megaTargetSpecies})
+                                  </span>
+                                ) : (
+                                  <span className="text-[#8793A1]">
+                                    Requer {stone.megaTargetSpecies} (ou pré-evolução) na equipe
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={!canBuy}
+                              onClick={() => {
+                                if (targetIdx >= 0) {
+                                  void handleBuyMegaStone(stone.name, targetIdx);
+                                }
+                              }}
+                              className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+                                isAlreadyHeld
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 cursor-default'
+                                  : canBuy
+                                    ? 'bg-fuchsia-400 text-[#080A0E] hover:bg-fuchsia-300 cursor-pointer'
+                                    : 'bg-[#141A24] text-[#6E7C8C] border border-[#242E3B] cursor-not-allowed'
+                              }`}
+                            >
+                              {isAlreadyHeld ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Equipada</span>
+                                </>
+                              ) : targetMon ? (
+                                <>
+                                  <Coins className="w-3.5 h-3.5" />
+                                  <span>
+                                    {canAfford
+                                      ? `Equipar em ${targetMon.species} (-${megaCost})`
+                                      : `Faltam ${megaCost - coins} moedas`}
+                                  </span>
+                                </>
+                              ) : (
+                                <span>Sem Pokémon compatível</span>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1424,26 +1747,18 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               {/* Passo 2 da Loja: Conteúdo da Divisão Escolhida */}
               {shopMember && effectiveShopTab === 'item' && (
                 isItemShopBlocked ? (
-                  <div className="rounded border border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5 text-xs text-amber-200">
-                      <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-[#F0F2F5]">
-                          Loja de Itens bloqueada pelo Augment {shop?.itemShopBlockedBy || 'de Risco'}
-                        </div>
-                        <p className="text-amber-200/85">
-                          Você ainda pode trocar golpes e habilidades da sua equipe normalmente nas
-                          outras abas da Loja.
-                        </p>
+                  <div className="rounded border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-2.5 text-xs text-amber-200">
+                    <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-[#F0F2F5]">
+                        Loja de Itens bloqueada pelo Augment {shop?.itemShopBlockedBy || 'de Risco'}
                       </div>
+                      <p className="text-amber-200/85">
+                        Você não pode comprar itens nesta escalada. Siga para o recrutamento abaixo
+                        e, nos próximos andares, priorize rotas do Dojo de Golpes ou do Laboratório
+                        de Habilidades.
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShopTab('move')}
-                      className="px-3 py-1.5 rounded text-xs font-semibold bg-[#1A2029] text-[#F0F2F5] border border-[#28313C] hover:border-[#38C8E8] shrink-0 cursor-pointer"
-                    >
-                      Ir para Troca de Golpes
-                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1469,11 +1784,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                         <div className="text-[11px] text-[#6E7C8C]">
                           Estoque aleatório deste andar · {shop.items.length} itens competitivos
                           sorteados
-                          {itemCost < baseItemCost && (
+                          {isFreeRouteMode ? (
+                            <span className="text-emerald-300 font-mono ml-1.5">
+                              · 1× GRÁTIS (Recompensa da Rota)
+                            </span>
+                          ) : itemCost < baseItemCost ? (
                             <span className="text-emerald-300 font-mono ml-1.5">
                               · {itemCost === 0 ? 'GRÁTIS (Augment)' : `Desconto ativo (de ${baseItemCost} por ${itemCost})`}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1490,19 +1809,27 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                         )}
                         <button
                           type="button"
-                          disabled={mutatingRun || !selectedShopItem || coins < itemCost}
+                          disabled={mutatingRun || !selectedShopItem || coins < effectiveItemCost}
                           onClick={() => void handleBuyItem()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-amber-400 text-[#080A0E] hover:bg-amber-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                            isFreeRouteMode
+                              ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
+                              : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
+                          }`}
                         >
-                          <Coins className="w-3.5 h-3.5" />
+                          {isFreeRouteMode ? (
+                            <Gift className="w-3.5 h-3.5" />
+                          ) : (
+                            <Coins className="w-3.5 h-3.5" />
+                          )}
                           <span>
                             {selectedShopItem
-                              ? itemCost === 0
+                              ? effectiveItemCost === 0
                                 ? `Equipar ${selectedShopItem} (Grátis)`
-                                : `Equipar ${selectedShopItem} (-${itemCost})`
-                              : itemCost === 0
+                                : `Equipar ${selectedShopItem} (-${effectiveItemCost})`
+                              : effectiveItemCost === 0
                                 ? 'Selecione um item (Grátis)'
-                                : `Selecione um item (${itemCost} moedas)`}
+                                : `Selecione um item (${effectiveItemCost} moedas)`}
                           </span>
                         </button>
                       </div>
@@ -1599,19 +1926,27 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                       </div>
                       <button
                         type="button"
-                        disabled={mutatingRun || !selectedNewMove || coins < moveCost}
+                        disabled={mutatingRun || !selectedNewMove || coins < effectiveMoveCost}
                         onClick={() => void handleBuyMove()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-amber-400 text-[#080A0E] hover:bg-amber-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          isFreeRouteMode
+                            ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
+                            : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
+                        }`}
                       >
-                        <Coins className="w-3.5 h-3.5" />
+                        {isFreeRouteMode ? (
+                          <Gift className="w-3.5 h-3.5" />
+                        ) : (
+                          <Coins className="w-3.5 h-3.5" />
+                        )}
                         <span>
                           {selectedNewMove
-                            ? moveCost === 0
+                            ? effectiveMoveCost === 0
                               ? `Aprender ${selectedNewMove} (Grátis)`
-                              : `Aprender ${selectedNewMove} (-${moveCost})`
-                            : moveCost === 0
+                              : `Aprender ${selectedNewMove} (-${effectiveMoveCost})`
+                            : effectiveMoveCost === 0
                               ? 'Selecione um golpe (Grátis)'
-                              : `Selecione um golpe (${moveCost} moedas)`}
+                              : `Selecione um golpe (${effectiveMoveCost} moedas)`}
                         </span>
                       </button>
                     </div>
@@ -1644,12 +1979,17 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                                 {mv.type} · {catLabel}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 text-[10px] font-mono text-[#8793A1] mt-0.5 tabular-nums">
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#8793A1] mt-0.5 tabular-nums">
                               <span>BP: {mv.basePower > 0 ? mv.basePower : '—'}</span>
                               <span>Prec: {mv.accuracy}%</span>
                               {mv.priority !== 0 && (
                                 <span className="text-emerald-300">
                                   Prio {mv.priority > 0 ? `+${mv.priority}` : mv.priority}
+                                </span>
+                              )}
+                              {mv.isEvolutionMove && (
+                                <span className="px-1 py-0.2 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
+                                  Novo na evolução
                                 </span>
                               )}
                             </div>
@@ -1685,19 +2025,27 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={mutatingRun || !selectedNewAbility || coins < abilityCost}
+                      disabled={mutatingRun || !selectedNewAbility || coins < effectiveAbilityCost}
                       onClick={() => void handleBuyAbility()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-amber-400 text-[#080A0E] hover:bg-amber-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        isFreeRouteMode
+                          ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
+                          : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
+                      }`}
                     >
-                      <Coins className="w-3.5 h-3.5" />
+                      {isFreeRouteMode ? (
+                        <Gift className="w-3.5 h-3.5" />
+                      ) : (
+                        <Coins className="w-3.5 h-3.5" />
+                      )}
                       <span>
                         {selectedNewAbility
-                          ? abilityCost === 0
+                          ? effectiveAbilityCost === 0
                             ? `Aplicar ${selectedNewAbility} (Grátis)`
-                            : `Aplicar ${selectedNewAbility} (-${abilityCost})`
-                          : abilityCost === 0
+                            : `Aplicar ${selectedNewAbility} (-${effectiveAbilityCost})`
+                          : effectiveAbilityCost === 0
                             ? 'Selecione uma habilidade (Grátis)'
-                            : `Selecione uma habilidade (${abilityCost} moedas)`}
+                            : `Selecione uma habilidade (${effectiveAbilityCost} moedas)`}
                       </span>
                     </button>
                   </div>
@@ -1936,6 +2284,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const remainingFloors = Math.max(0, activeRun.totalFloors - activeRun.floorsCleared);
   const selectedEnemyOption =
     enemyOptions.find((opt) => opt.tier === activeRun.selectedEnemyTier) || null;
+  const selectedShopDivision: PvEShopDivision | null =
+    activeRun.selectedShopDivision ?? selectedEnemyOption?.rewardShopDivision ?? null;
 
   return (
     <div className="space-y-4">
@@ -1954,18 +2304,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="text-amber-300">MODO AUGMENTS</span>
-                </>
-              )}
-              {(selectedEnemyOption || boss) && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={getDifficultyAccentClass(
-                      selectedEnemyOption?.difficulty || boss?.difficulty || 'advanced'
-                    )}
-                  >
-                    IA {selectedEnemyOption?.difficultyLabel || boss?.difficultyLabel}
-                  </span>
                 </>
               )}
               <span aria-hidden="true">·</span>
@@ -2181,17 +2519,18 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Coluna lateral: Mapa Vertical com Nós e Bifurcações */}
+        {/* Coluna lateral: Mapa Vertical com Batalhas e Momentos de Loja */}
         <div className="lg:col-span-3">
           <TowerRouteMap
             mapNodes={mapNodes}
             currentFloor={activeRun.currentFloor}
             totalFloors={activeRun.totalFloors}
             floorsCleared={activeRun.floorsCleared}
-            selectedEnemyTier={activeRun.selectedEnemyTier ?? null}
-            hoveredTier={hoveredEnemyTier}
+            enemyOptions={enemyOptions}
+            selectedDivision={selectedShopDivision}
+            hoveredDivision={hoveredShopDivision}
             onSelectTier={onSelectEnemy}
-            onHoverTier={setHoveredEnemyTier}
+            onHoverDivision={setHoveredShopDivision}
             interactive
           />
         </div>
@@ -2200,12 +2539,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         <div className="lg:col-span-9 space-y-4">
           <TowerEnemyPicker
             floor={activeRun.currentFloor}
+            totalFloors={activeRun.totalFloors}
             format={activeRun.format}
             partySize={activeRun.party.length}
             options={enemyOptions}
             selectedTier={activeRun.selectedEnemyTier ?? null}
+            itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
+            itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
             onSelectTier={onSelectEnemy}
-            onHoverTier={setHoveredEnemyTier}
+            onHoverDivision={setHoveredShopDivision}
             onStartBattle={onStartBattle}
             starting={starting}
             mutatingRun={mutatingRun}

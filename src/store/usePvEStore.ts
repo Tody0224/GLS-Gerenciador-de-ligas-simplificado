@@ -27,7 +27,7 @@ interface PickTowerChoiceParams {
 }
 
 export interface BuyTowerShopParams {
-  kind: 'item' | 'move' | 'ability';
+  kind: 'item' | 'move' | 'ability' | 'mega';
   partyIndex: number;
   itemName?: string;
   moveSlotIndex?: number;
