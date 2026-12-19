@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Swords,
   ChevronUp,
@@ -31,6 +31,8 @@ import { ShowdownBattleModal } from '../../tournaments/components/ShowdownBattle
 import { FriendlyBattleInviteModal } from './FriendlyBattleInviteModal';
 
 export const FriendlyBattleOverlay: React.FC = () => {
+  const location = useLocation();
+  const isSocialChatPage = location.pathname.startsWith('/amigos');
   const session = useAuthStore((s) => s.session);
   const users = useAuthStore((s) => s.users);
   const onlineUserIds = useAuthStore((s) => s.onlineUserIds);
@@ -184,10 +186,10 @@ export const FriendlyBattleOverlay: React.FC = () => {
         hasNew = true;
       }
     }
-    if (hasNew && !activeArena) {
+    if (hasNew && !activeArena && !isSocialChatPage) {
       setIsDockOpen(true);
     }
-  }, [incomingInvites, activeArena]);
+  }, [incomingInvites, activeArena, isSocialChatPage]);
 
   const handleQuickChallengeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,8 +283,8 @@ export const FriendlyBattleOverlay: React.FC = () => {
 
   return (
     <>
-      {/* Aba retrátil destacada no canto inferior direito */}
-      {!activeArena && (
+      {/* Aba retrátil destacada no canto inferior direito (oculta em /amigos, que já possui controles dedicados e campo de envio de chat no rodapé) */}
+      {!activeArena && !isSocialChatPage && (
         <div className="fixed bottom-[4.6rem] right-3 lg:bottom-0 lg:right-4 z-40 flex flex-col items-end">
           <div
             className={`overflow-hidden bg-[#11151B] border border-[#28313C] border-t-2 border-t-[#38C8E8] shadow-2xl transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-sm lg:rounded-b-none lg:border-b-0 ${
