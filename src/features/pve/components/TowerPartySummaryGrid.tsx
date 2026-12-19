@@ -115,17 +115,15 @@ const PartySprite: React.FC<{
   }, [dexNum, spriteId, species]);
 
   const url = candidates[step] ?? null;
-  const isPixelSprite = Boolean(url && !url.includes('/sprites/dex/'));
 
   return (
-    <div className="w-12 h-12 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden">
+    <div className="w-12 h-12 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden p-0.5">
       {url ? (
         <img
           src={url}
           alt={species}
           loading="lazy"
-          className="w-12 h-12 object-contain"
-          style={isPixelSprite ? { imageRendering: 'pixelated' } : undefined}
+          className="w-full h-full object-contain"
           onError={() => setStep((prev) => prev + 1)}
         />
       ) : (

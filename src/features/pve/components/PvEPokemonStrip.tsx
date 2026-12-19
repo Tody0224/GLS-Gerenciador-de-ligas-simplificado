@@ -35,20 +35,18 @@ export const PvEPokemonStrip: React.FC<PvEPokemonStripProps> = ({
         const candidates = getPvESpriteCandidates(mon.dexNum, mon.spriteId, mon.species);
         const step = spriteStepByKey[key] ?? 0;
         const spriteUrl = candidates[step] ?? null;
-        const isPixelSprite = Boolean(spriteUrl && !spriteUrl.includes('/sprites/dex/'));
         return (
           <div
             key={key}
             className="border border-[#28313C] bg-[#0B0E14] rounded px-2.5 py-2 flex items-center gap-2 min-w-0"
           >
-            <div className="w-10 h-10 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden">
+            <div className="w-11 h-11 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden p-0.5">
               {spriteUrl ? (
                 <img
                   src={spriteUrl}
                   alt={mon.species}
                   loading="lazy"
-                  className="w-10 h-10 object-contain"
-                  style={isPixelSprite ? { imageRendering: 'pixelated' } : undefined}
+                  className="w-full h-full object-contain"
                   onError={() =>
                     setSpriteStepByKey((prev) => ({
                       ...prev,

@@ -111,10 +111,17 @@ export function getPvESpriteCandidates(
   const urls: string[] = [];
   const slug = String(spriteId || '').trim().toLowerCase() || deriveShowdownSpriteSlug(species);
 
+  const isBaseFormSlug = !slug || !slug.includes('-');
+  if (Number.isFinite(dexNum) && dexNum > 0 && isBaseFormSlug) {
+    urls.push(
+      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNum}.png`
+    );
+  }
+
   if (slug) {
-    urls.push(`https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`);
     urls.push(`https://play.pokemonshowdown.com/sprites/dex/${slug}.png`);
     urls.push(`/showdown-client/ps/sprites/dex/${slug}.png`);
+    urls.push(`https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`);
   }
 
   if (Number.isFinite(dexNum) && dexNum > 0) {

@@ -115,20 +115,18 @@ const SpriteBox: React.FC<{
   }, [dexNum, spriteId, species]);
 
   const url = candidates[step] ?? null;
-  const isPixelSprite = Boolean(url && !url.includes('/sprites/dex/'));
-  const boxClass = size === 'sm' ? 'w-10 h-10' : 'w-14 h-14';
+  const boxClass = size === 'sm' ? 'w-11 h-11' : 'w-14 h-14';
 
   return (
     <div
-      className={`${boxClass} shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden`}
+      className={`${boxClass} shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden p-0.5`}
     >
       {url ? (
         <img
           src={url}
           alt={species}
           loading="lazy"
-          className={`${boxClass} object-contain`}
-          style={isPixelSprite ? { imageRendering: 'pixelated' } : undefined}
+          className="w-full h-full object-contain"
           onError={() => setStep((prev) => prev + 1)}
         />
       ) : (

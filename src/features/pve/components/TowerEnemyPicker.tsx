@@ -72,8 +72,11 @@ const DIVISION_UI: Record<
 };
 
 const EnemySpriteTile: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => {
-  const candidates = getPvESpriteCandidates(mon.dexNum, mon.species, mon.spriteId);
+  const candidates = getPvESpriteCandidates(mon.dexNum, mon.spriteId, mon.species);
   const [idx, setIdx] = React.useState(0);
+  React.useEffect(() => {
+    setIdx(0);
+  }, [mon.dexNum, mon.spriteId, mon.species]);
   const src = candidates[idx];
 
   return (
@@ -82,7 +85,7 @@ const EnemySpriteTile: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => 
         <img
           src={src}
           alt={mon.species}
-          className="w-10 h-10 sm:w-11 sm:h-11 object-contain"
+          className="w-full h-full object-contain"
           loading="lazy"
           onError={() => {
             if (idx + 1 < candidates.length) {
