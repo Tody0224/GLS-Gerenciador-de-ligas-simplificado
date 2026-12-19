@@ -4,6 +4,11 @@ import {
   replaceProtectMovesForSpecies,
 } from './roguelikeTowerEngine.js';
 import { EXTRA_BALANCED_POKEMON_POOL } from './balancedExtraPool.js';
+import {
+  inferBuildAttackBias,
+  isItemCompatibleWithSet,
+  isMoveCoherentForAutoSet,
+} from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
 
@@ -849,7 +854,7 @@ export const BALANCED_POKEMON_POOL = [
       teraType: 'Normal',
       nature: 'Timid',
       evs: '4 HP / 252 SpA / 252 Spe',
-      moves: ['Hyper Beam', 'Tri Attack', 'Ice Beam', 'Protect'],
+      moves: ['Tri Attack', 'Ice Beam', 'Thunderbolt', 'Protect'],
     },
   },
   {
@@ -1021,8 +1026,8 @@ export const BALANCED_POKEMON_POOL = [
     power: 2,
     singles: {
       ability: 'Thick Fat',
-      item: 'Leftovers',
-      altItems: ['Chesto Berry', 'Sitrus Berry'],
+      item: 'Chesto Berry',
+      altItems: ['Lum Berry', 'Sitrus Berry'],
       teraType: 'Ghost',
       nature: 'Careful',
       evs: '252 HP / 4 Def / 252 SpD',
@@ -1681,15 +1686,31 @@ function buildAutoAltPoolBuild(entry, format) {
 
   const legalIds = getLearnsetMoveIdsForSpecies(entry.species);
   const primaryIds = new Set(base.moves.map((m) => Dex.toID(m)));
-  const stats = sp.baseStats || { atk: 80, spa: 80 };
-  const attackBias = stats.atk >= stats.spa + 10 ? 'Physical' : stats.spa >= stats.atk + 10 ? 'Special' : 'Mixed';
+  const attackBias = inferBuildAttackBias({
+    species: entry.species,
+    nature: base.nature,
+    evs: base.evs,
+    moves: base.moves,
+  });
 
+  const baseCoreMoves = base.moves.slice(0, 2);
   const candidates = [];
   for (const moveId of legalIds) {
     if (primaryIds.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
     if (!mv || !mv.exists || mv.isNonstandard || mv.id === 'terablast') continue;
-    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    if (
+      !isMoveCoherentForAutoSet(moveId, {
+        species: entry.species,
+        format,
+        attackBias,
+        existingMoves: baseCoreMoves,
+        ability: base.ability,
+        nature: base.nature,
+      })
+    ) {
+      continue;
+    }
     if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && mv.id !== 'focusblast' && mv.id !== 'hurricane' && mv.id !== 'hydropump') continue;
 
     let score = 0;
@@ -1699,8 +1720,6 @@ function buildAutoAltPoolBuild(entry, format) {
       score = 84;
     } else {
       if (mv.basePower < 45 && mv.priority <= 0 && mv.id !== 'bodypress' && mv.id !== 'foulplay' && mv.id !== 'scaleshot' && mv.id !== 'tripleaxel') continue;
-      if (attackBias === 'Physical' && mv.category === 'Special' && !['icywind', 'snarl', 'electroweb'].includes(mv.id)) continue;
-      if (attackBias === 'Special' && mv.category === 'Physical' && !['fakeout', 'uturn', 'knockoff', 'bodypress', 'rapidspin'].includes(mv.id)) continue;
       score = (mv.basePower || 55) + (isStab ? 26 : 0) + (mv.priority > 0 ? 22 : 0);
       if (format === 'doubles' && mv.target === 'allAdjacentFoes') score += 18;
       if (format === 'doubles' && mv.target === 'allAdjacent') score -= 18;
@@ -1709,7 +1728,7 @@ function buildAutoAltPoolBuild(entry, format) {
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  const nextMoves = base.moves.slice(0, 2);
+  const nextMoves = [...baseCoreMoves];
   const usedIds = new Set(nextMoves.map((m) => Dex.toID(m)));
   const usedTypes = new Set(nextMoves.map((m) => Dex.moves.get(m).type));
 
@@ -1731,20 +1750,39 @@ function buildAutoAltPoolBuild(entry, format) {
     }
   }
 
-  const hasStatus = nextMoves.some((m) => Dex.moves.get(m)?.category === 'Status');
-  const altItemCandidate = (base.altItems || []).find(
-    (it) => it !== base.item && (it !== 'Assault Vest' || !hasStatus)
-  );
+  const finalMoves = nextMoves.slice(0, 4);
+  const setMeta = { species: entry.species, ability: base.ability, moves: finalMoves };
+  const fallbackPool =
+    entry.role === 'physical' || entry.role === 'special'
+      ? SAFE_FALLBACK_ITEMS_OFFENSIVE
+      : SAFE_FALLBACK_ITEMS_DEFENSIVE;
+
+  const altItemCandidate =
+    (base.altItems || []).find(
+      (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
+    ) ||
+    fallbackPool.find(
+      (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
+    );
+
   const chosenItem =
     altItemCandidate ||
-    (base.item === 'Assault Vest' && hasStatus ? 'Sitrus Berry' : base.item);
+    (isItemCompatibleWithSet(base.item, setMeta) ? base.item : 'Sitrus Berry');
+
+  const safeAltItems = [base.item, ...(base.altItems || []), ...fallbackPool].filter(
+    (it, idx, arr) =>
+      Boolean(it) &&
+      it !== chosenItem &&
+      arr.indexOf(it) === idx &&
+      isItemCompatibleWithSet(it, setMeta)
+  );
 
   return {
     ...base,
     item: chosenItem,
-    altItems: [base.item, ...(base.altItems || [])].filter((it) => it !== chosenItem && (it !== 'Assault Vest' || !hasStatus)),
+    altItems: safeAltItems,
     teraType: null,
-    moves: nextMoves.slice(0, 4),
+    moves: finalMoves,
   };
 }
 
@@ -1768,9 +1806,13 @@ export function getMovesetVariantsForPoolEntry(entry, format = 'singles') {
 }
 
 function pickUniqueItemForBuild(entry, build, usedItems) {
-  const hasStatusMove = (build.moves || []).some((m) => Dex.moves.get(m)?.category === 'Status');
+  const setMeta = {
+    species: entry.species,
+    ability: build.ability,
+    moves: build.moves || [],
+  };
   const candidates = [build.item, ...(build.altItems || [])].filter(
-    (it) => Boolean(it) && (it !== 'Assault Vest' || !hasStatusMove)
+    (it) => Boolean(it) && isItemCompatibleWithSet(it, setMeta)
   );
 
   for (const item of candidates) {
@@ -1786,13 +1828,16 @@ function pickUniqueItemForBuild(entry, build, usedItems) {
       : SAFE_FALLBACK_ITEMS_DEFENSIVE;
 
   for (const item of fallbackPool) {
-    if (!usedItems.has(item)) {
+    if (!usedItems.has(item) && isItemCompatibleWithSet(item, setMeta)) {
       usedItems.add(item);
       return item;
     }
   }
 
-  return build.item;
+  if (isItemCompatibleWithSet(build.item, setMeta)) {
+    return build.item;
+  }
+  return 'Sitrus Berry';
 }
 
 export function formatEntryToPokePasteBlock(entry, format, chosenItem, customBuild = null) {

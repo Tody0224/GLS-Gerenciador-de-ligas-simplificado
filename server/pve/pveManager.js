@@ -2834,9 +2834,9 @@ export class PvEManager {
       bothPlayersReady: true,
       scoreA: session.isCompleted && session.playerWon ? 1 : 0,
       scoreB: session.isCompleted && !session.playerWon ? 1 : 0,
-      winnerId: session.isCompleted ? (session.playerWon ? session.userId : 'pve-ai') : null,
+      winnerId: session.isCompleted ? (session.playerWon ? session.userId : 'pve-opponent') : null,
       winnerName: session.winnerName,
-      lastGameWinnerId: session.isCompleted ? (session.playerWon ? session.userId : 'pve-ai') : null,
+      lastGameWinnerId: session.isCompleted ? (session.playerWon ? session.userId : 'pve-opponent') : null,
       resultSummary: session.resultSummary,
     };
   }

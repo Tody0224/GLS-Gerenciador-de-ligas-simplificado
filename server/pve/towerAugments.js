@@ -1236,7 +1236,7 @@ export function applyAugmentImmediateEffects({ run, augment, format = 'singles' 
 
 /**
  * Aplica os efeitos do Augment de Chefe Marco (andares 5, 10 e 15) diretamente sobre
- * a lista de membros da IA antes de serializar o PokéPaste e o preview.
+ * a lista de membros do oponente antes de serializar o PokéPaste e o preview.
  */
 export function applyBossAugmentToMembers({
   members = [],

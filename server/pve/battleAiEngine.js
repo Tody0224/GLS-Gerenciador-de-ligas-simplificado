@@ -173,7 +173,7 @@ export function getGuaranteedSpeciesAbilityId(speciesName) {
 
 /**
  * Resolve a habilidade legitimamente conhecida de um Pokémon:
- * 1) Própria habilidade da IA (mon.ability)
+ * 1) Própria habilidade do oponente (mon.ability)
  * 2) Habilidade revelada ou aprendida por experiência nesta batalha (mon.revealedAbility)
  * 3) Habilidade única garantida pela espécie no catálogo público (ex.: Gastly -> Levitate)
  */

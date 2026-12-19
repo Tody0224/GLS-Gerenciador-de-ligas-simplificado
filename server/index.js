@@ -70,7 +70,7 @@ if (DATABASE_URL) {
       console.error('Erro inesperado no pool PostgreSQL:', err);
     });
   } catch (err) {
-    console.warn('[AI Studio] PostgreSQL não conectado — usando fallback local db.json:', err.message);
+    console.warn('[GLS] PostgreSQL não conectado — usando fallback local db.json:', err.message);
     pool = null;
   }
 }
@@ -3191,7 +3191,7 @@ app.post('/api/friendly-battles/:inviteId/room', async (req, res) => {
 });
 
 // ==========================================
-// MODO PVE (DESAFIO DIÁRIO, TORRE DE CHEFES & IA COMPETITIVA)
+// MODO PVE (DESAFIO DIÁRIO & TORRE DE CHEFES)
 // ==========================================
 async function getUserRecordById(userId) {
   if (!userId) return null;

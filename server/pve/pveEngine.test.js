@@ -59,6 +59,7 @@ import {
   TOWER_SHOP_ITEMS,
   TOWER_SHOP_STOCK_SIZE,
 } from './roguelikeTowerEngine.js';
+import { auditPvESetCoherence } from './pveSetRules.js';
 
 describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
   it('todos os Pokémon do pool aleatório balanceado têm builds válidas em Singles e Doubles VGC', () => {
@@ -2331,5 +2332,87 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const logs = room.publicLogs.join('\n');
     expect(logs).toContain('|-mega|p1a: Lucario|Lucario|Lucarionite');
     expect(logs).not.toContain('|-terastallize|');
+  });
+
+  it('100% dos sets do Desafio Diário, Torre, Inimigos e Dojo são coerentes (zero Belch sem Berry, Assault Vest com Status, Choice+Setup, Dream Eater sem Sleep etc.)', () => {
+    // 1. Pool do Desafio Diário (todas as variantes Singles e Doubles)
+    for (const entry of BALANCED_POKEMON_POOL) {
+      for (const fmt of ['singles', 'doubles']) {
+        const variants = getMovesetVariantsForPoolEntry(entry, fmt);
+        variants.forEach((v, idx) => {
+          const issues = auditPvESetCoherence({
+            species: entry.species,
+            format: fmt,
+            item: v.item,
+            ability: v.ability,
+            nature: v.nature,
+            moves: v.moves,
+          });
+          expect(issues, `Daily ${entry.species} (${fmt} #${idx}) @ ${v.item}: ${v.moves.join(', ')}`).toEqual([]);
+        });
+      }
+    }
+
+    // 2. Matchups reais gerados do Desafio Diário (após Item Clause e troca de itens)
+    for (let d = 1; d <= 10; d++) {
+      const dateKey = `2026-08-${String(d).padStart(2, '0')}`;
+      for (const fmt of ['singles', 'doubles']) {
+        const matchup = generateDailyBalancedMatchup({ dateKey, format: fmt, seedSalt: `coh-${d}` });
+        const pastes = [
+          matchup.aiPokePaste,
+          ...(matchup.rentalOptions || []).map((opt) => opt.pokePaste),
+        ];
+        for (const paste of pastes) {
+          const parsed = parseTeamPreviewSummary(paste);
+          for (const mon of parsed) {
+            const issues = auditPvESetCoherence({
+              species: mon.species,
+              format: fmt,
+              item: mon.item || '',
+              ability: mon.ability || '',
+              moves: mon.moves || [],
+            });
+            expect(issues, `Live Daily ${dateKey} ${fmt} ${mon.species} @ ${mon.item}: ${mon.moves.join(', ')}`).toEqual([]);
+          }
+        }
+      }
+    }
+
+    // 3. Todas as linhas da Torre e Inimigos Exclusivos
+    for (const line of [...ROGUELIKE_EVOLUTION_LINES, ...TOWER_ENEMY_EXTRA_LINES]) {
+      for (const stage of line.stages) {
+        const variants = stage.branches ? Object.values(stage.branches) : [stage];
+        for (const variant of variants) {
+          for (const [key, fmt] of [['singlesSets', 'singles'], ['doublesSets', 'doubles']]) {
+            (variant[key] || []).forEach((s, idx) => {
+              const issues = auditPvESetCoherence({
+                species: variant.species,
+                format: fmt,
+                item: s.item,
+                ability: s.ability,
+                nature: s.nature,
+                moves: s.moves,
+              });
+              expect(issues, `Tower ${variant.species} (${fmt} #${idx}) @ ${s.item}: ${s.moves.join(', ')}`).toEqual([]);
+            });
+          }
+        }
+      }
+    }
+
+    // 4. Dojo da Torre nunca recomenda golpes gimmick/inutilizáveis nem golpes de Doubles em Singles
+    const dojoChecks = [
+      { lineId: 'toxel', stageIndex: 1, battlesWon: 4 },
+      { lineId: 'gastly', stageIndex: 2, battlesWon: 6 },
+      { lineId: 'slowpoke', stageIndex: 1, branchId: 'slowbro', battlesWon: 4 },
+    ];
+    for (const member of dojoChecks) {
+      const singlesMoves = getCuratedShopMovesForMember(member, 'singles', 30).map((m) => m.name);
+      expect(singlesMoves).not.toContain('Belch');
+      expect(singlesMoves).not.toContain('Dream Eater');
+      expect(singlesMoves).not.toContain('Last Resort');
+      expect(singlesMoves).not.toContain('Helping Hand');
+      expect(singlesMoves).not.toContain('Follow Me');
+    }
   });
 });

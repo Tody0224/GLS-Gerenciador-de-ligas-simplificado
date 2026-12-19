@@ -7,7 +7,7 @@
 // - Poliwag -> Poliwrath / Politoed
 // - Tyrogue -> Hitmonlee / Hitmonchan / Hitmontop
 // - Eevee -> Vaporeon / Jolteon / Flareon / Espeon / Umbreon / Leafeon / Glaceon / Sylveon
-// 100% sem Terastallization e sem golpes complexos/suicidas de IA.
+// 100% sem Terastallization e sem golpes complexos/suicidas.
 // ======================================================
 
 export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
@@ -528,7 +528,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
           evs: '252 Atk / 4 SpD / 252 Spe',
           singlesItem: 'Eviolite',
           doublesItem: 'Focus Sash',
-          singlesMoves: ['Seed Bomb', 'Play Rough', 'U-turn', 'Acrobatics'],
+          singlesMoves: ['Seed Bomb', 'Play Rough', 'U-turn', 'Sucker Punch'],
           doublesMoves: ['Seed Bomb', 'Play Rough', 'U-turn', 'Protect'],
         }),
         makeStage({
@@ -1523,7 +1523,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
           evs: '252 SpA / 4 SpD / 252 Spe',
           singlesItem: 'Eviolite',
           doublesItem: 'Focus Sash',
-          singlesMoves: ['Acid', 'Nuzzle', 'Encore', 'Facade'],
+          singlesMoves: ['Acid', 'Nuzzle', 'Encore', 'Substitute'],
           doublesMoves: ['Nuzzle', 'Encore', 'Acid', 'Protect'],
         }),
         makeStage({
@@ -1535,7 +1535,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
           doublesItem: 'Throat Spray',
           singlesLabel: 'Punk Rock Spray',
           doublesLabel: 'Overdrive Spread',
-          singlesMoves: ['Overdrive', 'Sludge Bomb', 'Boomburst', 'Shift Gear'],
+          singlesMoves: ['Overdrive', 'Sludge Bomb', 'Boomburst', 'Volt Switch'],
           doublesMoves: ['Overdrive', 'Sludge Bomb', 'Boomburst', 'Protect'],
           altSingles: {
             label: 'Choice Specs',
@@ -2110,7 +2110,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
             item: 'Leftovers',
             nature: 'Modest',
             evs: '252 HP / 100 Def / 156 SpA',
-            moves: ['Electro Shot', 'Flash Cannon', 'Body Press', 'Protect'],
+            moves: ['Thunderbolt', 'Flash Cannon', 'Body Press', 'Protect'],
           },
         }),
       ],
@@ -2236,7 +2236,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
           evs: '252 SpA / 4 SpD / 252 Spe',
           singlesItem: 'Eviolite',
           doublesItem: 'Eviolite',
-          singlesMoves: ['Surf', 'Ice Beam', 'Encore', 'Belly Drum'],
+          singlesMoves: ['Surf', 'Ice Beam', 'Encore', 'Hypnosis'],
           doublesMoves: ['Icy Wind', 'Encore', 'Helping Hand', 'Protect'],
         }),
         makeBranchedStage('politoed', {
@@ -2249,7 +2249,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
             doublesItem: 'Sitrus Berry',
             singlesLabel: 'Drizzle Suporte',
             doublesLabel: 'Rain Setter',
-            singlesMoves: ['Surf', 'Ice Beam', 'Encore', 'Rest'],
+            singlesMoves: ['Surf', 'Ice Beam', 'Encore', 'Earth Power'],
             doublesMoves: ['Weather Ball', 'Icy Wind', 'Helping Hand', 'Protect'],
             altSingles: {
               label: 'Choice Specs Rain',

@@ -692,9 +692,9 @@ export class ShowdownLocalServer {
     const roomId = `battle-${baseFormatId}-pve-${++this.roomSeq}`;
 
     const safeP1Name = String(p1Nick || 'Treinador').trim() || 'Treinador';
-    let safeP2Name = String(p2Nick || 'IA GLS').trim() || 'IA GLS';
+    let safeP2Name = String(p2Nick || 'Desafiante GLS').trim() || 'Desafiante GLS';
     if (toID(safeP1Name) === toID(safeP2Name)) {
-      safeP2Name = `${safeP2Name} IA`;
+      safeP2Name = `${safeP2Name} Rival`;
     }
 
     const p1Packed = packPokePaste(p1TeamPaste || '');
@@ -857,7 +857,7 @@ export class ShowdownLocalServer {
           choice = computed.trim();
         }
       } catch (err) {
-        console.error(`[ShowdownLocalServer] Erro na IA PvE (${room.roomId}):`, err);
+        console.error(`[ShowdownLocalServer] Erro no oponente PvE (${room.roomId}):`, err);
         choice = 'default';
       }
       try {

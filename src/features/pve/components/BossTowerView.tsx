@@ -1335,114 +1335,132 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 </div>
               </div>
 
-              {pendingBranches.map((branch) => {
-                const isMultiBranch = branch.options.length > 1;
-                return (
-                  <div
-                    key={`${branch.lineId}-${branch.partyIndex}`}
-                    className="border border-[#28313C] rounded bg-[#0B0E14] p-4 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 text-sm font-semibold text-[#F0F2F5]">
-                        <SpriteBox
-                          dexNum={branch.fromDexNum}
-                          species={branch.fromSpecies}
-                          spriteId={branch.fromSpriteId}
-                          size="sm"
-                        />
-                        <span>
-                          {isMultiBranch
-                            ? `${branch.fromSpecies} pode evoluir! Escolha uma forma ou mantenha como está:`
-                            : `${branch.fromSpecies} pode evoluir para ${branch.options[0]?.preview.species}!`}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={mutatingRun}
-                        onClick={() =>
-                          onChooseBranchEvolution({
-                            partyIndex: branch.partyIndex,
-                            branchId: '__skip__',
-                            skip: true,
-                          })
-                        }
-                        className="px-3 py-1.5 rounded text-xs font-medium bg-[#141A24] border border-[#2F3A48] text-[#C8D2DE] hover:text-[#F0F2F5] hover:border-[#4A586B] transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Manter {branch.fromSpecies} (Não evoluir)
-                      </button>
-                    </div>
-
+              <div
+                className={`grid grid-cols-1 gap-3 ${
+                  pendingBranches.length > 1 ? 'md:grid-cols-2' : ''
+                }`}
+              >
+                {pendingBranches.map((branch) => {
+                  const isMultiBranch = branch.options.length > 1;
+                  const isWideBranch = branch.options.length > 2;
+                  const isMultiMon = pendingBranches.length > 1 && !isWideBranch;
+                  return (
                     <div
-                      className={`grid grid-cols-1 gap-3 ${
-                        isMultiBranch ? 'md:grid-cols-2' : 'md:max-w-md'
+                      key={`${branch.lineId}-${branch.partyIndex}`}
+                      className={`border border-[#28313C] rounded bg-[#0B0E14] p-3 flex flex-col gap-2.5 h-full ${
+                        isWideBranch && pendingBranches.length > 1 ? 'md:col-span-2' : ''
                       }`}
                     >
-                      {branch.options.map((opt) => (
-                        <div
-                          key={opt.branchId}
-                          className="border border-[#28313C] hover:border-[#38C8E8]/70 rounded bg-[#111722] p-3.5 flex flex-col justify-between gap-3 transition-colors"
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0 text-sm font-semibold text-[#F0F2F5]">
+                          <SpriteBox
+                            dexNum={branch.fromDexNum}
+                            species={branch.fromSpecies}
+                            spriteId={branch.fromSpriteId}
+                            size="sm"
+                          />
+                          <span className="truncate">
+                            {isMultiBranch
+                              ? `${branch.fromSpecies} (escolha)`
+                              : `${branch.fromSpecies} → ${branch.options[0]?.preview.species}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={mutatingRun}
+                          onClick={() =>
+                            onChooseBranchEvolution({
+                              partyIndex: branch.partyIndex,
+                              branchId: '__skip__',
+                              skip: true,
+                            })
+                          }
+                          className="shrink-0 px-2.5 py-1 rounded text-[11px] font-medium bg-[#141A24] border border-[#2F3A48] text-[#C8D2DE] hover:text-[#F0F2F5] hover:border-[#4A586B] transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          <div className="space-y-2.5">
-                            <div className="flex items-start gap-3">
-                              <SpriteBox
-                                dexNum={opt.preview.dexNum}
-                                species={opt.preview.species}
-                                spriteId={opt.preview.spriteId}
-                                size="md"
-                              />
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-sm font-bold text-[#F0F2F5]">
-                                  {opt.preview.species}
+                          Manter
+                        </button>
+                      </div>
+
+                      <div
+                        className={`grid grid-cols-1 gap-2 flex-1 ${
+                          isWideBranch
+                            ? 'sm:grid-cols-2 lg:grid-cols-3'
+                            : isMultiBranch
+                              ? isMultiMon
+                                ? 'sm:grid-cols-2'
+                                : 'md:grid-cols-2'
+                              : isMultiMon
+                                ? ''
+                                : 'md:max-w-md'
+                        }`}
+                      >
+                        {branch.options.map((opt) => (
+                          <div
+                            key={opt.branchId}
+                            className="border border-[#28313C] hover:border-[#38C8E8]/70 rounded bg-[#111722] p-2.5 flex flex-col justify-between gap-2.5 transition-colors h-full"
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2.5">
+                                <SpriteBox
+                                  dexNum={opt.preview.dexNum}
+                                  species={opt.preview.species}
+                                  spriteId={opt.preview.spriteId}
+                                  size={isMultiMon ? 'sm' : 'md'}
+                                />
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="text-xs sm:text-sm font-bold text-[#F0F2F5] truncate">
+                                    {opt.preview.species}
+                                  </div>
+                                  <div className="text-[10px] sm:text-[11px] font-mono text-[#38C8E8] truncate">
+                                    {opt.preview.types.join(' / ')}
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[10px] text-[#8793A1] font-mono min-w-0">
+                                    <span className="truncate">{opt.preview.ability}</span>
+                                    <span>·</span>
+                                    {opt.preview.item && (
+                                      <ItemSprite
+                                        name={opt.preview.item}
+                                        className="w-3.5 h-3.5 object-contain shrink-0"
+                                        loading="lazy"
+                                      />
+                                    )}
+                                    <span className="truncate">{opt.preview.item || 'Sem item'}</span>
+                                  </div>
                                 </div>
-                                <div className="text-[11px] font-mono text-[#38C8E8]">
-                                  {opt.preview.types.join(' / ')}
-                                </div>
-                                <div className="flex items-center gap-1.5 text-[11px] text-[#8793A1] font-mono min-w-0">
-                                  <span className="truncate">{opt.preview.ability}</span>
-                                  <span>·</span>
-                                  {opt.preview.item && (
-                                    <ItemSprite
-                                      name={opt.preview.item}
-                                      className="w-4 h-4 object-contain shrink-0"
-                                      loading="lazy"
-                                    />
-                                  )}
-                                  <span className="truncate">{opt.preview.item || 'Sem item'}</span>
-                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1">
+                                {opt.preview.moves.map((mv) => (
+                                  <div
+                                    key={mv}
+                                    className="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#222B36] text-[10px] font-mono text-[#D7DFE8] truncate"
+                                  >
+                                    {mv}
+                                  </div>
+                                ))}
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {opt.preview.moves.map((mv) => (
-                                <div
-                                  key={mv}
-                                  className="px-2 py-1 rounded bg-[#0B0E14] border border-[#222B36] text-[10px] font-mono text-[#D7DFE8] truncate"
-                                >
-                                  {mv}
-                                </div>
-                              ))}
-                            </div>
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              onClick={() =>
+                                onChooseBranchEvolution({
+                                  partyIndex: branch.partyIndex,
+                                  branchId: opt.branchId,
+                                })
+                              }
+                              className="w-full py-1.5 px-2.5 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Evoluir para {opt.preview.species}
+                            </button>
                           </div>
-
-                          <button
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() =>
-                              onChooseBranchEvolution({
-                                partyIndex: branch.partyIndex,
-                                branchId: opt.branchId,
-                              })
-                            }
-                            className="w-full py-2 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            Evoluir para {opt.preview.species}
-                          </button>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -2427,94 +2445,110 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </h3>
           </div>
 
-          {readyPendingBranches.map((branch) => {
-            const isMultiBranch = branch.options.length > 1;
-            return (
-              <div
-                key={`${branch.lineId}-${branch.partyIndex}`}
-                className="border border-[#28313C] rounded bg-[#0B0E14] p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-sm font-semibold text-[#F0F2F5]">
-                    <SpriteBox
-                      dexNum={branch.fromDexNum}
-                      species={branch.fromSpecies}
-                      spriteId={branch.fromSpriteId}
-                      size="sm"
-                    />
-                    <span>
-                      {isMultiBranch
-                        ? `${branch.fromSpecies} está pronto para evoluir! Escolha uma forma ou mantenha como está:`
-                        : `${branch.fromSpecies} está pronto para evoluir para ${branch.options[0]?.preview.species}!`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={mutatingRun}
-                    onClick={() =>
-                      onChooseBranchEvolution({
-                        partyIndex: branch.partyIndex,
-                        branchId: '__skip__',
-                        skip: true,
-                      })
-                    }
-                    className="px-3 py-1.5 rounded text-xs font-medium bg-[#141A24] border border-[#2F3A48] text-[#C8D2DE] hover:text-[#F0F2F5] hover:border-[#4A586B] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Manter {branch.fromSpecies} (Não evoluir)
-                  </button>
-                </div>
-
+          <div
+            className={`grid grid-cols-1 gap-3 ${
+              readyPendingBranches.length > 1 ? 'md:grid-cols-2' : ''
+            }`}
+          >
+            {readyPendingBranches.map((branch) => {
+              const isMultiBranch = branch.options.length > 1;
+              const isWideBranch = branch.options.length > 2;
+              const isMultiMon = readyPendingBranches.length > 1 && !isWideBranch;
+              return (
                 <div
-                  className={`grid grid-cols-1 gap-3 ${
-                    isMultiBranch ? 'md:grid-cols-2' : 'md:max-w-md'
+                  key={`${branch.lineId}-${branch.partyIndex}`}
+                  className={`border border-[#28313C] rounded bg-[#0B0E14] p-3 flex flex-col gap-2.5 h-full ${
+                    isWideBranch && readyPendingBranches.length > 1 ? 'md:col-span-2' : ''
                   }`}
                 >
-                  {branch.options.map((opt) => (
-                    <div
-                      key={opt.branchId}
-                      className="border border-[#28313C] hover:border-[#38C8E8]/70 rounded bg-[#111722] p-3.5 flex flex-col justify-between gap-3 transition-colors"
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 text-sm font-semibold text-[#F0F2F5]">
+                      <SpriteBox
+                        dexNum={branch.fromDexNum}
+                        species={branch.fromSpecies}
+                        spriteId={branch.fromSpriteId}
+                        size="sm"
+                      />
+                      <span className="truncate">
+                        {isMultiBranch
+                          ? `${branch.fromSpecies} (escolha)`
+                          : `${branch.fromSpecies} → ${branch.options[0]?.preview.species}`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={mutatingRun}
+                      onClick={() =>
+                        onChooseBranchEvolution({
+                          partyIndex: branch.partyIndex,
+                          branchId: '__skip__',
+                          skip: true,
+                        })
+                      }
+                      className="shrink-0 px-2.5 py-1 rounded text-[11px] font-medium bg-[#141A24] border border-[#2F3A48] text-[#C8D2DE] hover:text-[#F0F2F5] hover:border-[#4A586B] transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-start gap-3">
+                      Manter
+                    </button>
+                  </div>
+
+                  <div
+                    className={`grid grid-cols-1 gap-2 flex-1 ${
+                      isWideBranch
+                        ? 'sm:grid-cols-2 lg:grid-cols-3'
+                        : isMultiBranch
+                          ? isMultiMon
+                            ? 'sm:grid-cols-2'
+                            : 'md:grid-cols-2'
+                          : isMultiMon
+                            ? ''
+                            : 'md:max-w-md'
+                    }`}
+                  >
+                    {branch.options.map((opt) => (
+                      <div
+                        key={opt.branchId}
+                        className="border border-[#28313C] hover:border-[#38C8E8]/70 rounded bg-[#111722] p-2.5 flex flex-col justify-between gap-2.5 transition-colors h-full"
+                      >
+                        <div className="flex items-center gap-2.5">
                           <SpriteBox
                             dexNum={opt.preview.dexNum}
                             species={opt.preview.species}
                             spriteId={opt.preview.spriteId}
-                            size="md"
+                            size={isMultiMon ? 'sm' : 'md'}
                           />
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-sm font-bold text-[#F0F2F5]">
+                            <div className="text-xs sm:text-sm font-bold text-[#F0F2F5] truncate">
                               {opt.preview.species}
                             </div>
-                            <div className="text-[11px] font-mono text-[#38C8E8]">
+                            <div className="text-[10px] sm:text-[11px] font-mono text-[#38C8E8] truncate">
                               {opt.preview.types.join(' / ')}
                             </div>
-                            <div className="text-[11px] text-[#8793A1] font-mono truncate">
+                            <div className="text-[10px] text-[#8793A1] font-mono truncate">
                               {opt.preview.ability} · {opt.preview.item || 'Sem item'}
                             </div>
                           </div>
                         </div>
-                      </div>
 
-                      <button
-                        type="button"
-                        disabled={mutatingRun}
-                        onClick={() =>
-                          onChooseBranchEvolution({
-                            partyIndex: branch.partyIndex,
-                            branchId: opt.branchId,
-                          })
-                        }
-                        className="w-full py-2 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Evoluir para {opt.preview.species}
-                      </button>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          disabled={mutatingRun}
+                          onClick={() =>
+                            onChooseBranchEvolution({
+                              partyIndex: branch.partyIndex,
+                              branchId: opt.branchId,
+                            })
+                          }
+                          className="w-full py-1.5 px-2.5 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          Evoluir para {opt.preview.species}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </section>
       )}
 

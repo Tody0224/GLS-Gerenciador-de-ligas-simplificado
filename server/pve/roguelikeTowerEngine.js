@@ -2,6 +2,13 @@ import showdownPkg from 'pokemon-showdown';
 import { buildExtraRoguelikeLines } from './roguelikeExtraLines.js';
 import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
+import {
+  DOUBLES_ONLY_MOVES,
+  inferBuildAttackBias,
+  isItemCompatibleWithSet,
+  isMoveCoherentForAutoSet,
+  UNSAFE_AUTO_MOVES,
+} from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
 
@@ -140,24 +147,40 @@ const HIGH_VALUE_PRIORITY_OR_MULTI_MOVES = new Set([
 export const FORBIDDEN_COMPLEX_AI_MOVES = new Set([
   'focuspunch', 'lastresort', 'bide', 'counter', 'mirrorcoat', 'explosion',
   'selfdestruct', 'destinybond', 'perishsong', 'metronome', 'splash', 'transform',
-  'sketch',
+  'sketch', 'belch', 'stuffcheeks', 'naturalgift', 'dreameater', 'nightmare',
+  'spitup', 'swallow', 'steelroller', 'synchronoise', 'snore',
 ]);
 
-function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', preferredCategory = null) {
+function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', buildMeta = null) {
   const sp = Dex.species.get(speciesName);
   if (!sp || !sp.exists) return primaryMoves.slice(0, 4);
   const legalIds = getLearnsetMoveIdsForSpecies(speciesName);
   const primaryIds = new Set(primaryMoves.map((m) => Dex.toID(m)));
-  const stats = sp.baseStats || { atk: 80, spa: 80, spe: 80, hp: 80, def: 80, spd: 80 };
-  const attackBias = preferredCategory || (stats.atk >= stats.spa + 10 ? 'Physical' : stats.spa >= stats.atk + 10 ? 'Special' : 'Mixed');
+  const attackBias = inferBuildAttackBias({
+    species: speciesName,
+    nature: buildMeta?.nature,
+    evs: buildMeta?.evs,
+    moves: primaryMoves,
+  });
 
+  const baseCoreMoves = primaryMoves.slice(0, 2);
   const scoredCandidates = [];
   for (const moveId of legalIds) {
     if (primaryIds.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
     if (!mv || !mv.exists || mv.isNonstandard || mv.id === 'terablast' || FORBIDDEN_COMPLEX_AI_MOVES.has(mv.id)) continue;
-    // Evita golpes ruins/inconsistentes
-    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    if (
+      !isMoveCoherentForAutoSet(moveId, {
+        species: speciesName,
+        format,
+        attackBias,
+        existingMoves: baseCoreMoves,
+        ability: buildMeta?.ability || '',
+        nature: buildMeta?.nature || '',
+      })
+    ) {
+      continue;
+    }
     if (mv.category !== 'Status' && mv.basePower < 40 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) continue;
     if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && mv.id !== 'focusblast' && mv.id !== 'hurricane' && mv.id !== 'blizzard' && mv.id !== 'hydropump') continue;
 
@@ -169,8 +192,6 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', pre
         ? (['protect', 'tailwind', 'trickroom', 'helpinghand', 'icywind', 'taunt', 'encore', 'willowisp', 'thunderwave', 'yawn', 'followme', 'wideguard', 'reflect', 'lightscreen'].includes(mv.id) ? 88 : 65)
         : (['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup', 'stealthrock', 'spikes', 'roost', 'recover', 'slackoff', 'synthesis', 'moonlight', 'willowisp', 'thunderwave', 'encore', 'taunt', 'substitute', 'trick'].includes(mv.id) ? 86 : 62);
     } else {
-      if (attackBias === 'Physical' && mv.category === 'Special' && mv.id !== 'icywind' && mv.id !== 'snarl' && mv.id !== 'electroweb') continue;
-      if (attackBias === 'Special' && mv.category === 'Physical' && mv.id !== 'fakeout' && mv.id !== 'uturn' && mv.id !== 'knockoff' && mv.id !== 'bodypress' && mv.id !== 'rapidspin') continue;
       score = (mv.basePower || 50) + (isStab ? 26 : 0) + (mv.priority > 0 ? 22 : 0);
       if (mv.id === 'uturn' || mv.id === 'voltswitch' || mv.id === 'flipturn' || mv.id === 'knockoff' || mv.id === 'fakeout') score += 30;
       if (format === 'doubles' && (mv.target === 'allAdjacentFoes' || mv.id === 'icywind' || mv.id === 'snarl' || mv.id === 'electroweb' || mv.id === 'rockslide' || mv.id === 'heatwave' || mv.id === 'dazzlinggleam' || mv.id === 'muddywater')) {
@@ -185,7 +206,7 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', pre
   scoredCandidates.sort((a, b) => b.score - a.score);
 
   // Mantém 2 golpes centrais do set primário e troca 2 slots por opções válidas distintas
-  const result = primaryMoves.slice(0, 2);
+  const result = [...baseCoreMoves];
   const usedIds = new Set(result.map((m) => Dex.toID(m)));
   const usedTypes = new Set(result.map((m) => Dex.moves.get(m).type));
 
@@ -211,22 +232,32 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', pre
   return result.slice(0, 4);
 }
 
-function pickAlternateItem(primaryItem, format, isEvolved, hasStatusMove, speciesName = '') {
+function pickAlternateItem(primaryItem, format, isEvolved, hasStatusMove, speciesName = '', setMeta = null) {
   const candidates =
     !isEvolved
       ? ['Sitrus Berry', 'Life Orb', 'Eviolite', 'Focus Sash', 'Clear Amulet', 'Covert Cloak', 'Expert Belt', 'Lum Berry', 'Safety Goggles', 'Leftovers']
       : format === 'doubles'
-        ? ['Sitrus Berry', 'Focus Sash', 'Clear Amulet', 'Covert Cloak', 'Life Orb', 'Safety Goggles', 'Leftovers', 'Wide Lens', 'Expert Belt']
-        : ['Life Orb', 'Leftovers', 'Heavy-Duty Boots', 'Choice Scarf', 'Expert Belt', 'Focus Sash', 'Rocky Helmet', 'Clear Amulet'];
+        ? ['Sitrus Berry', 'Focus Sash', 'Clear Amulet', 'Covert Cloak', 'Life Orb', 'Safety Goggles', 'Leftovers', 'Wide Lens', 'Expert Belt', 'Lum Berry']
+        : ['Life Orb', 'Leftovers', 'Heavy-Duty Boots', 'Choice Scarf', 'Expert Belt', 'Focus Sash', 'Rocky Helmet', 'Clear Amulet', 'Sitrus Berry', 'Lum Berry'];
+
+  const compatMeta = {
+    species: speciesName,
+    ability: setMeta?.ability || '',
+    moves: setMeta?.moves || [],
+  };
 
   const startOffset = speciesName ? hashSeed(`${speciesName}:${format}:altItem`) % candidates.length : 0;
   for (let i = 0; i < candidates.length; i++) {
     const item = candidates[(startOffset + i) % candidates.length];
     if (item === primaryItem) continue;
     if (item === 'Assault Vest' && hasStatusMove) continue;
+    if (!isItemCompatibleWithSet(item, compatMeta)) continue;
     return item;
   }
-  return primaryItem;
+  if (isItemCompatibleWithSet(primaryItem, compatMeta)) {
+    return primaryItem;
+  }
+  return 'Sitrus Berry';
 }
 
 function normalizeBuildEntry(species, base, override, format, defaultLabel) {
@@ -285,12 +316,15 @@ function makeStage({
   const secondarySingles = altSingles
     ? normalizeBuildEntry(species, primarySingles, altSingles, 'singles', altSingles.label || 'Variante Tática')
     : (() => {
-        const altMoves = pickVerifiedAltMoves(species, primarySingles.moves, 'singles');
+        const altMoves = pickVerifiedAltMoves(species, primarySingles.moves, 'singles', primarySingles);
         const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
         return {
           ...primarySingles,
           label: 'Variante Tática',
-          item: pickAlternateItem(primarySingles.item, 'singles', isFinal, hasStatus, species),
+          item: pickAlternateItem(primarySingles.item, 'singles', isFinal, hasStatus, species, {
+            ability: primarySingles.ability,
+            moves: altMoves,
+          }),
           moves: altMoves,
         };
       })();
@@ -298,12 +332,15 @@ function makeStage({
   const secondaryDoubles = altDoubles
     ? normalizeBuildEntry(species, primaryDoubles, altDoubles, 'doubles', altDoubles.label || 'Variante Doubles')
     : (() => {
-        const altMoves = pickVerifiedAltMoves(species, primaryDoubles.moves, 'doubles');
+        const altMoves = pickVerifiedAltMoves(species, primaryDoubles.moves, 'doubles', primaryDoubles);
         const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
         return {
           ...primaryDoubles,
           label: 'Variante Doubles',
-          item: pickAlternateItem(primaryDoubles.item, 'doubles', isFinal, hasStatus, species),
+          item: pickAlternateItem(primaryDoubles.item, 'doubles', isFinal, hasStatus, species, {
+            ability: primaryDoubles.ability,
+            moves: altMoves,
+          }),
           moves: altMoves,
         };
       })();
@@ -1670,7 +1707,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         evs: '252 HP / 4 Def / 252 SpD',
         singlesItem: 'Eviolite',
         doublesItem: 'Eviolite',
-        singlesMoves: ['Body Slam', 'Earthquake', 'Curse', 'Rest'],
+        singlesMoves: ['Body Slam', 'Curse', 'Rest', 'Sleep Talk'],
         doublesMoves: ['Body Slam', 'Stomping Tantrum', 'Curse', 'Protect'],
       }),
       makeStage({
@@ -1679,7 +1716,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         teraType: 'Fairy',
         nature: 'Careful',
         evs: '252 HP / 4 Def / 252 SpD',
-        singlesItem: 'Leftovers',
+        singlesItem: 'Chesto Berry',
         doublesItem: 'Sitrus Berry',
         singlesMoves: ['Curse', 'Body Slam', 'Earthquake', 'Rest'],
         doublesMoves: ['Body Slam', 'High Horsepower', 'Curse', 'Protect'],
@@ -2840,8 +2877,10 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
     const mv = Dex.moves.get(moveId);
     if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast') continue;
     if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
 
     const isRecommendedForStage = recommendedStageMoveIds.has(mv.id);
+    if (UNSAFE_AUTO_MOVES.has(mv.id) && !isRecommendedForStage) continue;
     const isEvolutionMove = Boolean(prevoMoveIds && prevoMoveIds.size > 0 && !prevoMoveIds.has(mv.id));
 
     let score = 0;
