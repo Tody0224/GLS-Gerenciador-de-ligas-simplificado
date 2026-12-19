@@ -3326,6 +3326,21 @@ const pveStorageAdapter = {
           : { userId: f.requesterId, username: f.requesterUsername }
       );
   },
+
+  async getAllUsers() {
+    if (pool) {
+      const { rows } = await pool.query(
+        'SELECT id, username FROM gls_users ORDER BY username ASC'
+      );
+      return rows
+        .filter((row) => row?.id && row?.username)
+        .map((row) => ({ userId: row.id, username: row.username }));
+    }
+    const db = loadLocalDatabase();
+    return (db.users || [])
+      .filter((u) => u?.id && u?.username)
+      .map((u) => ({ userId: u.id, username: u.username }));
+  },
 };
 
 const pveManager = new PvEManager({

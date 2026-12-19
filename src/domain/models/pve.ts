@@ -100,6 +100,19 @@ export interface PvETowerSector {
   description: string;
 }
 
+export type PvEStatKey = 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe';
+
+export type PvEStatMap = Record<PvEStatKey, number>;
+
+export interface PvEMoveMeta {
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status' | string;
+  basePower: number;
+  accuracy: number | null;
+  priority: number;
+}
+
 export interface PvERoguelikeMemberPreview extends PvEPokemonPreview {
   lineId: string;
   role: PvERoguelikeRole;
@@ -114,6 +127,17 @@ export interface PvERoguelikeMemberPreview extends PvEPokemonPreview {
   nextEvolutionSpecies: string | null;
   nextEvolutionIsBranched?: boolean;
   battlesUntilEvolution: number | null;
+  nature?: string;
+  naturePlus?: Exclude<PvEStatKey, 'hp'> | null;
+  natureMinus?: Exclude<PvEStatKey, 'hp'> | null;
+  evs?: string;
+  evsMap?: PvEStatMap;
+  ivsMap?: PvEStatMap;
+  statsLevel?: number;
+  stats?: PvEStatMap;
+  baseStats?: PvEStatMap;
+  bst?: number;
+  movesMeta?: PvEMoveMeta[];
 }
 
 export interface PvERoguelikeChoice {

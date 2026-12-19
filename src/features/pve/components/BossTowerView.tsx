@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   Coins,
   Crown,
-  Eye,
-  EyeOff,
   Gift,
   GitBranch,
   Loader2,
@@ -40,7 +38,7 @@ import {
 import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import { BuyTowerShopParams, ChooseTowerBranchParams } from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
-import { PvEPokemonStrip } from './PvEPokemonStrip';
+import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerAugmentDraftView } from './TowerAugmentDraftView';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerRouteMap } from './TowerRouteMap';
@@ -225,6 +223,20 @@ const RoguelikeChoiceCard: React.FC<{
             <span className="text-[#8793A1]">Habilidade</span>
             <span className="font-mono truncate">{mon.ability || '—'}</span>
           </div>
+          {mon.nature && (
+            <div className="flex items-center justify-between gap-2 text-[#C3CCD6]">
+              <span className="text-[#8793A1]">Natureza</span>
+              <span className="font-mono truncate">{mon.nature}</span>
+            </div>
+          )}
+          {mon.evs && (
+            <div className="flex items-center justify-between gap-2 text-[#C3CCD6]">
+              <span className="text-[#8793A1]">EVs</span>
+              <span className="font-mono text-[10px] text-[#38C8E8] truncate text-right" title={mon.evs}>
+                {mon.evs}
+              </span>
+            </div>
+          )}
           {mon.setLabel && (
             <div className="flex items-center justify-between gap-2 text-[#C3CCD6]">
               <span className="text-[#8793A1]">Moveset</span>
@@ -292,7 +304,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 }) => {
   const [newRunFormat, setNewRunFormat] = useState<PvEFormat>(activeRun?.format || 'singles');
   const [newRunMode, setNewRunMode] = useState<PvETowerMode>(activeRun?.towerMode || 'classic');
-  const [showPartyMoves, setShowPartyMoves] = useState(false);
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
   const [selectedStarterIds, setSelectedStarterIds] = useState<string[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -307,7 +318,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [selectedNewAbility, setSelectedNewAbility] = useState<string>('');
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
-  const [hoveredShopDivision, setHoveredShopDivision] = useState<PvEShopDivision | null>(null);
 
   useEffect(() => {
     setSelectedStarterIds([]);
@@ -320,7 +330,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     setShopNotice(null);
     setShopError(null);
     setConfirmDeleteSaveId(null);
-    setHoveredShopDivision(null);
     setActiveShopDivision(null);
   }, [activeRun?.runId, activeRun?.phase, activeRun?.currentFloor]);
 
@@ -524,11 +533,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
           {/* Se a run anterior terminou, mostra a equipe final */}
           {isEndedRun && activeRun && activeRun.party.length > 0 && (
-            <div className="space-y-2 border-t border-[#28313C] pt-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-                Equipe da Escalada Anterior
-              </div>
-              <PvEPokemonStrip pokemon={activeRun.party} />
+            <div className="border-t border-[#28313C] pt-4">
+              <TowerPartySummaryGrid
+                party={activeRun.party}
+                format={activeRun.format}
+                columns={3}
+                headerTitle="Equipe da Escalada Anterior"
+                headerSubtitle="Resumo competitivo completo (nível, natureza, EVs, IVs, atributos finais, item, habilidade e golpes)."
+              />
             </div>
           )}
 
@@ -2278,11 +2290,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           )}
 
           {/* Resumo da equipe atual */}
-          <div className="space-y-2 border-t border-[#28313C] pt-4">
-            <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-              Sua Equipe Atual ({activeRun.party.length}/6)
-            </div>
-            <PvEPokemonStrip pokemon={activeRun.party} detailed />
+          <div className="border-t border-[#28313C] pt-4">
+            <TowerPartySummaryGrid
+              party={activeRun.party}
+              format={activeRun.format}
+              columns={3}
+              headerTitle={`Sua Equipe Atual (${activeRun.party.length}/6)`}
+              headerSubtitle="Dados competitivos completos para planejar evoluções, compras e recrutamentos."
+            />
           </div>
         </div>
       </section>
@@ -2562,9 +2577,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             floorsCleared={activeRun.floorsCleared}
             enemyOptions={enemyOptions}
             selectedDivision={selectedShopDivision}
-            hoveredDivision={hoveredShopDivision}
             onSelectTier={onSelectEnemy}
-            onHoverDivision={setHoveredShopDivision}
             interactive
           />
         </div>
@@ -2581,109 +2594,19 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
             itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
             onSelectTier={onSelectEnemy}
-            onHoverDivision={setHoveredShopDivision}
             onStartBattle={onStartBattle}
             starting={starting}
             mutatingRun={mutatingRun}
           />
 
-          <section className="gls-panel p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2 border-b border-[#222B36] pb-3">
-              <div>
-                <h2
-                  className="text-base font-bold text-[#F0F2F5]"
-                  style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-                >
-                  Sua Equipe ({activeRun.party.length}/6)
-                </h2>
-                <p className="text-xs text-[#8793A1]">
-                  Evoluções são opcionais após vitórias · Species &amp; Item Clause ativos.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPartyMoves((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium text-[#38C8E8] bg-[#0B0E14] border border-[#28313C] hover:border-[#38C8E8]/60 shrink-0 cursor-pointer"
-              >
-                {showPartyMoves ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span>{showPartyMoves ? 'Ocultar golpes' : 'Ver golpes'}</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-              {activeRun.party.map((mon, idx) => (
-                <div
-                  key={`${mon.lineId}-${idx}`}
-                  className="border border-[#28313C] bg-[#0B0E14] rounded p-3 space-y-2"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <SpriteBox
-                      dexNum={mon.dexNum}
-                      species={mon.species}
-                      spriteId={mon.spriteId}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold text-[#F0F2F5] truncate">
-                          {mon.species}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono uppercase shrink-0 ${
-                            mon.isFinalStage ? 'text-[#38C8E8]' : 'text-[#8793A1]'
-                          }`}
-                        >
-                          {typeof mon.level === 'number'
-                            ? `Nv.${mon.level} · ${getStageLabel(mon)}`
-                            : getStageLabel(mon)}
-                        </span>
-                      </div>
-                      <div className="text-[11px] font-mono text-[#8793A1]">
-                        {mon.types.join(' / ')}
-                      </div>
-                      <div className="text-[10px] mt-1">
-                        {mon.nextEvolutionSpecies ? (
-                          <span className="inline-flex items-center gap-1 font-mono text-emerald-300">
-                            <Sparkles className="w-3 h-3" />
-                            <span>
-                              Evolui → {mon.nextEvolutionSpecies}
-                              {typeof mon.battlesUntilEvolution === 'number' &&
-                              mon.battlesUntilEvolution > 0
-                                ? ` (${mon.battlesUntilEvolution}v)`
-                                : ' (próxima vitória)'}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="font-mono text-[#6E7C8C]">Forma final</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {showPartyMoves && (
-                    <div className="border-t border-[#1D2430] pt-2 space-y-1 text-[10px] font-mono">
-                      <div className="flex items-center gap-1.5 text-[#8793A1] min-w-0">
-                        {mon.item && (
-                          <ItemSprite
-                            name={mon.item}
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                            loading="lazy"
-                          />
-                        )}
-                        <span className="truncate">
-                          {mon.item || 'Sem item'} · {mon.ability || '—'}
-                        </span>
-                      </div>
-                      <div className="space-y-0.5 leading-tight text-[#C3CCD6]" title={mon.moves.join(' / ')}>
-                        {mon.moves.map((mv) => (
-                          <div key={mv} className="truncate">• {mv}</div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+          <section className="gls-panel p-4 sm:p-5">
+            <TowerPartySummaryGrid
+              party={activeRun.party}
+              format={activeRun.format}
+              columns={2}
+              headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
+              headerSubtitle="Evoluções são opcionais após vitórias · Species & Item Clause ativos."
+            />
           </section>
         </div>
       </div>

@@ -29,7 +29,6 @@ interface TowerEnemyPickerProps {
   itemShopBlocked?: boolean;
   itemShopBlockedBy?: string | null;
   onSelectTier: (tier: PvEEnemyTier) => void;
-  onHoverDivision: (division: PvEShopDivision | null) => void;
   onStartBattle: () => void;
   starting: boolean;
   mutatingRun: boolean;
@@ -108,7 +107,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   itemShopBlocked = false,
   itemShopBlockedBy = null,
   onSelectTier,
-  onHoverDivision,
   onStartBattle,
   starting,
   mutatingRun,
@@ -164,10 +162,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 type="button"
                 disabled={starting || mutatingRun}
                 aria-pressed={isSelected}
-                onMouseEnter={() => onHoverDivision(div)}
-                onMouseLeave={() => onHoverDivision(null)}
-                onFocus={() => onHoverDivision(div)}
-                onBlur={() => onHoverDivision(null)}
                 onClick={() => onSelectTier(opt.tier)}
                 className={`text-left rounded border p-3.5 transition-colors duration-150 flex flex-col justify-between gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   isSelected

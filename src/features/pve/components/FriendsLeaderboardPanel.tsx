@@ -31,12 +31,12 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
               className="text-base font-bold text-[#F0F2F5]"
               style={{ fontFamily: 'Space Grotesk, sans-serif' }}
             >
-              Streak entre Amigos
+              Streak entre Treinadores
             </h2>
           </div>
           <p className="text-xs text-[#8793A1] mt-0.5">
             <span className="font-mono">{formatDailyDatePtBr(dateKey)}</span>
-            {formatLabel ? ` · ${formatLabel}` : ''} · Apenas amigos aceitos
+            {formatLabel ? ` · ${formatLabel}` : ''} · Todos os treinadores do site
           </p>
         </div>
         <span className="font-mono text-xs tabular-nums text-[#8793A1] shrink-0">
@@ -116,7 +116,7 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
           <div className="flex items-start gap-2.5 min-w-0">
             <Users className="w-4 h-4 text-[#8793A1] shrink-0 mt-0.5" />
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Adicione amigos para comparar streaks diários no mesmo desafio de hoje.
+              Outros treinadores do site aparecerão aqui automaticamente conforme concluírem o desafio diário.
             </p>
           </div>
           <Link

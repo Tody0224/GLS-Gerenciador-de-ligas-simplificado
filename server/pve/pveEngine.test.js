@@ -436,6 +436,13 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       async getAcceptedFriendsForUser(uid) {
         return uid === 'u1' ? [{ userId: 'u-friend', username: 'cynthia' }] : [];
       },
+      async getAllUsers() {
+        return [
+          { userId: 'u1', username: 'TreinadorTeste' },
+          { userId: 'u-friend', username: 'cynthia' },
+          { userId: 'u-stranger', username: 'red' },
+        ];
+      },
     };
 
     const today = getDailyChallengeForDate().dateKey;
@@ -549,13 +556,15 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(towerStatus.isCompleted).toBe(true);
     expect(towerStatus.resultSummary.tower).toBeTruthy();
 
-    // Verifica que overview traz rotação diária da Torre e placar entre amigos ordena por Streak
+    // Verifica que overview traz rotação diária da Torre e ranking sincronizado entre todos os treinadores do site
     const overview = await manager.getOverviewForUser('u1', 'TreinadorTeste');
     expect(overview.tower.weekly).toBeTruthy();
     expect(overview.tower.weekly.weekKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(overview.friendsLeaderboard[0].userId).toBe('u-friend');
-    expect(overview.friendsLeaderboard[0].currentStreak).toBe(5);
-    expect(overview.friendsLeaderboard.map((r) => r.userId)).not.toContain('u-stranger');
+    expect(overview.friendsLeaderboard[0].userId).toBe('u-stranger');
+    expect(overview.friendsLeaderboard[0].currentStreak).toBe(99);
+    expect(overview.friendsLeaderboard[1].userId).toBe('u-friend');
+    expect(overview.friendsLeaderboard[1].currentStreak).toBe(5);
+    expect(overview.friendsLeaderboard.map((r) => r.userId)).toEqual(['u-stranger', 'u-friend', 'u1']);
   }, 25000);
 
   it('remove completamente Terastallization do PvE (regras, payloads, comandos e zero Tera Blast)', async () => {
@@ -2413,6 +2422,55 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       expect(singlesMoves).not.toContain('Last Resort');
       expect(singlesMoves).not.toContain('Helping Hand');
       expect(singlesMoves).not.toContain('Follow Me');
+    }
+  });
+
+  it('resumo da equipe da Torre expõe todos os dados competitivos (nature, EVs, IVs, stats finais, BST e movesMeta)', () => {
+    const member = { lineId: 'gible', stageIndex: 2, setIndex: 0 };
+    const singles = buildMemberPreview(member, 'singles');
+    const doubles = buildMemberPreview(member, 'doubles');
+    const aug = buildMemberPreview(member, 'singles', {
+      explicitLevelBase: 50,
+      teamLevelBonus: 4,
+    });
+
+    expect(singles.nature).toBeTruthy();
+    expect(singles.evs).toMatch(/\d+\s+(HP|Atk|Def|SpA|SpD|Spe)/);
+    expect(singles.evsMap).toBeDefined();
+    expect(singles.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
+    expect(singles.statsLevel).toBe(100);
+    expect(doubles.statsLevel).toBe(50);
+    expect(aug.statsLevel).toBe(54);
+    expect(singles.stats.hp).toBeGreaterThan(doubles.stats.hp);
+    expect(aug.stats.hp).toBeGreaterThan(doubles.stats.hp);
+    expect(singles.bst).toBe(600);
+    expect(singles.movesMeta).toHaveLength(singles.moves.length);
+    for (const mm of singles.movesMeta) {
+      expect(mm.name).toBeTruthy();
+      expect(mm.type).toBeTruthy();
+      expect(['Physical', 'Special', 'Status']).toContain(mm.category);
+    }
+  });
+
+  it('treinadores difíceis da Torre não empilham dragões e mantêm alta variedade de espécies', () => {
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(200);
+    expect(TOWER_ENEMY_EXTRA_LINES.length).toBeGreaterThanOrEqual(80);
+
+    for (const floor of [1, 5, 10, 15]) {
+      const cap = floor <= 3 ? 1 : 2;
+      const seenSpecies = new Set();
+      for (let d = 1; d <= 12; d++) {
+        const boss = buildRoguelikeBossForFloor({
+          floorNumber: floor,
+          format: 'doubles',
+          seedKey: `2026-12-${String(d).padStart(2, '0')}`,
+          tier: 'hard',
+        });
+        const dragonCount = boss.preview.filter((p) => p.types.includes('Dragon')).length;
+        expect(dragonCount, `Floor ${floor} d${d} dragons: ${boss.preview.map((p) => p.species).join(', ')}`).toBeLessThanOrEqual(cap);
+        boss.preview.forEach((p) => seenSpecies.add(p.species));
+      }
+      expect(seenSpecies.size).toBeGreaterThanOrEqual(floor <= 3 ? 25 : 40);
     }
   });
 });

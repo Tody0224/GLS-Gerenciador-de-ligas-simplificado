@@ -46,6 +46,16 @@ export const PvEPage: React.FC = () => {
     void fetchOverview();
   }, [fetchOverview, session?.userId]);
 
+  useEffect(() => {
+    if (!session?.userId || activeSession || starting || mutatingRun) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchOverview(true);
+      }
+    }, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [fetchOverview, session?.userId, activeSession, starting, mutatingRun]);
+
   const activeDailyBundle = useMemo(() => {
     if (!overview) return null;
     const byFormat = overview.dailyByFormat?.[dailyFormat];

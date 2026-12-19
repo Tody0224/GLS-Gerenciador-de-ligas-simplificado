@@ -1,6 +1,7 @@
 import showdownPkg from 'pokemon-showdown';
 import { buildExtraRoguelikeLines } from './roguelikeExtraLines.js';
 import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
+import { buildExtraRoguelikeLinesBatch3 } from './roguelikeExtraLinesBatch3.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
   DOUBLES_ONLY_MOVES,
@@ -1995,6 +1996,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   },
   ...buildExtraRoguelikeLines({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch2({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage }),
 ];
 
 export const TOWER_ENEMY_EXTRA_LINES = buildTowerEnemyExtraLines({ makeStage });
@@ -2772,6 +2774,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     teraType: null,
     nature: baseBuild.nature,
     evs: baseBuild.evs,
+    ivs: baseBuild.ivs || null,
     moves,
   };
 }
@@ -3080,6 +3083,99 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
   }));
 }
 
+const STAT_PARSE_MAP = {
+  hp: 'hp',
+  atk: 'atk',
+  attack: 'atk',
+  def: 'def',
+  defense: 'def',
+  spa: 'spa',
+  specialattack: 'spa',
+  spatk: 'spa',
+  spd: 'spd',
+  specialdefense: 'spd',
+  spdef: 'spd',
+  spe: 'spe',
+  speed: 'spe',
+};
+
+export function parseStatSpreadString(rawStr, fallbackValue = 0) {
+  const result = {
+    hp: fallbackValue,
+    atk: fallbackValue,
+    def: fallbackValue,
+    spa: fallbackValue,
+    spd: fallbackValue,
+    spe: fallbackValue,
+  };
+  if (typeof rawStr === 'string' && rawStr.trim()) {
+    for (const part of rawStr.split('/')) {
+      const m = part.trim().match(/^(\d+)\s+([A-Za-z.]+)$/);
+      if (!m) continue;
+      const val = Math.max(0, Number(m[1]) || 0);
+      const key = STAT_PARSE_MAP[m[2].toLowerCase().replace(/[^a-z]/g, '')];
+      if (key) result[key] = val;
+    }
+  } else if (rawStr && typeof rawStr === 'object') {
+    for (const k of ['hp', 'atk', 'def', 'spa', 'spd', 'spe']) {
+      if (typeof rawStr[k] === 'number' && Number.isFinite(rawStr[k])) {
+        result[k] = Math.max(0, rawStr[k]);
+      }
+    }
+  }
+  return result;
+}
+
+export function computeCompetitiveStatsForSpecies(sp, { evsMap, ivsMap, natureName, level = 100 }) {
+  const base = sp?.baseStats || { hp: 80, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 };
+  const lv = Math.max(1, Math.min(100, Number(level) || 100));
+  const nat = Dex.natures.get(natureName || 'Serious');
+  const plus = nat?.exists && nat.plus ? nat.plus : null;
+  const minus = nat?.exists && nat.minus ? nat.minus : null;
+
+  const isShedinja = sp?.id === 'shedinja' || sp?.num === 292;
+  const hp = isShedinja
+    ? 1
+    : Math.floor(((2 * base.hp + ivsMap.hp + Math.floor(evsMap.hp / 4)) * lv) / 100) + lv + 10;
+
+  const calcOther = (stat) => {
+    const raw =
+      Math.floor(((2 * base[stat] + ivsMap[stat] + Math.floor(evsMap[stat] / 4)) * lv) / 100) + 5;
+    const mult = plus === stat ? 1.1 : minus === stat ? 0.9 : 1;
+    return Math.floor(raw * mult);
+  };
+
+  const baseStats = {
+    hp: base.hp,
+    atk: base.atk,
+    def: base.def,
+    spa: base.spa,
+    spd: base.spd,
+    spe: base.spe,
+  };
+
+  return {
+    stats: {
+      hp,
+      atk: calcOther('atk'),
+      def: calcOther('def'),
+      spa: calcOther('spa'),
+      spd: calcOther('spd'),
+      spe: calcOther('spe'),
+    },
+    baseStats,
+    bst:
+      baseStats.hp +
+      baseStats.atk +
+      baseStats.def +
+      baseStats.spa +
+      baseStats.spd +
+      baseStats.spe,
+    naturePlus: plus,
+    natureMinus: minus,
+  };
+}
+
 export function buildMemberPreview(member, format = 'singles', options = {}) {
   const line = getEvolutionLine(member.lineId);
   if (!line) return null;
@@ -3098,6 +3194,40 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
           Math.min(100, explicitLevelBase + teamLevelBonus + (Number(member.levelOffset) || 0))
         )
       : undefined;
+
+  const effectiveNature = resolved.nature || 'Serious';
+  const effectiveEvs = resolved.evs || '0 HP';
+  const evsMap = parseStatSpreadString(effectiveEvs, 0);
+  const ivsMap = parseStatSpreadString(resolved.ivs, 31);
+  const statsLevel =
+    typeof computedLevel === 'number' ? computedLevel : format === 'doubles' ? 50 : 100;
+  const statBundle = computeCompetitiveStatsForSpecies(sp, {
+    evsMap,
+    ivsMap,
+    natureName: effectiveNature,
+    level: statsLevel,
+  });
+  const movesMeta = resolved.moves.map((mvName) => {
+    const mv = Dex.moves.get(mvName);
+    if (!mv || !mv.exists) {
+      return {
+        name: mvName,
+        type: 'Normal',
+        category: 'Status',
+        basePower: 0,
+        accuracy: null,
+        priority: 0,
+      };
+    }
+    return {
+      name: mv.name,
+      type: mv.type || 'Normal',
+      category: mv.category || 'Status',
+      basePower: mv.basePower || 0,
+      accuracy: mv.accuracy === true ? null : typeof mv.accuracy === 'number' ? mv.accuracy : null,
+      priority: mv.priority || 0,
+    };
+  });
 
   return {
     lineId: line.lineId,
@@ -3121,7 +3251,18 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     item: options.overrideItem || resolved.item,
     ability: resolved.ability,
     teraType: null,
+    nature: effectiveNature,
+    naturePlus: statBundle.naturePlus,
+    natureMinus: statBundle.natureMinus,
+    evs: effectiveEvs,
+    evsMap,
+    ivsMap,
+    statsLevel,
+    stats: statBundle.stats,
+    baseStats: statBundle.baseStats,
+    bst: statBundle.bst,
     moves: resolved.moves,
+    movesMeta,
   };
 }
 
@@ -3219,6 +3360,9 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
       lines.push('Level: 50');
     }
     lines.push(`EVs: ${resolved.evs}`);
+    if (resolved.ivs && typeof resolved.ivs === 'string' && resolved.ivs.trim()) {
+      lines.push(`IVs: ${resolved.ivs.trim()}`);
+    }
     lines.push(`${resolved.nature} Nature`);
     for (const mv of resolved.moves) {
       lines.push(`- ${mv}`);
@@ -3525,21 +3669,24 @@ export function buildRoguelikeBossForFloor({
   const rng = createSeededRng(hashSeed(`boss:${seedKey}:f${floorNumber}${seedSuffix}`));
   const teamSize = Math.min(6, Math.max(4, floorNumber + 3));
   const excluded = new Set(excludeLineIds);
-  const roleOrder =
+  const baseRolePools =
     effectiveTier === 'hard'
-      ? ['physical', 'special', 'physical', 'support', 'special', 'bulky']
+      ? [
+          ['physical', 'special', 'bulky', 'support', 'physical', 'special'],
+          ['special', 'bulky', 'support', 'physical', 'special', 'bulky'],
+          ['physical', 'support', 'special', 'bulky', 'physical', 'support'],
+          ['bulky', 'physical', 'support', 'special', 'bulky', 'physical'],
+        ]
       : effectiveTier === 'easy'
-        ? ['bulky', 'support', 'bulky', 'special', 'physical', 'support']
-        : ['physical', 'special', 'bulky', 'support', 'physical', 'special'];
-
-  // Escala peso de BST nos andares mais altos e diferencia as faixas Fácil/Normal/Difícil
-  const baseBstWeight = floorNumber >= 12 ? 0.032 : floorNumber >= 9 ? 0.02 : floorNumber >= 7 ? 0.012 : 0;
-  const bstWeight =
-    floorNumber >= 7
-      ? Math.max(-0.015, baseBstWeight + tierConfig.bstWeightDelta)
-      : tierConfig.bstWeightDelta > 0
-        ? tierConfig.bstWeightDelta
-        : 0;
+        ? [
+            ['bulky', 'support', 'physical', 'special', 'bulky', 'support'],
+            ['support', 'physical', 'bulky', 'special', 'support', 'physical'],
+          ]
+        : [
+            ['physical', 'special', 'bulky', 'support', 'physical', 'special'],
+            ['special', 'physical', 'support', 'bulky', 'special', 'physical'],
+          ];
+  const roleOrder = baseRolePools[Math.floor(rng() * baseRolePools.length)];
 
   let pickedMembers = [];
   const usedLineIds = new Set();
@@ -3547,12 +3694,72 @@ export function buildRoguelikeBossForFloor({
   const excludedDexKeys = new Set(
     excludeLineIds.map((id) => getLineDexKey(id)).filter(Boolean)
   );
+  const typeCounts = new Map();
+  const maxDragons = floorNumber <= 3 ? 1 : 2;
+  const maxSameType = 2;
 
-  // A partir do Andar 3, libera inimigos exclusivos (estágio único, especialistas e chefes de elite nos andares altos)
-  const eligibleEnemyExtra =
-    floorNumber >= 3
-      ? TOWER_ENEMY_EXTRA_LINES.filter((l) => floorNumber >= Math.max(3, Number(l.minFloor) || 3))
-      : [];
+  const getLineFinalTypes = (line) => {
+    const maxIdx = line.stages.length - 1;
+    const branches = getStageBranches(line, maxIdx);
+    if (branches.length > 0) {
+      const types = new Set();
+      for (const { stage } of branches) {
+        const sp = Dex.species.get(stage?.species || '');
+        if (Array.isArray(sp?.types)) {
+          for (const t of sp.types) types.add(t);
+        }
+      }
+      return types.size > 0 ? Array.from(types) : ['Normal'];
+    }
+    const sp = Dex.species.get(line.stages[maxIdx]?.species || '');
+    return Array.isArray(sp?.types) ? sp.types : ['Normal'];
+  };
+
+  const violatesTypeCap = (line) => {
+    const types = getLineFinalTypes(line);
+    for (const t of types) {
+      const count = typeCounts.get(t) || 0;
+      const cap = t === 'Dragon' ? maxDragons : maxSameType;
+      if (count >= cap) return true;
+    }
+    return false;
+  };
+
+  const weightedPick = (pool) => {
+    if (!pool || pool.length === 0) return null;
+    if (pool.length === 1) return pool[0];
+    const weights = pool.map((cand) => {
+      const bst = getLineFinalBst(cand);
+      if (effectiveTier === 'easy') {
+        // Prefere levemente faixas 430–530 mantendo grande variedade
+        return bst <= 500 ? 1.5 : bst <= 545 ? 1.0 : 0.45;
+      }
+      if (effectiveTier === 'hard') {
+        // Suaviza o peso de BST para impedir que Dragões 600 BST monopolizem o time
+        const clamped = Math.min(575, Math.max(460, bst));
+        const baseW = 0.6 + ((clamped - 460) / 115) * 1.4;
+        return getLineFinalTypes(cand).includes('Dragon') ? baseW * 0.55 : baseW;
+      }
+      // Normal / Marco: distribuição ampla com leve viés positivo nos andares altos
+      if (floorNumber >= 9) {
+        return bst >= 510 ? 1.25 : 0.85;
+      }
+      return 1.0;
+    });
+    const total = weights.reduce((acc, w) => acc + w, 0);
+    if (total <= 0) return pool[Math.floor(rng() * pool.length)];
+    let roll = rng() * total;
+    for (let k = 0; k < pool.length; k++) {
+      roll -= weights[k];
+      if (roll <= 0) return pool[k];
+    }
+    return pool[pool.length - 1];
+  };
+
+  // Libera inimigos exclusivos desde o Andar 1 (escalando os mais fortes pelos andares)
+  const eligibleEnemyExtra = TOWER_ENEMY_EXTRA_LINES.filter(
+    (l) => floorNumber >= Math.max(1, Number(l.minFloor) || 1)
+  );
   const fullEnemyPool =
     eligibleEnemyExtra.length > 0
       ? [...ROGUELIKE_EVOLUTION_LINES, ...eligibleEnemyExtra]
@@ -3560,10 +3767,12 @@ export function buildRoguelikeBossForFloor({
 
   for (let i = 0; i < teamSize; i++) {
     const desiredRole = roleOrder[i % roleOrder.length];
-    // Nos andares 4+, reserva até 2 vagas preferenciais para o elenco exclusivo de inimigos da Torre
+    // Reserva vagas preferenciais para o elenco exclusivo de inimigos para aumentar a variedade
     const preferEnemyExclusive =
       eligibleEnemyExtra.length > 0 &&
-      ((floorNumber >= 8 && (i === 0 || i === 3)) || (floorNumber >= 4 && floorNumber < 8 && i === 0));
+      ((floorNumber >= 7 && (i === 0 || i === 2 || i === 4)) ||
+        (floorNumber >= 3 && floorNumber < 7 && (i === 0 || i === 3)) ||
+        (floorNumber < 3 && i === 0));
     const sourcePool = preferEnemyExclusive ? eligibleEnemyExtra : fullEnemyPool;
 
     let candidates = sourcePool.filter(
@@ -3587,27 +3796,21 @@ export function buildRoguelikeBossForFloor({
         (l) => !usedLineIds.has(l.lineId) && !usedDexKeys.has(getLineDexKey(l))
       );
     }
-    const roleMatches = candidates.filter((l) => l.role === desiredRole);
-    const pool = roleMatches.length > 0 ? roleMatches : candidates;
 
-    let chosen = null;
-    if (bstWeight !== 0) {
-      let bestScore = -Infinity;
-      for (const cand of pool) {
-        const score = (getLineFinalBst(cand) - 480) * bstWeight + rng() * 2.2;
-        if (score > bestScore) {
-          bestScore = score;
-          chosen = cand;
-        }
-      }
-    } else {
-      chosen = pool[Math.floor(rng() * pool.length)];
-    }
+    const diverseCandidates = candidates.filter((l) => !violatesTypeCap(l));
+    const basePool = diverseCandidates.length > 0 ? diverseCandidates : candidates;
+    const roleMatches = basePool.filter((l) => l.role === desiredRole);
+    const pool = roleMatches.length > 0 ? roleMatches : basePool;
+
+    const chosen = weightedPick(pool);
     if (!chosen) break;
 
     usedLineIds.add(chosen.lineId);
     const chosenDexKey = getLineDexKey(chosen);
     if (chosenDexKey) usedDexKeys.add(chosenDexKey);
+    for (const t of getLineFinalTypes(chosen)) {
+      typeCounts.set(t, (typeCounts.get(t) || 0) + 1);
+    }
 
     const maxIdx = chosen.stages.length - 1;
     let stageIndex = 0;

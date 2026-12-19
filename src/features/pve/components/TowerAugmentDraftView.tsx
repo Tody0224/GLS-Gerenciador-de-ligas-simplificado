@@ -12,7 +12,7 @@ import {
   PvEPendingAugmentDraft,
   PvERoguelikeRun,
 } from '../../../domain/models/pve';
-import { PvEPokemonStrip } from './PvEPokemonStrip';
+import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import {
   ActiveAugmentsStrip,
   BossAugmentCallout,
@@ -310,11 +310,14 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
         )}
 
         {run.party.length > 0 && (
-          <div className="border-t border-[#28313C] pt-4 space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-              Sua Equipe Atual ({run.party.length}/6)
-            </div>
-            <PvEPokemonStrip pokemon={run.party} detailed />
+          <div className="border-t border-[#28313C] pt-4">
+            <TowerPartySummaryGrid
+              party={run.party}
+              format={run.format}
+              columns={3}
+              headerTitle={`Sua Equipe Atual (${run.party.length}/6)`}
+              headerSubtitle="Dados competitivos completos para avaliar o melhor Augment."
+            />
           </div>
         )}
       </div>

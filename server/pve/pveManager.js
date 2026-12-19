@@ -1043,17 +1043,32 @@ export class PvEManager {
   }
 
   async buildFriendsLeaderboard({ userId, username, dateKey, entryKey = dateKey }) {
-    const acceptedFriends = await this.storage.getAcceptedFriendsForUser(userId);
     const scopedUsers = new Map();
-    scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
+    if (typeof this.storage.getAllUsers === 'function') {
+      const allUsers = await this.storage.getAllUsers();
+      for (const u of allUsers || []) {
+        if (!u?.userId) continue;
+        scopedUsers.set(u.userId, {
+          userId: u.userId,
+          username: u.username || 'Treinador',
+          isSelf: u.userId === userId,
+        });
+      }
+      if (userId && !scopedUsers.has(userId)) {
+        scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
+      }
+    } else {
+      const acceptedFriends = await this.storage.getAcceptedFriendsForUser(userId);
+      scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
 
-    for (const friend of acceptedFriends) {
-      if (!friend?.userId) continue;
-      scopedUsers.set(friend.userId, {
-        userId: friend.userId,
-        username: friend.username,
-        isSelf: friend.userId === userId,
-      });
+      for (const friend of acceptedFriends) {
+        if (!friend?.userId) continue;
+        scopedUsers.set(friend.userId, {
+          userId: friend.userId,
+          username: friend.username,
+          isSelf: friend.userId === userId,
+        });
+      }
     }
 
     const userIds = Array.from(scopedUsers.keys());
@@ -1103,12 +1118,11 @@ export class PvEManager {
       };
     });
 
-    // Ranking puramente por Streak Diário (atual -> recorde -> concluído hoje)
+    // Ranking puramente por Streak Diário (idêntico para todos os usuários do site)
     rows.sort((a, b) => {
       if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
       if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
       if (a.completed !== b.completed) return a.completed ? -1 : 1;
-      if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
       return a.username.localeCompare(b.username);
     });
 
