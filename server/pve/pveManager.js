@@ -1044,31 +1044,16 @@ export class PvEManager {
 
   async buildFriendsLeaderboard({ userId, username, dateKey, entryKey = dateKey }) {
     const scopedUsers = new Map();
-    if (typeof this.storage.getAllUsers === 'function') {
-      const allUsers = await this.storage.getAllUsers();
-      for (const u of allUsers || []) {
-        if (!u?.userId) continue;
-        scopedUsers.set(u.userId, {
-          userId: u.userId,
-          username: u.username || 'Treinador',
-          isSelf: u.userId === userId,
-        });
-      }
-      if (userId && !scopedUsers.has(userId)) {
-        scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
-      }
-    } else {
-      const acceptedFriends = await this.storage.getAcceptedFriendsForUser(userId);
-      scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
+    const acceptedFriends = await this.storage.getAcceptedFriendsForUser(userId);
+    scopedUsers.set(userId, { userId, username: username || 'Você', isSelf: true });
 
-      for (const friend of acceptedFriends) {
-        if (!friend?.userId) continue;
-        scopedUsers.set(friend.userId, {
-          userId: friend.userId,
-          username: friend.username,
-          isSelf: friend.userId === userId,
-        });
-      }
+    for (const friend of acceptedFriends || []) {
+      if (!friend?.userId) continue;
+      scopedUsers.set(friend.userId, {
+        userId: friend.userId,
+        username: friend.username || 'Treinador',
+        isSelf: friend.userId === userId,
+      });
     }
 
     const userIds = Array.from(scopedUsers.keys());
@@ -1118,7 +1103,7 @@ export class PvEManager {
       };
     });
 
-    // Ranking puramente por Streak Diário (idêntico para todos os usuários do site)
+    // Ranking puramente por Streak Diário entre o usuário e seus amigos aceitos
     rows.sort((a, b) => {
       if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
       if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;

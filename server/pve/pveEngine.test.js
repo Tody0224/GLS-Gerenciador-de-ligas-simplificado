@@ -556,15 +556,14 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(towerStatus.isCompleted).toBe(true);
     expect(towerStatus.resultSummary.tower).toBeTruthy();
 
-    // Verifica que overview traz rotação diária da Torre e ranking sincronizado entre todos os treinadores do site
+    // Verifica que overview traz rotação diária da Torre e ranking restrito ao usuário e amigos aceitos
     const overview = await manager.getOverviewForUser('u1', 'TreinadorTeste');
     expect(overview.tower.weekly).toBeTruthy();
     expect(overview.tower.weekly.weekKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(overview.friendsLeaderboard[0].userId).toBe('u-stranger');
-    expect(overview.friendsLeaderboard[0].currentStreak).toBe(99);
-    expect(overview.friendsLeaderboard[1].userId).toBe('u-friend');
-    expect(overview.friendsLeaderboard[1].currentStreak).toBe(5);
-    expect(overview.friendsLeaderboard.map((r) => r.userId)).toEqual(['u-stranger', 'u-friend', 'u1']);
+    expect(overview.friendsLeaderboard[0].userId).toBe('u-friend');
+    expect(overview.friendsLeaderboard[0].currentStreak).toBe(5);
+    expect(overview.friendsLeaderboard.map((r) => r.userId)).toEqual(['u-friend', 'u1']);
+    expect(overview.friendsLeaderboard.some((r) => r.userId === 'u-stranger')).toBe(false);
   }, 25000);
 
   it('remove completamente Terastallization do PvE (regras, payloads, comandos e zero Tera Blast)', async () => {
