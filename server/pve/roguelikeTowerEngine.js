@@ -4,11 +4,17 @@ import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
 import { buildExtraRoguelikeLinesBatch3 } from './roguelikeExtraLinesBatch3.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
+  ANY_PROTECT_MOVE_IDS,
   DOUBLES_ONLY_MOVES,
+  enforceFormatProtectAndSupportMoves,
   inferBuildAttackBias,
   isBadAutoMoveForSpecies,
   isItemCompatibleWithSet,
   isMoveCoherentForAutoSet,
+  isSpecificSinglesProtectBuild,
+  NO_PROTECT_ITEMS,
+  stripProtectMovesCoherently,
+  TRUE_PROTECT_MOVE_IDS,
   UNSAFE_AUTO_MOVES,
 } from './pveSetRules.js';
 
@@ -190,6 +196,10 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', bui
     const isStab = sp.types?.includes(mv.type);
     if (mv.category === 'Status') {
       if (!HIGH_VALUE_UTILITY_MOVES.has(mv.id)) continue;
+      if (mv.id === 'protect' || mv.id === 'detect') {
+        if (format !== 'doubles') continue;
+        if (NO_PROTECT_ITEMS.has(buildMeta?.item || '')) continue;
+      }
       score = format === 'doubles'
         ? (['protect', 'tailwind', 'trickroom', 'helpinghand', 'icywind', 'taunt', 'encore', 'willowisp', 'thunderwave', 'yawn', 'followme', 'wideguard', 'reflect', 'lightscreen'].includes(mv.id) ? 88 : 65)
         : (['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup', 'stealthrock', 'spikes', 'roost', 'recover', 'slackoff', 'synthesis', 'moonlight', 'willowisp', 'thunderwave', 'encore', 'taunt', 'substitute', 'trick'].includes(mv.id) ? 86 : 62);
@@ -2918,107 +2928,121 @@ export function getStageForMember(lineId, stageIndex, branchId = null) {
   return resolveStageFromLine(line, stageIndex, branchId);
 }
 
-const AI_FORBIDDEN_PROTECT_IDS = new Set([
-  'protect',
-  'detect',
-  'spikyshield',
-  'kingsshield',
-  'banefulbunker',
-  'obstruct',
-  'silktrap',
-  'burningbulwark',
-  'maxguard',
-  'endure',
-]);
+export const TOWER_EV_KITS = {
+  physical_fast: {
+    id: 'physical_fast',
+    label: 'Atacante Físico',
+    shortDesc: 'Atk + Spe',
+    evs: '252 Atk / 4 SpD / 252 Spe',
+    roleCategory: 'physical',
+  },
+  physical_bulky: {
+    id: 'physical_bulky',
+    label: 'Atk HP',
+    shortDesc: 'HP + Atk',
+    evs: '252 HP / 252 Atk / 4 SpD',
+    roleCategory: 'physical',
+  },
+  special_fast: {
+    id: 'special_fast',
+    label: 'Atacante Especial',
+    shortDesc: 'SpA + Spe',
+    evs: '252 SpA / 4 SpD / 252 Spe',
+    roleCategory: 'special',
+  },
+  special_bulky: {
+    id: 'special_bulky',
+    label: 'SpA HP',
+    shortDesc: 'HP + SpA',
+    evs: '252 HP / 252 SpA / 4 SpD',
+    roleCategory: 'special',
+  },
+  defensive_physical: {
+    id: 'defensive_physical',
+    label: 'Defensivo Físico',
+    shortDesc: 'HP + Def',
+    evs: '252 HP / 252 Def / 4 SpD',
+    roleCategory: 'bulky',
+  },
+  defensive_special: {
+    id: 'defensive_special',
+    label: 'Defensivo Especial',
+    shortDesc: 'HP + SpD',
+    evs: '252 HP / 4 Def / 252 SpD',
+    roleCategory: 'bulky',
+  },
+  defensive_mixed: {
+    id: 'defensive_mixed',
+    label: 'Defensivo Misto',
+    shortDesc: 'HP + Def + SpD',
+    evs: '252 HP / 128 Def / 128 SpD',
+    roleCategory: 'bulky',
+  },
+  support_fast: {
+    id: 'support_fast',
+    label: 'HP Velocidade',
+    shortDesc: 'HP + Spe',
+    evs: '252 HP / 4 Def / 252 Spe',
+    roleCategory: 'support',
+  },
+};
 
-const CHOICE_OR_VEST_ITEMS = new Set([
-  'Assault Vest',
-  'Choice Band',
-  'Choice Specs',
-  'Choice Scarf',
-]);
-
-export function replaceProtectMovesForSpecies(speciesName, moves = [], format = 'singles', item = '', ability = '') {
-  const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
-  const hasProtect = safeMoves.some((mv) => AI_FORBIDDEN_PROTECT_IDS.has(Dex.toID(mv)));
-  if (!hasProtect) return safeMoves;
-
-  const sp = Dex.species.get(speciesName);
-  const legalIds = getLearnsetMoveIdsForSpecies(speciesName);
-  const usedIds = new Set(
-    safeMoves
-      .filter((mv) => !AI_FORBIDDEN_PROTECT_IDS.has(Dex.toID(mv)))
-      .map((mv) => Dex.toID(mv))
-  );
-  const blockStatus = CHOICE_OR_VEST_ITEMS.has(item);
-  const stats = sp?.baseStats || { atk: 80, spa: 80 };
-  const preferPhysical = stats.atk >= stats.spa + 15;
-  const preferSpecial = stats.spa >= stats.atk + 15;
-
-  const scoredCandidates = [];
-  for (const moveId of legalIds) {
-    if (usedIds.has(moveId) || AI_FORBIDDEN_PROTECT_IDS.has(moveId)) continue;
-    const mv = Dex.moves.get(moveId);
-    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast' || FORBIDDEN_COMPLEX_AI_MOVES.has(mv.id)) continue;
-    if (isBadAutoMoveForSpecies(mv, { species: speciesName, ability, format })) continue;
-    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
-    if (blockStatus && mv.category === 'Status') continue;
-
-    let score = 0;
-    const isStab = sp?.types?.includes(mv.type);
-
-    if (mv.category === 'Status') {
-      if (!HIGH_VALUE_UTILITY_MOVES.has(mv.id)) continue;
-      score = 72;
-      if (
-        format === 'doubles' &&
-        ['tailwind', 'trickroom', 'helpinghand', 'followme', 'taunt', 'encore', 'willowisp', 'thunderwave', 'yawn', 'haze'].includes(mv.id)
-      ) {
-        score += 24;
-      } else if (
-        format !== 'doubles' &&
-        ['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'bulkup', 'roost', 'recover', 'slackoff', 'stealthrock', 'willowisp', 'thunderwave', 'encore', 'taunt', 'substitute'].includes(mv.id)
-      ) {
-        score += 22;
-      }
-    } else {
-      if (mv.basePower < 40 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) continue;
-      if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge'].includes(mv.id)) continue;
-      score = (mv.basePower || 55) + (isStab ? 26 : 0) + (mv.priority > 0 ? 22 : 0);
-      if (preferPhysical && mv.category === 'Special' && !['icywind', 'snarl', 'electroweb'].includes(mv.id)) score -= 35;
-      if (preferSpecial && mv.category === 'Physical' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'bodypress'].includes(mv.id)) score -= 35;
-      if (['uturn', 'voltswitch', 'flipturn', 'knockoff', 'fakeout', 'icywind', 'snarl', 'electroweb'].includes(mv.id)) score += 24;
-      if (format === 'doubles' && mv.target === 'allAdjacentFoes') score += 16;
-    }
-
-    scoredCandidates.push({ name: mv.name, id: mv.id, score });
+export function inferEvKitFromEvs(evsStr, fallbackRole = 'physical') {
+  const map = parseStatSpreadString(evsStr, 0);
+  if (map.hp >= 180) {
+    if (map.atk >= 180 && map.def < 150 && map.spd < 150) return TOWER_EV_KITS.physical_bulky;
+    if (map.spa >= 180 && map.def < 150 && map.spd < 150) return TOWER_EV_KITS.special_bulky;
+    if (map.spe >= 180) return TOWER_EV_KITS.support_fast;
+    if (map.def >= 180 && map.spd < 120) return TOWER_EV_KITS.defensive_physical;
+    if (map.spd >= 180 && map.def < 120) return TOWER_EV_KITS.defensive_special;
+    if (map.def > 0 || map.spd > 0) return TOWER_EV_KITS.defensive_mixed;
   }
+  if (map.atk >= 180 && map.spe >= 180) return TOWER_EV_KITS.physical_fast;
+  if (map.spa >= 180 && map.spe >= 180) return TOWER_EV_KITS.special_fast;
+  if (fallbackRole === 'special') return TOWER_EV_KITS.special_fast;
+  if (fallbackRole === 'bulky') return TOWER_EV_KITS.defensive_physical;
+  if (fallbackRole === 'support') return TOWER_EV_KITS.support_fast;
+  return TOWER_EV_KITS.physical_fast;
+}
 
-  scoredCandidates.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-
-  // Fallback seguro caso a espécie (estágio base) tenha learnset muito curto
-  if (scoredCandidates.length === 0) {
-    for (const moveId of legalIds) {
-      if (usedIds.has(moveId) || AI_FORBIDDEN_PROTECT_IDS.has(moveId)) continue;
-      const mv = Dex.moves.get(moveId);
-      if (!mv || !mv.exists || mv.isNonstandard || mv.id === 'terablast') continue;
-      if (blockStatus && mv.category === 'Status') continue;
-      scoredCandidates.push({ name: mv.name, id: mv.id, score: mv.basePower || 20 });
-    }
-    scoredCandidates.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+export function resolveEvKitForMember({ customEvKit = null, evs = '', role = 'physical' } = {}) {
+  if (customEvKit && TOWER_EV_KITS[customEvKit]) {
+    const preset = TOWER_EV_KITS[customEvKit];
+    return {
+      evKitId: preset.id,
+      evKitLabel: preset.label,
+      evs: preset.evs,
+      roleCategory: preset.roleCategory,
+    };
   }
+  const inferred = inferEvKitFromEvs(evs, role);
+  return {
+    evKitId: inferred.id,
+    evKitLabel: inferred.label,
+    evs: evs || inferred.evs,
+    roleCategory: inferred.roleCategory,
+  };
+}
 
-  const nextMoves = safeMoves.map((mv) => {
-    if (!AI_FORBIDDEN_PROTECT_IDS.has(Dex.toID(mv))) return mv;
-    const replacement = scoredCandidates.find((c) => !usedIds.has(c.id));
-    if (replacement) {
-      usedIds.add(replacement.id);
-      return replacement.name;
-    }
-    return mv;
+export function replaceProtectMovesForSpecies(
+  speciesName,
+  moves = [],
+  format = 'singles',
+  item = '',
+  ability = '',
+  options = {}
+) {
+  return stripProtectMovesCoherently({
+    species: speciesName,
+    format,
+    item: item || '',
+    ability: ability || '',
+    nature: options.nature || '',
+    evs: options.evs || '',
+    moves,
+    legalMoveIds: getLearnsetMoveIdsForSpecies(speciesName),
+    stripIds: ANY_PROTECT_MOVE_IDS,
   });
-
-  return nextMoves;
 }
 
 export function getBuildForMember(member, format = 'singles', options = {}) {
@@ -3051,18 +3075,69 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     }
   }
 
-  let moves = baseBuild.moves.slice(0, 4);
-  if (Array.isArray(member.customMoves) && member.customMoves.length === 4) {
-    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
-  }
+  const evKitResolved = resolveEvKitForMember({
+    customEvKit: member.customEvKit || null,
+    evs: baseBuild.evs,
+    role: line.role || 'physical',
+  });
+  const effectiveEvs = evKitResolved.evs;
+  const legalMoveIds = getLearnsetMoveIdsForSpecies(stage.species);
+  const forbidProtect = Boolean(options.forbidProtect || member.forbidProtect);
+  const hasExplicitCustomMoves = Array.isArray(member.customMoves) && member.customMoves.length === 4;
 
-  if (options.forbidProtect || member.forbidProtect) {
-    moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '', ability);
+  let moves;
+  if (hasExplicitCustomMoves) {
+    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
+    if (forbidProtect) {
+      moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '', ability, {
+        nature: baseBuild.nature,
+        evs: effectiveEvs,
+      });
+    } else if (NO_PROTECT_ITEMS.has(item || '') && moves.some((mv) => TRUE_PROTECT_MOVE_IDS.has(Dex.toID(mv)))) {
+      moves = stripProtectMovesCoherently({
+        species: stage.species,
+        format: normalizedFormat,
+        item: item || '',
+        ability,
+        nature: baseBuild.nature,
+        evs: effectiveEvs,
+        moves,
+        legalMoveIds,
+        stripIds: TRUE_PROTECT_MOVE_IDS,
+      });
+    }
+  } else {
+    moves = enforceFormatProtectAndSupportMoves({
+      species: stage.species,
+      role: line.role || 'physical',
+      format: normalizedFormat,
+      item: item || '',
+      ability,
+      nature: baseBuild.nature,
+      evs: effectiveEvs,
+      moves: baseBuild.moves,
+      legalMoveIds,
+      forbidProtect,
+    });
   }
 
   // Assault Vest não permite golpes de Status — troca automaticamente para item seguro se houver conflito
   if (item === 'Assault Vest' && moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')) {
     item = baseBuild.item !== 'Assault Vest' ? baseBuild.item : 'Sitrus Berry';
+    if (!hasExplicitCustomMoves) {
+      moves = enforceFormatProtectAndSupportMoves({
+        species: stage.species,
+        role: line.role || 'physical',
+        format: normalizedFormat,
+        item: item || '',
+        ability,
+        nature: baseBuild.nature,
+        evs: effectiveEvs,
+        moves: baseBuild.moves,
+        legalMoveIds,
+        forbidProtect,
+      });
+    }
   }
 
   return {
@@ -3074,8 +3149,10 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     item,
     teraType: null,
     nature: baseBuild.nature,
-    evs: baseBuild.evs,
-    ivs: baseBuild.ivs || null,
+    evs: effectiveEvs,
+    evKitId: evKitResolved.evKitId,
+    evKitLabel: evKitResolved.evKitLabel,
+    ivs: null,
     moves,
   };
 }
@@ -3499,13 +3576,38 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
     assignedItems.set(entry.index, chosenItem);
   }
 
-  return deduped.map((entry) => ({
-    member: entry.member,
-    resolved: {
-      ...entry.resolved,
-      item: assignedItems.has(entry.index) ? assignedItems.get(entry.index) : entry.resolved.item,
-    },
-  }));
+  return deduped.map((entry) => {
+    const finalItem = assignedItems.has(entry.index)
+      ? assignedItems.get(entry.index)
+      : entry.resolved.item;
+    const itemChanged = finalItem !== entry.resolved.item;
+    const hasExplicitCustomMoves =
+      Array.isArray(entry.member.customMoves) && entry.member.customMoves.length === 4;
+    let finalMoves = entry.resolved.moves;
+    if (itemChanged && !hasExplicitCustomMoves) {
+      const line = getEvolutionLine(entry.member.lineId);
+      finalMoves = enforceFormatProtectAndSupportMoves({
+        species: entry.resolved.stage.species,
+        role: line?.role || 'physical',
+        format: normalizedFormat,
+        item: finalItem || '',
+        ability: entry.resolved.ability,
+        nature: entry.resolved.nature,
+        evs: entry.resolved.evs,
+        moves: entry.resolved.moves,
+        legalMoveIds: getLearnsetMoveIdsForSpecies(entry.resolved.stage.species),
+        forbidProtect: Boolean(entry.member.forbidProtect),
+      });
+    }
+    return {
+      member: entry.member,
+      resolved: {
+        ...entry.resolved,
+        item: finalItem,
+        moves: finalMoves,
+      },
+    };
+  });
 }
 
 const STAT_PARSE_MAP = {
@@ -3623,7 +3725,7 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
   const effectiveNature = resolved.nature || 'Serious';
   const effectiveEvs = resolved.evs || '0 HP';
   const evsMap = parseStatSpreadString(effectiveEvs, 0);
-  const ivsMap = parseStatSpreadString(resolved.ivs, 31);
+  const ivsMap = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
   const statsLevel =
     typeof computedLevel === 'number' ? computedLevel : format === 'doubles' ? 50 : 100;
   const statBundle = computeCompetitiveStatsForSpecies(sp, {
@@ -3632,7 +3734,8 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     natureName: effectiveNature,
     level: statsLevel,
   });
-  const movesMeta = resolved.moves.map((mvName) => {
+  const effectiveMoves = Array.isArray(options.overrideMoves) ? options.overrideMoves : resolved.moves;
+  const movesMeta = effectiveMoves.map((mvName) => {
     const mv = Dex.moves.get(mvName);
     if (!mv || !mv.exists) {
       return {
@@ -3657,6 +3760,8 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
   return {
     lineId: line.lineId,
     role: line.role,
+    evKitId: resolved.evKitId,
+    evKitLabel: resolved.evKitLabel,
     stageIndex: stageIdx,
     maxStageIndex: line.stages.length - 1,
     isFinalStage: stageIdx >= line.stages.length - 1,
@@ -3688,7 +3793,7 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     stats: statBundle.stats,
     baseStats: statBundle.baseStats,
     bst: statBundle.bst,
-    moves: resolved.moves,
+    moves: effectiveMoves,
     movesMeta,
   };
 }
@@ -3696,7 +3801,11 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
 export function buildRoguelikePartyPreviews(party = [], format = 'singles', options = {}) {
   return resolveUniqueTeamBuilds(party, format)
     .map(({ member, resolved }) =>
-      buildMemberPreview(member, format, { ...options, overrideItem: resolved.item })
+      buildMemberPreview(member, format, {
+        ...options,
+        overrideItem: resolved.item,
+        overrideMoves: resolved.moves,
+      })
     )
     .filter(Boolean);
 }
@@ -3739,10 +3848,17 @@ export function resolveUniqueChoicePreviews(
       }
       usedItemIds.add(Dex.toID(chosenItem));
 
-      const preview = buildMemberPreview(member, normalizedFormat, {
-        ...options,
-        overrideItem: chosenItem,
-      });
+      const preview = buildMemberPreview(
+        {
+          ...member,
+          customItem: chosenItem || TOWER_ITEMLESS_SENTINEL,
+        },
+        normalizedFormat,
+        {
+          ...options,
+          overrideItem: chosenItem,
+        }
+      );
       if (!preview) return null;
 
       return {
@@ -3962,7 +4078,11 @@ function evaluateStarterArchetype(line, format, archetype) {
   const baseSets = getStageMovesetsForFormat(baseStage, normalizedFormat);
   const matchingSetIndices = [];
   for (let sIdx = 0; sIdx < baseSets.length; sIdx++) {
-    const moves = baseSets[sIdx]?.moves || [];
+    const builtSet = getBuildForMember(
+      { lineId: line.lineId, stageIndex: 0, branchId: null, setIndex: sIdx },
+      normalizedFormat
+    );
+    const moves = builtSet?.moves || baseSets[sIdx]?.moves || [];
     if (moves.some((mv) => doesMoveMatchStarterArchetype(Dex.toID(mv), archetype))) {
       matchingSetIndices.push(sIdx);
     }

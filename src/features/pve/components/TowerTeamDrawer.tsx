@@ -8,7 +8,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { PvERoguelikeRun } from '../../../domain/models/pve';
+import { PvEEvKitId, PvERoguelikeRun } from '../../../domain/models/pve';
 import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import { ManageTowerInventoryParams } from '../../../store/usePvEStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
@@ -22,6 +22,10 @@ interface TowerTeamDrawerProps {
   onSwapItems: (
     fromIndex: number,
     toIndex: number
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onChangeEvKit?: (
+    partyIndex: number,
+    evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string } | void>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
@@ -68,6 +72,7 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
   run,
   mutatingRun,
   onSwapItems,
+  onChangeEvKit,
   onManageInventory,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -329,6 +334,9 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
                 format={run.format}
                 columns={2}
                 showCopyPaste
+                enableEvKitChange={Boolean(isActiveInventoryPhase && onChangeEvKit)}
+                mutatingRun={mutatingRun}
+                onChangeEvKit={onChangeEvKit}
                 headerTitle="Detalhes Competitivos"
                 headerSubtitle="Consulte nível, natureza, EVs, IVs, atributos finais, habilidade e golpes."
               />

@@ -3587,6 +3587,28 @@ app.post('/api/pve/tower/run/party/swap-items', async (req, res) => {
   }
 });
 
+app.post('/api/pve/tower/run/party/ev-kit', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, evKitId } = req.body ?? {};
+    const result = await pveManager.changeTowerMemberEvKit({
+      userId,
+      partyIndex,
+      evKitId,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível trocar o kit de EVs.',
+    });
+  }
+});
+
 app.post('/api/pve/tower/run/inventory', async (req, res) => {
   try {
     const userId = await accountUser(req);

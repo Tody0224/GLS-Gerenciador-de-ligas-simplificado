@@ -1,10 +1,13 @@
 import { CompetitiveTeam, TeamMember } from './models/team';
 import {
   PvEDifficulty,
+  PvEEvKitId,
   PvEFormat,
   PvERoguelikeMemberPreview,
+  PvERoguelikeRole,
   PvERoguelikeRun,
   PvEShopDivision,
+  PvEStatMap,
   PvETowerRewardStep,
 } from './models/pve';
 import { normalizeItemSlug } from './constants/competitiveItems';
@@ -517,3 +520,132 @@ export function getNextRewardTabAfterSkip(
   }
   return 'combate';
 }
+
+export interface TowerEvKitOption {
+  id: PvEEvKitId;
+  label: string;
+  shortDesc: string;
+  evs: string;
+  roleCategory: PvERoguelikeRole;
+  badgeClass: string;
+}
+
+export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
+  physical_fast: {
+    id: 'physical_fast',
+    label: 'Atacante Físico',
+    shortDesc: 'Atk + Spe',
+    evs: '252 Atk / 4 SpD / 252 Spe',
+    roleCategory: 'physical',
+    badgeClass: 'text-orange-300 border-orange-500/35 bg-orange-500/10',
+  },
+  physical_bulky: {
+    id: 'physical_bulky',
+    label: 'Atk HP',
+    shortDesc: 'HP + Atk',
+    evs: '252 HP / 252 Atk / 4 SpD',
+    roleCategory: 'physical',
+    badgeClass: 'text-amber-300 border-amber-500/35 bg-amber-500/10',
+  },
+  special_fast: {
+    id: 'special_fast',
+    label: 'Atacante Especial',
+    shortDesc: 'SpA + Spe',
+    evs: '252 SpA / 4 SpD / 252 Spe',
+    roleCategory: 'special',
+    badgeClass: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
+  },
+  special_bulky: {
+    id: 'special_bulky',
+    label: 'SpA HP',
+    shortDesc: 'HP + SpA',
+    evs: '252 HP / 252 SpA / 4 SpD',
+    roleCategory: 'special',
+    badgeClass: 'text-indigo-300 border-indigo-500/35 bg-indigo-500/10',
+  },
+  defensive_physical: {
+    id: 'defensive_physical',
+    label: 'Defensivo Físico',
+    shortDesc: 'HP + Def',
+    evs: '252 HP / 252 Def / 4 SpD',
+    roleCategory: 'bulky',
+    badgeClass: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
+  },
+  defensive_special: {
+    id: 'defensive_special',
+    label: 'Defensivo Especial',
+    shortDesc: 'HP + SpD',
+    evs: '252 HP / 4 Def / 252 SpD',
+    roleCategory: 'bulky',
+    badgeClass: 'text-teal-300 border-teal-500/35 bg-teal-500/10',
+  },
+  defensive_mixed: {
+    id: 'defensive_mixed',
+    label: 'Defensivo Misto',
+    shortDesc: 'HP + Def + SpD',
+    evs: '252 HP / 128 Def / 128 SpD',
+    roleCategory: 'bulky',
+    badgeClass: 'text-cyan-300 border-cyan-500/35 bg-cyan-500/10',
+  },
+  support_fast: {
+    id: 'support_fast',
+    label: 'HP Velocidade',
+    shortDesc: 'HP + Spe',
+    evs: '252 HP / 4 Def / 252 Spe',
+    roleCategory: 'support',
+    badgeClass: 'text-violet-300 border-violet-500/35 bg-violet-500/10',
+  },
+};
+
+export const TOWER_EV_KIT_LIST: TowerEvKitOption[] = [
+  TOWER_EV_KITS.physical_fast,
+  TOWER_EV_KITS.physical_bulky,
+  TOWER_EV_KITS.special_fast,
+  TOWER_EV_KITS.special_bulky,
+  TOWER_EV_KITS.defensive_physical,
+  TOWER_EV_KITS.defensive_special,
+  TOWER_EV_KITS.defensive_mixed,
+  TOWER_EV_KITS.support_fast,
+];
+
+function inferEvKitIdFromStats(
+  evsMap: Partial<PvEStatMap> | undefined,
+  role: PvERoguelikeRole
+): PvEEvKitId {
+  const hp = evsMap?.hp ?? 0;
+  const atk = evsMap?.atk ?? 0;
+  const def = evsMap?.def ?? 0;
+  const spa = evsMap?.spa ?? 0;
+  const spd = evsMap?.spd ?? 0;
+  const spe = evsMap?.spe ?? 0;
+
+  if (hp >= 180) {
+    if (atk >= 180 && def < 150 && spd < 150) return 'physical_bulky';
+    if (spa >= 180 && def < 150 && spd < 150) return 'special_bulky';
+    if (spe >= 180) return 'support_fast';
+    if (def >= 180 && spd < 120) return 'defensive_physical';
+    if (spd >= 180 && def < 120) return 'defensive_special';
+    if (def > 0 || spd > 0) return 'defensive_mixed';
+  }
+  if (atk >= 180 && spe >= 180) return 'physical_fast';
+  if (spa >= 180 && spe >= 180) return 'special_fast';
+  if (role === 'special') return 'special_fast';
+  if (role === 'bulky') return 'defensive_physical';
+  if (role === 'support') return 'support_fast';
+  return 'physical_fast';
+}
+
+export function resolveEvKitDisplay(
+  mon: Pick<PvERoguelikeMemberPreview, 'evKitId' | 'evKitLabel' | 'evsMap' | 'role'>
+): TowerEvKitOption {
+  if (mon.evKitId && TOWER_EV_KITS[mon.evKitId]) {
+    return TOWER_EV_KITS[mon.evKitId];
+  }
+  const inferredId = inferEvKitIdFromStats(mon.evsMap, mon.role);
+  const preset = TOWER_EV_KITS[inferredId];
+  if (mon.evKitLabel && mon.evKitLabel !== preset.label) {
+    return { ...preset, label: mon.evKitLabel };
+  }
+  return preset;
+}
+

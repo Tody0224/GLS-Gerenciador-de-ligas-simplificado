@@ -11,15 +11,16 @@ import {
   RefreshCw,
   ShoppingBag,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Users,
   Wand2,
 } from 'lucide-react';
 import {
+  PvEEvKitId,
   PvERoguelikeChoice,
   PvERoguelikeMemberPreview,
-  PvERoguelikeRole,
   PvERoguelikeRun,
   PvEShopDivision,
   PvETowerRewardStep,
@@ -28,6 +29,7 @@ import {
   computeTowerRewardStepsState,
   getNextRewardTabAfterSkip,
   getPvESpriteCandidates,
+  resolveEvKitDisplay,
   TowerRewardSkipReason,
 } from '../../../domain/pveRules';
 import {
@@ -44,6 +46,7 @@ import {
 } from '../../../domain/calculators/towerMoveFilter';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
+import { TowerEvKitManager } from './TowerEvKitManager';
 import { TowerMoveFilterBar } from './TowerMoveFilterBar';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerRunHeader } from './TowerRunHeader';
@@ -82,24 +85,14 @@ interface TowerRewardHubProps {
     fromIndex: number,
     toIndex: number
   ) => Promise<{ ok: boolean; error?: string }>;
+  onChangeEvKit?: (
+    partyIndex: number,
+    evKitId: PvEEvKitId
+  ) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string }>;
 }
-
-const ROLE_LABELS: Record<PvERoguelikeRole, string> = {
-  physical: 'Atacante Físico',
-  special: 'Atacante Especial',
-  bulky: 'Defensivo',
-  support: 'Suporte',
-};
-
-const ROLE_COLORS: Record<PvERoguelikeRole, string> = {
-  physical: 'text-orange-300 border-orange-500/35 bg-orange-500/10',
-  special: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
-  bulky: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
-  support: 'text-violet-300 border-violet-500/35 bg-violet-500/10',
-};
 
 const SpriteBox: React.FC<{
   dexNum: number;
@@ -175,11 +168,17 @@ const CompactChoiceCard: React.FC<{
               <span className="text-[#4F5D6E]">·</span>
               <span className="text-[#C3CCD6]">{stageLabel}</span>
             </div>
-            <span
-              className={`inline-block text-[10px] font-mono px-1.5 py-0.5 rounded border ${ROLE_COLORS[mon.role]}`}
-            >
-              {ROLE_LABELS[mon.role]}
-            </span>
+            {(() => {
+              const evKit = resolveEvKitDisplay(mon);
+              return (
+                <span
+                  className={`inline-block text-[10px] font-mono px-1.5 py-0.5 rounded border ${evKit.badgeClass}`}
+                  title={evKit.evs}
+                >
+                  {evKit.label}
+                </span>
+              );
+            })()}
           </div>
         </div>
 
@@ -321,6 +320,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onBuyShop,
   onSkipRewardStep,
   onSwapPartyItems,
+  onChangeEvKit,
   onManageInventory,
 }) => {
   const [activeTab, setActiveTab] = useState<TowerHubTabId>('time');
@@ -507,6 +507,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               ? '1× grátis'
               : `${itemCost} moedas`,
       status: itemsStatus,
+    },
+    {
+      id: 'evs',
+      label: 'EVs',
+      subtitle: 'IVs 31 · Grátis',
+      status: 'info',
     },
     {
       id: 'combate',
@@ -1057,7 +1063,10 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   format={run.format}
                   columns={3}
                   headerTitle={`Sua Equipe (${run.party.length}/6)`}
-                  headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+                  headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
+                  enableEvKitChange={Boolean(onChangeEvKit)}
+                  mutatingRun={mutatingRun}
+                  onChangeEvKit={onChangeEvKit}
                 />
               </div>
             </div>
@@ -1742,6 +1751,27 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   )}
                 </>
               )}
+            </div>
+          )}
+
+          {/* ================= ABA: EVs (TROCA GRATUITA DE KITS DE EVs) ================= */}
+          {activeTab === 'evs' && (
+            <div className="space-y-4">
+              <div className="rounded border border-[#242E3B] bg-[#0B0E14] px-3.5 py-2.5 flex items-start gap-2.5">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="text-sm font-bold text-[#F0F2F5]">Alteração de EVs</h2>
+                  <p className="text-xs text-[#8793A1]">
+                    Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe a qualquer momento. Todos os IVs permanecem maximizados (31 em tudo).
+                  </p>
+                </div>
+              </div>
+              <TowerEvKitManager
+                party={run.party}
+                format={run.format}
+                mutatingRun={mutatingRun}
+                onChangeEvKit={onChangeEvKit}
+              />
             </div>
           )}
 

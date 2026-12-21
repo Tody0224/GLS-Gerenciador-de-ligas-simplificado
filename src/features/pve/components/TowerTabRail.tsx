@@ -5,6 +5,7 @@ import {
   Package,
   ShoppingBag,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Users,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { PvETowerRewardStep } from '../../../domain/models/pve';
 
-export type TowerHubTabId = PvETowerRewardStep | 'combate';
+export type TowerHubTabId = PvETowerRewardStep | 'evs' | 'combate';
 export type TowerTabStatus = 'pending' | 'done' | 'skipped' | 'locked' | 'ready' | 'info';
 
 export interface TowerTabDefinition {
@@ -38,6 +39,7 @@ const TAB_ICONS: Record<TowerHubTabId, React.ComponentType<{ className?: string 
   moves: Wand2,
   abilities: Sparkles,
   items: Package,
+  evs: SlidersHorizontal,
   combate: Swords,
 };
 
@@ -47,6 +49,7 @@ const TAB_ACCENT_COLOR: Record<TowerHubTabId, string> = {
   moves: 'text-sky-300',
   abilities: 'text-violet-300',
   items: 'text-amber-300',
+  evs: 'text-cyan-300',
   combate: 'text-emerald-300',
 };
 
@@ -64,7 +67,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
     <nav
       aria-label="Etapas entre batalhas da Torre"
       data-testid="tower-left-tab-rail"
-      className="gls-panel p-2.5 lg:p-3 flex flex-col gap-2 lg:sticky lg:top-4 lg:self-start lg:h-[496px]"
+      className="gls-panel p-2.5 lg:p-3 flex flex-col gap-2 lg:sticky lg:top-4 lg:self-start lg:h-[540px]"
     >
       {isRewardPhase && (
         <div className="px-2 pb-1.5 border-b border-[#222B36] flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em] shrink-0">
@@ -119,7 +122,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
               onClick={() => {
                 if (!isLocked) onSelectTab(tab.id);
               }}
-              className={`relative shrink-0 lg:shrink lg:flex-1 lg:w-full min-w-[132px] lg:min-w-0 lg:min-h-[60px] rounded border px-3 py-2 text-left transition-colors flex items-center justify-between gap-2.5 ${
+              className={`relative shrink-0 lg:shrink lg:flex-1 lg:w-full min-w-[132px] lg:min-w-0 lg:min-h-[54px] rounded border px-3 py-2 text-left transition-colors flex items-center justify-between gap-2.5 ${
                 isLocked ? '' : 'cursor-pointer'
               } ${containerClasses}`}
             >

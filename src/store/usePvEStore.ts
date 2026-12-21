@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   PvEActiveSession,
   PvEEnemyTier,
+  PvEEvKitId,
   PvEFormat,
   PvEMode,
   PvEOverviewResponse,
@@ -93,6 +94,10 @@ interface PvEState {
   swapTowerPartyItems: (
     fromIndex: number,
     toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  changeTowerMemberEvKit: (
+    partyIndex: number,
+    evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string }>;
   manageTowerInventory: (
     params: ManageTowerInventoryParams
@@ -667,6 +672,57 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       return { ok: true };
     } catch {
       const msg = 'Falha de rede ao trocar os itens da equipe.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  changeTowerMemberEvKit: async (partyIndex, evKitId) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/party/ev-kit', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ partyIndex, evKitId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível trocar o kit de EVs.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao trocar o kit de EVs.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

@@ -6,6 +6,15 @@ export type PvEAugmentTier = 'silver' | 'gold' | 'prismatic';
 export type PvEAugmentCategory = 'economy' | 'team' | 'risk';
 export type PvETeamSource = 'rental' | 'own';
 export type PvERoguelikeRole = 'physical' | 'special' | 'bulky' | 'support';
+export type PvEEvKitId =
+  | 'physical_fast'
+  | 'physical_bulky'
+  | 'special_fast'
+  | 'special_bulky'
+  | 'defensive_physical'
+  | 'defensive_special'
+  | 'defensive_mixed'
+  | 'support_fast';
 export type PvERoguelikePhase =
   | 'drafting_starter'
   | 'augment_draft'
@@ -118,6 +127,8 @@ export interface PvEMoveMeta {
 export interface PvERoguelikeMemberPreview extends PvEPokemonPreview {
   lineId: string;
   role: PvERoguelikeRole;
+  evKitId?: PvEEvKitId;
+  evKitLabel?: string;
   stageIndex: number;
   maxStageIndex: number;
   isFinalStage: boolean;

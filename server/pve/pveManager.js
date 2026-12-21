@@ -54,6 +54,7 @@ import {
   sanitizeCustomMovesForStage,
   TOWER_ENEMY_TIER_CONFIG,
   TOWER_ENEMY_TIERS,
+  TOWER_EV_KITS,
   TOWER_ITEMLESS_SENTINEL,
   TOWER_MEGA_STONES,
   TOWER_SHOP_COSTS,
@@ -2662,6 +2663,53 @@ export class PvEManager {
         fromNewItem: itemB,
         toNewItem: itemA,
       },
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async changeTowerMemberEvKit({ userId, partyIndex, evKitId }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para alterar o kit de EVs.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['ready', 'reward_draft', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Só é possível trocar o kit de EVs durante uma escalada ativa na Torre.');
+    }
+
+    const idx = Number(partyIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= (run.party?.length || 0)) {
+      throw new Error('Selecione um Pokémon válido da equipe para trocar o kit de EVs.');
+    }
+
+    const kitKey = String(evKitId || '').trim();
+    const kit = TOWER_EV_KITS[kitKey];
+    if (!kit) {
+      throw new Error('Kit de EVs inválido.');
+    }
+
+    run.party = run.party.map((member, memberIdx) =>
+      memberIdx === idx
+        ? {
+            ...member,
+            customEvKit: kit.id,
+          }
+        : member
+    );
+    run.updatedAt = new Date().toISOString();
+
+    const todayDateKey = getTodayDateKey();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      evKitId: kit.id,
+      evKitLabel: kit.label,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,

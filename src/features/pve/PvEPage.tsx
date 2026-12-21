@@ -33,6 +33,7 @@ export const PvEPage: React.FC = () => {
   const buyTowerShop = usePvEStore((s) => s.buyTowerShop);
   const skipTowerRewardStep = usePvEStore((s) => s.skipTowerRewardStep);
   const swapTowerPartyItems = usePvEStore((s) => s.swapTowerPartyItems);
+  const changeTowerMemberEvKit = usePvEStore((s) => s.changeTowerMemberEvKit);
   const manageTowerInventory = usePvEStore((s) => s.manageTowerInventory);
   const selectTowerEnemy = usePvEStore((s) => s.selectTowerEnemy);
   const chooseTowerShopDivision = usePvEStore((s) => s.chooseTowerShopDivision);
@@ -276,6 +277,7 @@ export const PvEPage: React.FC = () => {
             onBuyShop={(params) => buyTowerShop(params)}
             onSkipRewardStep={(step) => skipTowerRewardStep(step)}
             onSwapPartyItems={(fromIndex, toIndex) => swapTowerPartyItems(fromIndex, toIndex)}
+            onChangeEvKit={(partyIndex, evKitId) => changeTowerMemberEvKit(partyIndex, evKitId)}
             onManageInventory={(params) => manageTowerInventory(params)}
             onSelectEnemy={(tier) => void selectTowerEnemy(tier)}
             onChooseShopDivision={(division) => void chooseTowerShopDivision(division)}

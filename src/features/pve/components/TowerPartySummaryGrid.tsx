@@ -1,34 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowLeftRight, Check, Copy, Sparkles, X } from 'lucide-react';
 import {
+  ArrowDownToLine,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Copy,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  PvEEvKitId,
   PvEFormat,
   PvEMoveMeta,
   PvERoguelikeMemberPreview,
-  PvERoguelikeRole,
   PvEStatKey,
   PvEStatMap,
 } from '../../../domain/models/pve';
 import {
   checkTowerItemSwapCompatibility,
   getPvESpriteCandidates,
+  resolveEvKitDisplay,
+  TOWER_EV_KIT_LIST,
 } from '../../../domain/pveRules';
 import { TYPE_COLORS } from '../../../domain/constants/types';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TypeBadge } from '../../../components/pokemon/TypeBadge';
-
-const ROLE_LABELS: Record<PvERoguelikeRole, string> = {
-  physical: 'Atacante Físico',
-  special: 'Atacante Especial',
-  bulky: 'Defensivo',
-  support: 'Suporte',
-};
-
-const ROLE_COLORS: Record<PvERoguelikeRole, string> = {
-  physical: 'text-orange-300 border-orange-500/35 bg-orange-500/10',
-  special: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
-  bulky: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
-  support: 'text-violet-300 border-violet-500/35 bg-violet-500/10',
-};
 
 const STAT_COLUMNS: Array<{ key: PvEStatKey; label: string }> = [
   { key: 'hp', label: 'HP' },
@@ -147,6 +143,7 @@ interface TowerPartySummaryGridProps {
   headerSubtitle?: string;
   enableItemSwap?: boolean;
   enableInventoryActions?: boolean;
+  enableEvKitChange?: boolean;
   inventoryFull?: boolean;
   mutatingRun?: boolean;
   onSwapItems?: (
@@ -155,6 +152,10 @@ interface TowerPartySummaryGridProps {
   ) => Promise<{ ok: boolean; error?: string } | void>;
   onStoreItem?: (
     partyIndex: number
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onChangeEvKit?: (
+    partyIndex: number,
+    evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
@@ -167,31 +168,56 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
   headerSubtitle,
   enableItemSwap = false,
   enableInventoryActions = false,
+  enableEvKitChange = false,
   inventoryFull = false,
   mutatingRun = false,
   onSwapItems,
   onStoreItem,
+  onChangeEvKit,
 }) => {
   const [copied, setCopied] = useState(false);
   const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
+  const [openEvKitIndex, setOpenEvKitIndex] = useState<number | null>(null);
   const [swapFeedback, setSwapFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
 
   const partySignature = party
-    .map((mon) => `${mon.lineId}:${mon.species}:${mon.item || ''}`)
+    .map((mon) => `${mon.lineId}:${mon.species}:${mon.item || ''}:${mon.evKitId || ''}`)
     .join('|');
 
   useEffect(() => {
     setSwapSourceIndex(null);
+    setOpenEvKitIndex(null);
   }, [partySignature]);
+
+  useEffect(() => {
+    if (openEvKitIndex === null) return undefined;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(`[data-ev-kit-picker="${openEvKitIndex}"]`)) return;
+      setOpenEvKitIndex(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenEvKitIndex(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openEvKitIndex]);
 
   if (!party || party.length === 0) {
     return <p className="text-xs text-[#8793A1]">Sem Pokémon na equipe.</p>;
   }
 
   const canSwapItems = Boolean(enableItemSwap && onSwapItems && party.length >= 2);
+  const canChangeEvKit = Boolean(enableEvKitChange && onChangeEvKit);
   const swapSourceMember =
     swapSourceIndex !== null && party[swapSourceIndex] ? party[swapSourceIndex] : null;
 
@@ -236,6 +262,28 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
         setSwapFeedback({
           type: 'error',
           text: res.error || 'Não foi possível guardar o item na Mochila.',
+        });
+      }
+    }
+  };
+
+  const handleSelectEvKit = async (partyIdx: number, evKitId: PvEEvKitId) => {
+    if (!onChangeEvKit) return;
+    const mon = party[partyIdx];
+    const targetKit = TOWER_EV_KIT_LIST.find((kit) => kit.id === evKitId);
+    setOpenEvKitIndex(null);
+    setSwapFeedback(null);
+    const res = await onChangeEvKit(partyIdx, evKitId);
+    if (res && typeof res === 'object' && 'ok' in res) {
+      if (res.ok && mon && targetKit) {
+        setSwapFeedback({
+          type: 'success',
+          text: `Kit de EVs de ${mon.species} alterado para ${targetKit.label} (${targetKit.evs}).`,
+        });
+      } else if (!res.ok) {
+        setSwapFeedback({
+          type: 'error',
+          text: res.error || 'Não foi possível alterar o kit de EVs.',
         });
       }
     }
@@ -346,6 +394,8 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
         {party.map((mon, idx) => {
           const level = mon.statsLevel ?? mon.level ?? (format === 'doubles' ? 50 : 100);
           const ivSummary = formatIvSummary(mon.ivsMap);
+          const evKitDisplay = resolveEvKitDisplay(mon);
+          const isEvKitOpen = openEvKitIndex === idx;
           const isSwapSource = swapSourceIndex === idx;
           const swapCompat =
             canSwapItems && swapSourceMember && !isSwapSource
@@ -366,7 +416,9 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
           return (
             <article
               key={`${mon.lineId}-${idx}`}
-              className={`border rounded p-3 flex flex-col gap-2.5 min-w-0 transition-colors ${
+              className={`relative border rounded p-3 flex flex-col gap-2.5 min-w-0 transition-colors ${
+                isEvKitOpen ? 'z-20' : ''
+              } ${
                 isSwapSource
                   ? 'border-[#38C8E8] bg-[#0F1B28]'
                   : swapCompat?.allowed
@@ -395,11 +447,82 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                     {mon.types.map((t) => (
                       <TypeBadge key={t} type={t} size="sm" />
                     ))}
-                    <span
-                      className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${ROLE_COLORS[mon.role]}`}
-                    >
-                      {ROLE_LABELS[mon.role]}
-                    </span>
+                    {canChangeEvKit ? (
+                      <div className="relative" data-ev-kit-picker={idx}>
+                        <button
+                          type="button"
+                          disabled={mutatingRun}
+                          data-testid={`ev-kit-trigger-${idx}`}
+                          aria-expanded={isEvKitOpen}
+                          aria-haspopup="listbox"
+                          aria-label={`Trocar kit de EVs de ${mon.species}: ${evKitDisplay.label}`}
+                          title={`Clique para trocar o kit de EVs (${evKitDisplay.evs})`}
+                          onClick={() => setOpenEvKitIndex((prev) => (prev === idx ? null : idx))}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none transition-colors cursor-pointer hover:brightness-125 disabled:opacity-50 ${evKitDisplay.badgeClass}`}
+                        >
+                          <span>{evKitDisplay.label}</span>
+                          <ChevronDown
+                            className={`w-2.5 h-2.5 transition-transform ${
+                              isEvKitOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {isEvKitOpen && (
+                          <div
+                            role="listbox"
+                            aria-label={`Kits de EVs para ${mon.species}`}
+                            data-testid={`ev-kit-menu-${idx}`}
+                            className="absolute left-0 top-full mt-1 z-30 w-60 max-w-[calc(100vw-4rem)] rounded border border-[#2F3B4A] bg-[#0D121A] shadow-2xl p-1.5 space-y-1"
+                          >
+                            <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.06em] text-[#8793A1] border-b border-[#1D2430]">
+                              Trocar Kit de EVs · IVs 31
+                            </div>
+                            {TOWER_EV_KIT_LIST.map((kit) => {
+                              const isCurrent = kit.id === evKitDisplay.id;
+                              return (
+                                <button
+                                  key={kit.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isCurrent}
+                                  disabled={mutatingRun}
+                                  data-testid={`ev-kit-option-${idx}-${kit.id}`}
+                                  onClick={() => void handleSelectEvKit(idx, kit.id)}
+                                  className={`w-full text-left px-2 py-1.5 rounded border transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-between gap-2 ${
+                                    isCurrent
+                                      ? 'border-[#38C8E8]/60 bg-[#122233] text-[#F0F2F5]'
+                                      : 'border-transparent hover:border-[#28313C] hover:bg-[#141A24] text-[#D7DFE8]'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-semibold leading-tight flex items-center gap-1.5">
+                                      <span
+                                        className={`px-1 py-0.5 rounded border text-[9px] font-mono leading-none ${kit.badgeClass}`}
+                                      >
+                                        {kit.label}
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] font-mono text-[#8793A1] mt-0.5 truncate">
+                                      {kit.evs}
+                                    </div>
+                                  </div>
+                                  {isCurrent && (
+                                    <Check className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${evKitDisplay.badgeClass}`}
+                        title={evKitDisplay.evs}
+                      >
+                        {evKitDisplay.label}
+                      </span>
+                    )}
                   </div>
 
                   <div className="text-[10px] font-mono min-w-0">

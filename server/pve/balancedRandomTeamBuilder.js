@@ -1,13 +1,15 @@
 import showdownPkg from 'pokemon-showdown';
 import {
   getLearnsetMoveIdsForSpecies,
-  replaceProtectMovesForSpecies,
 } from './roguelikeTowerEngine.js';
 import { EXTRA_BALANCED_POKEMON_POOL } from './balancedExtraPool.js';
 import {
+  enforceFormatProtectAndSupportMoves,
   inferBuildAttackBias,
   isItemCompatibleWithSet,
   isMoveCoherentForAutoSet,
+  isSpecificSinglesProtectBuild,
+  NO_PROTECT_ITEMS,
 } from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
@@ -1717,6 +1719,23 @@ function buildAutoAltPoolBuild(entry, format) {
     const isStab = sp.types?.includes(mv.type);
     if (mv.category === 'Status') {
       if (!POOL_UTILITY_MOVES.has(mv.id)) continue;
+      if (mv.id === 'protect' || mv.id === 'detect') {
+        if (format !== 'doubles') {
+          if (
+            !isSpecificSinglesProtectBuild({
+              species: entry.species,
+              role: entry.role,
+              ability: base.ability,
+              item: base.item,
+              moves: baseCoreMoves,
+            })
+          ) {
+            continue;
+          }
+        } else if (entry.role === 'support' || NO_PROTECT_ITEMS.has(base.item)) {
+          continue;
+        }
+      }
       score = 84;
     } else {
       if (mv.basePower < 45 && mv.priority <= 0 && mv.id !== 'bodypress' && mv.id !== 'foulplay' && mv.id !== 'scaleshot' && mv.id !== 'tripleaxel') continue;
@@ -1791,14 +1810,46 @@ export function getMovesetVariantsForPoolEntry(entry, format = 'singles') {
   const cacheKey = `${entry.species}:${normalizedFormat}`;
   if (POOL_VARIANT_CACHE.has(cacheKey)) return POOL_VARIANT_CACHE.get(cacheKey);
 
-  const primary = {
+  const legalMoveIds = getLearnsetMoveIdsForSpecies(entry.species);
+  const rawPrimary = {
     ...(normalizedFormat === 'doubles' ? entry.doubles : entry.singles),
     teraType: null,
   };
+  const primary = {
+    ...rawPrimary,
+    moves: enforceFormatProtectAndSupportMoves({
+      species: entry.species,
+      role: entry.role || 'physical',
+      format: normalizedFormat,
+      item: rawPrimary.item || '',
+      ability: rawPrimary.ability || '',
+      nature: rawPrimary.nature || '',
+      evs: rawPrimary.evs || '',
+      moves: rawPrimary.moves,
+      legalMoveIds,
+      forbidProtect: false,
+    }),
+  };
+
   const curated = CURATED_ALT_SETS_BY_SPECIES[entry.species]?.[normalizedFormat];
-  const secondary = curated
+  const rawSecondary = curated
     ? { ...primary, ...curated, teraType: null }
     : buildAutoAltPoolBuild(entry, normalizedFormat);
+  const secondary = {
+    ...rawSecondary,
+    moves: enforceFormatProtectAndSupportMoves({
+      species: entry.species,
+      role: entry.role || 'physical',
+      format: normalizedFormat,
+      item: rawSecondary.item || '',
+      ability: rawSecondary.ability || '',
+      nature: rawSecondary.nature || '',
+      evs: rawSecondary.evs || '',
+      moves: rawSecondary.moves,
+      legalMoveIds,
+      forbidProtect: false,
+    }),
+  };
 
   const variants = [primary, secondary];
   POOL_VARIANT_CACHE.set(cacheKey, variants);
@@ -2003,12 +2054,21 @@ function pickBalancedSingleTeam({
       idx === megaHolderIdx && megaStoneName
         ? megaStoneName
         : pickUniqueItemForBuild(entry, rawBuild, usedItems);
-    const chosenBuild = forbidProtect
-      ? {
-          ...rawBuild,
-          moves: replaceProtectMovesForSpecies(entry.species, rawBuild.moves, format, chosenItem, rawBuild.ability),
-        }
-      : rawBuild;
+    const chosenBuild = {
+      ...rawBuild,
+      moves: enforceFormatProtectAndSupportMoves({
+        species: entry.species,
+        role: entry.role || 'physical',
+        format,
+        item: chosenItem,
+        ability: rawBuild.ability,
+        nature: rawBuild.nature,
+        evs: rawBuild.evs,
+        moves: rawBuild.moves,
+        legalMoveIds: getLearnsetMoveIdsForSpecies(entry.species),
+        forbidProtect,
+      }),
+    };
     return formatEntryToPokePasteBlock(entry, format, chosenItem, chosenBuild);
   });
 

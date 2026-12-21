@@ -9,6 +9,7 @@ import {
   Loader2,
   Package,
   Play,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Trash2,
@@ -17,10 +18,10 @@ import {
 } from 'lucide-react';
 import {
   PvEEnemyTier,
+  PvEEvKitId,
   PvEFormat,
   PvERoguelikeChoice,
   PvERoguelikeMemberPreview,
-  PvERoguelikeRole,
   PvERoguelikeRun,
   PvEShopDivision,
   PvETowerMode,
@@ -29,7 +30,7 @@ import {
   PvETowerSector,
   PvEWeeklyTowerInfo,
 } from '../../../domain/models/pve';
-import { getPvESpriteCandidates } from '../../../domain/pveRules';
+import { getPvESpriteCandidates, resolveEvKitDisplay } from '../../../domain/pveRules';
 import {
   BuyTowerShopParams,
   ChooseTowerBranchParams,
@@ -40,6 +41,7 @@ import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerAugmentDraftView } from './TowerAugmentDraftView';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
+import { TowerEvKitManager } from './TowerEvKitManager';
 import { TowerRouteMap } from './TowerRouteMap';
 import { TowerEnemyPicker } from './TowerEnemyPicker';
 import { TowerRewardHub } from './TowerRewardHub';
@@ -86,6 +88,10 @@ interface BossTowerViewProps {
     fromIndex: number,
     toIndex: number
   ) => Promise<{ ok: boolean; error?: string }>;
+  onChangeEvKit?: (
+    partyIndex: number,
+    evKitId: PvEEvKitId
+  ) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -97,20 +103,6 @@ interface BossTowerViewProps {
   onAbandonRun: () => void;
   onStartBattle: () => void;
 }
-
-const ROLE_LABELS: Record<PvERoguelikeRole, string> = {
-  physical: 'Atacante Físico',
-  special: 'Atacante Especial',
-  bulky: 'Defensivo',
-  support: 'Suporte',
-};
-
-const ROLE_COLORS: Record<PvERoguelikeRole, string> = {
-  physical: 'text-orange-300 border-orange-500/35 bg-orange-500/10',
-  special: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
-  bulky: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
-  support: 'text-violet-300 border-violet-500/35 bg-violet-500/10',
-};
 
 function getStageLabel(member: PvERoguelikeMemberPreview): string {
   if (member.isFinalStage) return 'Final';
@@ -207,11 +199,17 @@ const RoguelikeChoiceCard: React.FC<{
               {mon.types.join(' / ')}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span
-                className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono ${ROLE_COLORS[mon.role]}`}
-              >
-                {ROLE_LABELS[mon.role]}
-              </span>
+              {(() => {
+                const evKit = resolveEvKitDisplay(mon);
+                return (
+                  <span
+                    className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono ${evKit.badgeClass}`}
+                    title={evKit.evs}
+                  >
+                    {evKit.label}
+                  </span>
+                );
+              })()}
               {mon.nextEvolutionSpecies && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300">
                   <Sparkles className="w-3 h-3" />
@@ -311,6 +309,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onBuyShop,
   onSkipRewardStep,
   onSwapPartyItems,
+  onChangeEvKit,
   onManageInventory,
   onSelectEnemy,
   onChooseShopDivision,
@@ -394,6 +393,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       {
         id: 'items',
         label: 'Itens',
+        subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
+        status: 'locked',
+        badgeText: endedStatusLabel,
+      },
+      {
+        id: 'evs',
+        label: 'EVs',
         subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
         status: 'locked',
         badgeText: endedStatusLabel,
@@ -933,6 +939,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         badgeText: 'Pós-luta',
       },
       {
+        id: 'evs',
+        label: 'EVs',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
         id: 'combate',
         label: 'Combate',
         subtitle: 'Andar 01',
@@ -1135,6 +1148,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         status: 'info',
       },
       {
+        id: 'evs',
+        label: 'EVs',
+        subtitle: 'IVs 31 · Kits',
+        status: 'info',
+      },
+      {
         id: 'combate',
         label: 'Combate',
         subtitle: `Augment #${draft.pickIndex}/${draft.totalPicks}`,
@@ -1142,7 +1161,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
     ];
     const augmentViewTab: TowerHubTabId =
-      activeHubTab === 'time' || activeHubTab === 'items' ? activeHubTab : 'combate';
+      activeHubTab === 'time' || activeHubTab === 'items' || activeHubTab === 'evs'
+        ? activeHubTab
+        : 'combate';
 
     return (
       <div className="space-y-4">
@@ -1195,7 +1216,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             tabs={augmentTabs}
             activeTab={augmentViewTab}
             onSelectTab={(tabId) => {
-              if (tabId === 'time' || tabId === 'items' || tabId === 'combate') {
+              if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
                 setActiveHubTab(tabId);
               }
             }}
@@ -1208,23 +1229,36 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs text-[#8793A1]">
-                  Quer trocar itens ou acessar a Mochila?
+                  Quer trocar itens, acessar a Mochila ou ajustar EVs?
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveHubTab('items')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Abrir Itens & Mochila ({invAug.length}/{maxInvAug})</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveHubTab('evs')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Trocar EVs</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveHubTab('items')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    <span>Abrir Itens & Mochila ({invAug.length}/{maxInvAug})</span>
+                  </button>
+                </div>
               </div>
               <TowerPartySummaryGrid
                 party={activeRun.party}
                 format={activeRun.format}
                 columns={3}
                 headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-                headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+                headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
+                enableEvKitChange={Boolean(onChangeEvKit)}
+                mutatingRun={mutatingRun}
+                onChangeEvKit={onChangeEvKit}
               />
             </main>
           ) : augmentViewTab === 'items' ? (
@@ -1245,6 +1279,24 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 mutatingRun={mutatingRun}
                 onSwapItems={onSwapPartyItems}
                 onManageInventory={onManageInventory}
+              />
+            </main>
+          ) : augmentViewTab === 'evs' ? (
+            <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                  <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
+                  <span>Alteração de EVs</span>
+                </div>
+                <p className="text-xs text-[#8793A1]">
+                  Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
+                </p>
+              </div>
+              <TowerEvKitManager
+                party={activeRun.party}
+                format={activeRun.format}
+                mutatingRun={mutatingRun}
+                onChangeEvKit={onChangeEvKit}
               />
             </main>
           ) : (
@@ -1289,6 +1341,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onBuyShop={onBuyShop}
         onSkipRewardStep={onSkipRewardStep}
         onSwapPartyItems={onSwapPartyItems}
+        onChangeEvKit={onChangeEvKit}
         onManageInventory={onManageInventory}
       />
     );
@@ -1350,6 +1403,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       status: 'info',
     },
     {
+      id: 'evs',
+      label: 'EVs',
+      subtitle: 'IVs 31 · Kits',
+      status: 'info',
+    },
+    {
       id: 'combate',
       label: 'Combate',
       subtitle: `Andar ${String(activeRun.currentFloor).padStart(2, '0')}`,
@@ -1357,7 +1416,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     },
   ];
   const readyViewTab: TowerHubTabId =
-    activeHubTab === 'time' || activeHubTab === 'items' ? activeHubTab : 'combate';
+    activeHubTab === 'time' || activeHubTab === 'items' || activeHubTab === 'evs'
+      ? activeHubTab
+      : 'combate';
 
   return (
     <div className="space-y-4">
@@ -1583,7 +1644,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           tabs={readyTabs}
           activeTab={readyViewTab}
           onSelectTab={(tabId) => {
-            if (tabId === 'time' || tabId === 'items' || tabId === 'combate') {
+            if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
               setActiveHubTab(tabId);
             }
           }}
@@ -1596,23 +1657,36 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-[#8793A1]">
-                Quer arrastar ou trocar itens com a Mochila?
+                Quer arrastar itens com a Mochila ou ajustar kits de EVs?
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveHubTab('items')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
-              >
-                <Package className="w-3.5 h-3.5" />
-                <span>Abrir Itens & Mochila ({inventoryReady.length}/{maxInventorySlotsReady})</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveHubTab('evs')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Trocar EVs</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveHubTab('items')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Abrir Itens & Mochila ({inventoryReady.length}/{maxInventorySlotsReady})</span>
+                </button>
+              </div>
             </div>
             <TowerPartySummaryGrid
               party={activeRun.party}
               format={activeRun.format}
               columns={3}
               headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-              headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+              headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
+              enableEvKitChange={Boolean(onChangeEvKit)}
+              mutatingRun={mutatingRun}
+              onChangeEvKit={onChangeEvKit}
             />
           </main>
         ) : readyViewTab === 'items' ? (
@@ -1633,6 +1707,24 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               mutatingRun={mutatingRun}
               onSwapItems={onSwapPartyItems}
               onManageInventory={onManageInventory}
+            />
+          </main>
+        ) : readyViewTab === 'evs' ? (
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
+                <span>Alteração de EVs</span>
+              </div>
+              <p className="text-xs text-[#8793A1]">
+                Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
+              </p>
+            </div>
+            <TowerEvKitManager
+              party={activeRun.party}
+              format={activeRun.format}
+              mutatingRun={mutatingRun}
+              onChangeEvKit={onChangeEvKit}
             />
           </main>
         ) : (

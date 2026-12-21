@@ -28,7 +28,12 @@ import {
   getBossAugmentForFloor,
   PLAYER_AUGMENT_CATALOG,
 } from './towerAugments.js';
-import { isBadAutoMoveForSpecies } from './pveSetRules.js';
+import {
+  auditPvESetCoherence,
+  isBadAutoMoveForSpecies,
+  isSpecificSinglesProtectBuild,
+  NO_PROTECT_ITEMS,
+} from './pveSetRules.js';
 import { PvEManager } from './pveManager.js';
 import {
   createShowdownLocalServer,
@@ -48,6 +53,7 @@ import {
   buildRoguelikePartyPreviews,
   buildTowerRouteGraph,
   findBossMegaStoneForSpecies,
+  getBuildForMember,
   getCuratedShopMovesForMember,
   getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
@@ -58,6 +64,7 @@ import {
   rollTowerMegaEventForFloor,
   rollTowerShopItems,
   TOWER_ENEMY_EXTRA_LINES,
+  TOWER_EV_KITS,
   TOWER_ITEMLESS_SENTINEL,
   TOWER_MEGA_STONES,
   TOWER_SHOP_COSTS,
@@ -3144,5 +3151,224 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       }
     }
   });
+
+  it('aplica regras de Protect/Support em Doubles vs Singles e passa auditoria de coerência', () => {
+    const toId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const protectIds = new Set(['protect', 'detect', 'kingsshield', 'spikyshield', 'banefulbunker', 'obstruct', 'silktrap', 'burningbulwark']);
+
+    for (const fmt of ['doubles', 'singles']) {
+      for (const line of ROGUELIKE_EVOLUTION_LINES) {
+        const lastIdx = line.stages.length - 1;
+        const member = {
+          lineId: line.lineId,
+          stageIndex: lastIdx,
+          branchId: null,
+          setIndex: 0,
+        };
+        const built = getBuildForMember(member, fmt, 0);
+        expect(built).toBeTruthy();
+        const moveIds = built.moves.map(toId);
+        const hasProtect = moveIds.some((id) => protectIds.has(id));
+
+        const issues = auditPvESetCoherence({
+          species: built.stage.species,
+          ability: built.ability,
+          item: built.item,
+          moves: built.moves,
+          role: line.role,
+          format: fmt,
+        });
+        expect(issues).toEqual([]);
+
+        if (built.item && NO_PROTECT_ITEMS.has(built.item)) {
+          expect(hasProtect).toBe(false);
+        } else if (fmt === 'doubles') {
+          if (line.role === 'support') {
+            expect(moveIds.includes('protect')).toBe(false);
+          } else {
+            const canLearnProtectOrDetect =
+              isMoveLegalForSpecies(built.stage.species, 'Protect', 'doubles') ||
+              isMoveLegalForSpecies(built.stage.species, 'Detect', 'doubles');
+            if (canLearnProtectOrDetect) {
+              expect(hasProtect).toBe(true);
+            }
+          }
+        } else if (hasProtect) {
+          expect(
+            isSpecificSinglesProtectBuild({
+              species: built.stage.species,
+              ability: built.ability,
+              item: built.item,
+              moves: built.moves,
+              role: line.role,
+            })
+          ).toBe(true);
+        }
+      }
+
+      for (const entry of BALANCED_POKEMON_POOL) {
+        const variants = getMovesetVariantsForPoolEntry(entry, fmt);
+        for (const variant of variants) {
+          const itemName = variant.item || entry.item;
+          const abilityName = variant.ability || entry.ability;
+          const issues = auditPvESetCoherence({
+            species: entry.species,
+            ability: abilityName,
+            item: itemName,
+            moves: variant.moves,
+            role: entry.role,
+            format: fmt,
+          });
+          expect(issues).toEqual([]);
+
+          const moveIds = variant.moves.map(toId);
+          const hasProtect = moveIds.some((id) => protectIds.has(id));
+          if (itemName && NO_PROTECT_ITEMS.has(itemName)) {
+            expect(hasProtect).toBe(false);
+          } else if (fmt === 'doubles' && entry.role !== 'support') {
+            const canLearnProtectOrDetect =
+              isMoveLegalForSpecies(entry.species, 'Protect', 'doubles') ||
+              isMoveLegalForSpecies(entry.species, 'Detect', 'doubles');
+            if (canLearnProtectOrDetect) {
+              expect(hasProtect).toBe(true);
+            }
+          } else if (fmt === 'singles' && hasProtect) {
+            expect(
+              isSpecificSinglesProtectBuild({
+                species: entry.species,
+                ability: abilityName,
+                item: itemName,
+                moves: variant.moves,
+                role: entry.role,
+              })
+            ).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('mantém IVs sempre maximizados (31 em tudo) e permite trocar kit de EVs pelo título persistindo na run e após evolução', async () => {
+    for (const line of ROGUELIKE_EVOLUTION_LINES.slice(0, 25)) {
+      const preview = buildMemberPreview(
+        { lineId: line.lineId, stageIndex: line.stages.length - 1, branchId: null, setIndex: 0 },
+        'doubles',
+        0
+      );
+      expect(preview.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
+      expect(preview.evKitId).toBeTruthy();
+      expect(preview.evKitLabel).toBeTruthy();
+    }
+
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    const line = ROGUELIKE_EVOLUTION_LINES.find((l) => l.stages.some((s) => s.species === 'Garchomp'));
+    expect(line).toBeTruthy();
+
+    profiles.set('u-ev', {
+      userId: 'u-ev',
+      towerRun: {
+        runId: 'run-ev-1',
+        towerMode: 'classic',
+        format: 'doubles',
+        phase: 'ready',
+        currentFloor: 3,
+        floorsCleared: 2,
+        coins: 50,
+        party: [
+          {
+            lineId: line.lineId,
+            stageIndex: 1,
+            branchId: null,
+            setIndex: 0,
+            battlesWon: 2,
+          },
+        ],
+        pendingChoices: [],
+        pendingBranchEvolutions: [],
+        pendingSignatureMoves: [],
+        itemInventory: [],
+        rewardStepsDone: [],
+        rewardStepsSkipped: [],
+      },
+      towerSaves: [],
+    });
+
+    const initialBuilt = getBuildForMember(profiles.get('u-ev').towerRun.party[0], 'doubles', 0);
+    expect(initialBuilt.ivs).toBeNull();
+
+    const changed = await manager.changeTowerMemberEvKit({
+      userId: 'u-ev',
+      partyIndex: 0,
+      evKitId: 'defensive_special',
+    });
+    expect(changed.ok).toBe(true);
+    expect(changed.evKitId).toBe('defensive_special');
+    expect(changed.evKitLabel).toBe('Defensivo Especial');
+
+    const updatedMon = changed.towerRun.party[0];
+    expect(updatedMon.evKitId).toBe('defensive_special');
+    expect(updatedMon.evKitLabel).toBe('Defensivo Especial');
+    expect(updatedMon.evs).toBe(TOWER_EV_KITS.defensive_special.evs);
+    expect(updatedMon.evsMap).toEqual({ hp: 252, atk: 0, def: 4, spa: 0, spd: 252, spe: 0 });
+    expect(updatedMon.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
+
+    // Paste gerado também usa os novos EVs e não contém IVs abaixo de 31
+    const rawParty = profiles.get('u-ev').towerRun.party;
+    expect(rawParty[0].customEvKit).toBe('defensive_special');
+    const paste = buildRoguelikePartyPokePaste(rawParty, 'doubles');
+    expect(paste).toContain('EVs: 252 HP / 4 Def / 252 SpD');
+    expect(paste).not.toContain('IVs:');
+
+    // Evolução preserva o customEvKit selecionado tanto na prévia quanto ao confirmar
+    const evoResult = advancePartyEvolutions({
+      party: rawParty,
+      clearedFloor: 5,
+      format: 'doubles',
+    });
+    expect(evoResult.pendingBranchEvolutions).toHaveLength(1);
+    expect(evoResult.pendingBranchEvolutions[0].options[0].preview.species).toBe('Garchomp');
+    expect(evoResult.pendingBranchEvolutions[0].options[0].preview.evKitId).toBe('defensive_special');
+    expect(evoResult.pendingBranchEvolutions[0].options[0].preview.evKitLabel).toBe('Defensivo Especial');
+
+    // Simula confirmação da evolução pelo manager
+    const runObj = profiles.get('u-ev').towerRun;
+    runObj.phase = 'reward_draft';
+    runObj.pendingBranchEvolutions = [
+      {
+        partyIndex: 0,
+        lineId: line.lineId,
+        fromSpecies: line.stages[1].species,
+        targetStageIndex: line.stages.length - 1,
+        isBranched: false,
+      },
+    ];
+    const evolved = await manager.chooseTowerBranchEvolution({
+      userId: 'u-ev',
+      partyIndex: 0,
+      branchId: '__linear__',
+    });
+    expect(evolved.ok).toBe(true);
+    expect(evolved.towerRun.party[0].species).toBe('Garchomp');
+    expect(evolved.towerRun.party[0].evKitId).toBe('defensive_special');
+    expect(evolved.towerRun.party[0].evKitLabel).toBe('Defensivo Especial');
+
+    // Erros claros para entradas inválidas
+    await expect(
+      manager.changeTowerMemberEvKit({ userId: 'u-ev', partyIndex: 0, evKitId: 'invalido' })
+    ).rejects.toThrow('Kit de EVs inválido');
+    await expect(
+      manager.changeTowerMemberEvKit({ userId: 'u-ev', partyIndex: 9, evKitId: 'special_fast' })
+    ).rejects.toThrow('Pokémon válido');
+  });
 });
+
 

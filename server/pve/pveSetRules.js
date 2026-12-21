@@ -414,18 +414,18 @@ export function isMoveCoherentForAutoSet(moveIdOrName, { species, format = 'sing
 
   // Bloqueia golpe físico em atacante -Atk ou especial em atacante -SpA (exceto utilidade)
   if (mv.category === 'Physical' && !NON_ATK_PHYSICAL_MOVES.has(mv.id)) {
-    if (attackBias === 'Special' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'mortalspin', 'feint'].includes(mv.id)) {
+    if (attackBias === 'Special' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'mortalspin', 'feint', 'nuzzle'].includes(mv.id)) {
       return false;
     }
-    if (nat?.minus === 'atk' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'mortalspin'].includes(mv.id)) {
+    if (nat?.minus === 'atk' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'mortalspin', 'nuzzle'].includes(mv.id)) {
       return false;
     }
   }
   if (mv.category === 'Special') {
-    if (attackBias === 'Physical' && !['icywind', 'snarl', 'electroweb', 'acidspray', 'strugglebug', 'voltswitch'].includes(mv.id)) {
+    if (attackBias === 'Physical' && !['icywind', 'snarl', 'electroweb', 'acidspray', 'strugglebug', 'voltswitch', 'chillingwater'].includes(mv.id)) {
       return false;
     }
-    if (nat?.minus === 'spa' && !['icywind', 'snarl', 'electroweb', 'acidspray'].includes(mv.id)) {
+    if (nat?.minus === 'spa' && !['icywind', 'snarl', 'electroweb', 'acidspray', 'chillingwater'].includes(mv.id)) {
       return false;
     }
   }
@@ -643,4 +643,890 @@ export function auditPvESetCoherence({ species, format = 'singles', item = '', a
   }
 
   return [...new Set(issues)];
+}
+
+export const TRUE_PROTECT_MOVE_IDS = new Set([
+  'protect',
+  'detect',
+  'spikyshield',
+  'kingsshield',
+  'banefulbunker',
+  'obstruct',
+  'silktrap',
+  'burningbulwark',
+]);
+
+export const ANY_PROTECT_MOVE_IDS = new Set([
+  ...TRUE_PROTECT_MOVE_IDS,
+  'maxguard',
+  'endure',
+]);
+
+export const NO_PROTECT_ITEMS = new Set([
+  'Choice Band',
+  'Choice Specs',
+  'Choice Scarf',
+  'Assault Vest',
+]);
+
+export const SPECIFIC_SINGLES_PROTECT_ABILITIES = new Set([
+  'Speed Boost',
+  'Moody',
+  'Poison Heal',
+  'Truant',
+]);
+
+const SINGLES_STALL_RECOVERY_IDS = new Set([
+  'recover',
+  'roost',
+  'slackoff',
+  'softboiled',
+  'milkdrink',
+  'shoreup',
+  'wish',
+  'leechseed',
+  'substitute',
+  'strengthsap',
+  'painsplit',
+  'synthesis',
+  'moonlight',
+  'morningsun',
+]);
+
+export const DOUBLES_SUPPORT_FOURTH_MOVE_SCORES = new Map([
+  ['fakeout', 102],
+  ['followme', 100],
+  ['ragepowder', 100],
+  ['tailwind', 98],
+  ['spore', 98],
+  ['helpinghand', 96],
+  ['partingshot', 95],
+  ['icywind', 94],
+  ['electroweb', 94],
+  ['pollenpuff', 94],
+  ['trickroom', 93],
+  ['nuzzle', 92],
+  ['snarl', 92],
+  ['willowisp', 92],
+  ['knockoff', 91],
+  ['taunt', 90],
+  ['encore', 90],
+  ['thunderwave', 90],
+  ['glare', 90],
+  ['wideguard', 90],
+  ['decorate', 90],
+  ['coaching', 88],
+  ['instruct', 88],
+  ['healpulse', 88],
+  ['floralhealing', 88],
+  ['sleeppowder', 88],
+  ['breakingswipe', 88],
+  ['spiritbreak', 87],
+  ['uturn', 86],
+  ['voltswitch', 86],
+  ['flipturn', 86],
+  ['quickguard', 86],
+  ['feint', 86],
+  ['reflect', 86],
+  ['lightscreen', 86],
+  ['yawn', 86],
+  ['lifedew', 85],
+  ['chillingwater', 84],
+  ['haze', 84],
+  ['clearsmog', 84],
+  ['strengthsap', 84],
+  ['afteryou', 84],
+  ['strugglebug', 82],
+  ['mysticalfire', 82],
+  ['allyswitch', 82],
+  ['quash', 82],
+  ['leechseed', 82],
+  ['recover', 82],
+  ['roost', 82],
+  ['slackoff', 82],
+  ['softboiled', 82],
+  ['milkdrink', 82],
+  ['shoreup', 82],
+  ['lunge', 80],
+  ['pounce', 80],
+  ['skittersmack', 80],
+  ['psychicnoise', 80],
+  ['wish', 80],
+  ['synthesis', 80],
+  ['moonlight', 80],
+  ['morningsun', 80],
+  ['auroraveil', 80],
+  ['brickbreak', 78],
+  ['painsplit', 78],
+  ['safeguard', 78],
+  ['charm', 78],
+  ['eerieimpulse', 78],
+  ['sunnyday', 76],
+  ['raindance', 76],
+  ['snowscape', 76],
+  ['sandstorm', 76],
+  ['electricterrain', 76],
+  ['grassyterrain', 76],
+  ['psychicterrain', 76],
+  ['mistyterrain', 76],
+  ['scaryface', 75],
+  ['featherdance', 75],
+  ['bodyslam', 74],
+]);
+
+const DOUBLES_LOW_PRIORITY_HAZARD_OR_FILLER_IDS = new Set([
+  'stealthrock',
+  'spikes',
+  'toxicspikes',
+  'toxic',
+  'rapidspin',
+  'defog',
+  'substitute',
+  'endure',
+  'painsplit',
+  'whirlwind',
+  'roar',
+  'curse',
+]);
+
+const DOUBLES_MAJOR_STATUS_OR_CONTROL_IDS = new Set([
+  'swordsdance',
+  'nastyplot',
+  'dragondance',
+  'quiverdance',
+  'calmmind',
+  'bulkup',
+  'irondefense',
+  'shellsmash',
+  'bellydrum',
+  'shiftgear',
+  'victorydance',
+  'tidyup',
+  'tailglow',
+  'agility',
+  'rockpolish',
+  'trailblaze',
+  'flamecharge',
+  'curse',
+  'workup',
+  'honeclaws',
+  'coil',
+  'noretreat',
+  'filletaway',
+  'growth',
+  'meteorbeam',
+  'clangoroussoul',
+  'acidarmor',
+  'amnesia',
+  'cottonguard',
+  'geomancy',
+  'cosmicpower',
+  'poweruppunch',
+  'chargebeam',
+  'tailwind',
+  'trickroom',
+  'spore',
+  'followme',
+  'ragepowder',
+  'willowisp',
+  'thunderwave',
+  'encore',
+  'taunt',
+  'auroraveil',
+  'reflect',
+  'lightscreen',
+]);
+
+const DOUBLES_HIGH_VALUE_UTILITY_ATTACK_IDS = new Set([
+  'uturn',
+  'voltswitch',
+  'flipturn',
+  'knockoff',
+  'icywind',
+  'snarl',
+  'electroweb',
+  'rockslide',
+  'muddywater',
+  'dazzlinggleam',
+  'heatwave',
+  'earthquake',
+  'partingshot',
+  'breakingswipe',
+  'spiritbreak',
+  'chillingwater',
+]);
+
+const REPLACEMENT_UTILITY_MOVE_IDS = new Set([
+  'fakeout',
+  'swordsdance',
+  'nastyplot',
+  'dragondance',
+  'calmmind',
+  'bulkup',
+  'quiverdance',
+  'shellsmash',
+  'agility',
+  'tailwind',
+  'trickroom',
+  'willowisp',
+  'thunderwave',
+  'toxic',
+  'encore',
+  'taunt',
+  'recover',
+  'roost',
+  'slackoff',
+  'synthesis',
+  'moonlight',
+  'morningsun',
+  'wish',
+  'stealthrock',
+  'spikes',
+  'toxicspikes',
+  'stickyweb',
+  'uturn',
+  'voltswitch',
+  'flipturn',
+  'partingshot',
+  'knockoff',
+  'helpinghand',
+  'followme',
+  'ragepowder',
+  'icywind',
+  'electroweb',
+  'snarl',
+  'haze',
+  'clearsmog',
+  'trick',
+  'switcheroo',
+  'reflect',
+  'lightscreen',
+  'auroraveil',
+  'yawn',
+  'spore',
+  'sleeppowder',
+  'glare',
+  'nuzzle',
+  'leechseed',
+  'substitute',
+  'rapidspin',
+  'mortalspin',
+  'defog',
+  'wideguard',
+  'quickguard',
+  'feint',
+  'lifedew',
+  'irondefense',
+  'cottonguard',
+  'strengthsap',
+  'shoreup',
+  'softboiled',
+  'milkdrink',
+  'painsplit',
+  'pollenpuff',
+  'coaching',
+  'healingwish',
+  'memento',
+  'roar',
+  'whirlwind',
+  'raindance',
+  'sunnyday',
+  'snowscape',
+  'sandstorm',
+  'electricterrain',
+  'grassyterrain',
+  'psychicterrain',
+  'mistyterrain',
+  'shiftgear',
+  'victorydance',
+  'tidyup',
+  'coil',
+  'courtchange',
+]);
+
+const REPLACEMENT_PRIORITY_OR_MULTI_IDS = new Set([
+  'extremespeed',
+  'bulletpunch',
+  'aquajet',
+  'iceshard',
+  'machpunch',
+  'shadowsneak',
+  'suckerpunch',
+  'firstimpression',
+  'vacuumwave',
+  'quickattack',
+  'accelerock',
+  'jetpunch',
+  'watershuriken',
+  'thunderclap',
+  'upperhand',
+  'grassyglide',
+  'tripleaxel',
+  'scaleshot',
+  'bulletseed',
+  'rockblast',
+  'iciclespear',
+  'dualwingbeat',
+  'populationbomb',
+  'tailslap',
+  'pinmissile',
+  'surgingstrikes',
+  'wickedblow',
+  'tachyoncutter',
+  'twinbeam',
+  'bodypress',
+  'foulplay',
+  'superfang',
+  'ruination',
+  'nightshade',
+  'seismictoss',
+  'ceaselessedge',
+  'stoneaxe',
+  'dragontail',
+  'saltcure',
+  'poltergeist',
+  'kowtowcleave',
+  'bitterblade',
+  'armorcannon',
+  'ragefist',
+  'makeitrain',
+  'flowertrick',
+  'torchsong',
+  'aquastep',
+  'gigatonhammer',
+  'wavecrash',
+  'headlongrush',
+  'luminacrash',
+  'triplearrows',
+  'direclaw',
+  'barbbarrage',
+  'esperwing',
+  'mountaingale',
+  'infernalparade',
+  'bittermalice',
+  'lastrespects',
+  'glaiverush',
+  'sacredsword',
+  'psychicnoise',
+  'scorchingsands',
+  'freezedry',
+  'malignantchain',
+]);
+
+/**
+ * Em Singles, Protect só faz sentido em arquétipos muito específicos:
+ * - Habilidades que lucram por turno (Speed Boost, Poison Heal, Moody, Truant)
+ * - Stance Change (King's Shield)
+ * - Wish + Protect
+ * - Leech Seed + Protect (em sets defensivos/suporte ou com Leftovers/Black Sludge)
+ * - Stall residual (Toxic/Toxic Spikes/Salt Cure/Baneful Bunker + Leftovers/Black Sludge + recuperação)
+ */
+export function isSpecificSinglesProtectBuild({
+  ability = '',
+  role = '',
+  item = '',
+  moves = [],
+} = {}) {
+  const safeItem = String(item || '').trim();
+  if (NO_PROTECT_ITEMS.has(safeItem)) return false;
+
+  const moveIds = new Set((moves || []).map((m) => Dex.toID(m)).filter(Boolean));
+  if (SPECIFIC_SINGLES_PROTECT_ABILITIES.has(ability)) return true;
+  if (ability === 'Stance Change' && moveIds.has('kingsshield')) return true;
+  if (moveIds.has('wish')) return true;
+  if (
+    moveIds.has('leechseed') &&
+    (role === 'bulky' || role === 'support' || safeItem === 'Leftovers' || safeItem === 'Black Sludge')
+  ) {
+    return true;
+  }
+
+  const hasResidualStallMove =
+    moveIds.has('toxic') ||
+    moveIds.has('toxicspikes') ||
+    moveIds.has('saltcure') ||
+    moveIds.has('banefulbunker');
+  const hasRecovery = [...SINGLES_STALL_RECOVERY_IDS].some((id) => moveIds.has(id));
+  if (
+    hasResidualStallMove &&
+    hasRecovery &&
+    (safeItem === 'Leftovers' || safeItem === 'Black Sludge') &&
+    (role === 'bulky' || role === 'support')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function scoreProtectReplacementCandidate({
+  moveObj,
+  speciesObj,
+  format,
+  attackBias,
+  nature,
+}) {
+  const isStab = speciesObj?.types?.includes(moveObj.type);
+  const nat = Dex.natures.get(nature || '');
+
+  if (moveObj.category === 'Status') {
+    if (!REPLACEMENT_UTILITY_MOVE_IDS.has(moveObj.id)) return -Infinity;
+    let score = 72;
+    if (
+      format === 'doubles' &&
+      [
+        'tailwind',
+        'trickroom',
+        'helpinghand',
+        'followme',
+        'ragepowder',
+        'taunt',
+        'encore',
+        'willowisp',
+        'thunderwave',
+        'yawn',
+        'haze',
+        'spore',
+        'wideguard',
+      ].includes(moveObj.id)
+    ) {
+      score += 24;
+    } else if (
+      format !== 'doubles' &&
+      [
+        'swordsdance',
+        'nastyplot',
+        'dragondance',
+        'calmmind',
+        'bulkup',
+        'quiverdance',
+        'roost',
+        'recover',
+        'slackoff',
+        'stealthrock',
+        'spikes',
+        'willowisp',
+        'thunderwave',
+        'encore',
+        'taunt',
+        'substitute',
+        'wish',
+      ].includes(moveObj.id)
+    ) {
+      score += 22;
+    }
+    if (moveObj.id === 'trickroom' && nat?.plus === 'spe') score -= 45;
+    return score;
+  }
+
+  if (moveObj.basePower < 40 && !REPLACEMENT_PRIORITY_OR_MULTI_IDS.has(moveObj.id) && !['fakeout', 'nuzzle'].includes(moveObj.id)) {
+    return -Infinity;
+  }
+  if (
+    typeof moveObj.accuracy === 'number' &&
+    moveObj.accuracy < 75 &&
+    !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge'].includes(moveObj.id)
+  ) {
+    return -Infinity;
+  }
+
+  let score = (moveObj.basePower || 55) + (isStab ? 26 : 0) + (moveObj.priority > 0 ? 22 : 0);
+  if (attackBias === 'Physical' && moveObj.category === 'Special' && !['icywind', 'snarl', 'electroweb', 'chillingwater'].includes(moveObj.id)) {
+    score -= 38;
+  }
+  if (attackBias === 'Special' && moveObj.category === 'Physical' && !['fakeout', 'uturn', 'knockoff', 'rapidspin', 'feint', 'nuzzle'].includes(moveObj.id)) {
+    score -= 38;
+  }
+  if (['uturn', 'voltswitch', 'flipturn', 'knockoff', 'fakeout', 'icywind', 'snarl', 'electroweb'].includes(moveObj.id)) {
+    score += 24;
+  }
+  if (format === 'doubles' && moveObj.target === 'allAdjacentFoes') score += 16;
+  if (format === 'doubles' && moveObj.target === 'allAdjacent') score -= 16;
+  return score;
+}
+
+export function stripProtectMovesCoherently({
+  species,
+  format = 'singles',
+  item = '',
+  ability = '',
+  nature = '',
+  evs = '',
+  moves = [],
+  legalMoveIds = [],
+  stripIds = ANY_PROTECT_MOVE_IDS,
+}) {
+  const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
+  const hasTarget = safeMoves.some((mv) => stripIds.has(Dex.toID(mv)));
+  if (!hasTarget) return safeMoves;
+
+  const sp = Dex.species.get(species || '');
+  if (!sp || !sp.exists) return safeMoves;
+
+  const keptMoves = safeMoves.filter((mv) => !stripIds.has(Dex.toID(mv)));
+  const usedIds = new Set(keptMoves.map((mv) => Dex.toID(mv)));
+  const attackBias = inferBuildAttackBias({
+    species,
+    nature,
+    evs,
+    moves: keptMoves.length > 0 ? keptMoves : safeMoves,
+  });
+
+  const scoredCandidates = [];
+  for (const moveId of legalMoveIds) {
+    if (usedIds.has(moveId) || ANY_PROTECT_MOVE_IDS.has(moveId)) continue;
+    const mv = Dex.moves.get(moveId);
+    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast') continue;
+    if (
+      !isMoveCoherentForAutoSet(moveId, {
+        species,
+        format,
+        attackBias,
+        existingMoves: keptMoves,
+        item,
+        ability,
+        nature,
+      })
+    ) {
+      continue;
+    }
+
+    const score = scoreProtectReplacementCandidate({
+      moveObj: mv,
+      speciesObj: sp,
+      format,
+      attackBias,
+      nature,
+    });
+    if (!Number.isFinite(score)) continue;
+    scoredCandidates.push({ name: mv.name, id: mv.id, score });
+  }
+
+  scoredCandidates.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  // Fallback para estágios iniciais com learnset minúsculo
+  if (scoredCandidates.length === 0) {
+    const blockStatus = item === 'Assault Vest';
+    for (const moveId of legalMoveIds) {
+      if (usedIds.has(moveId) || ANY_PROTECT_MOVE_IDS.has(moveId)) continue;
+      const mv = Dex.moves.get(moveId);
+      if (!mv || !mv.exists || mv.isNonstandard || mv.id === 'terablast') continue;
+      if (blockStatus && mv.category === 'Status') continue;
+      if (CHOICE_ITEMS.has(item) && mv.category === 'Status' && !CHOICE_ALLOWED_STATUS_MOVES.has(mv.id)) continue;
+      scoredCandidates.push({ name: mv.name, id: mv.id, score: mv.basePower || 20 });
+    }
+    scoredCandidates.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  }
+
+  return safeMoves.map((mv) => {
+    if (!stripIds.has(Dex.toID(mv))) return mv;
+    for (const cand of scoredCandidates) {
+      if (usedIds.has(cand.id)) continue;
+      const testMoves = safeMoves.map((m) => (m === mv ? cand.name : m));
+      if (auditPvESetCoherence({ species, format, item, ability, nature, moves: testMoves }).length === 0) {
+        usedIds.add(cand.id);
+        return cand.name;
+      }
+    }
+    const fallback = scoredCandidates.find((c) => !usedIds.has(c.id));
+    if (fallback) {
+      usedIds.add(fallback.id);
+      return fallback.name;
+    }
+    return mv;
+  });
+}
+
+function pickDoublesFourthSupportMove({
+  species,
+  item = '',
+  ability = '',
+  nature = '',
+  evs = '',
+  moves = [],
+  legalMoveIds = [],
+}) {
+  const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
+  const protectIdx = safeMoves.findIndex((mv) => TRUE_PROTECT_MOVE_IDS.has(Dex.toID(mv)));
+  if (protectIdx < 0) return safeMoves;
+
+  const sp = Dex.species.get(species || '');
+  if (!sp || !sp.exists) return safeMoves;
+
+  const keptMoves = safeMoves.filter((_, idx) => idx !== protectIdx);
+  const keptIds = new Set(keptMoves.map((mv) => Dex.toID(mv)));
+  const nat = Dex.natures.get(nature || '');
+  const evStr = typeof evs === 'string' ? evs : '';
+  const hasHighSpeEv = /\b(1\d\d|2\d\d)\s+Spe\b/i.test(evStr) || Number(evs?.spe) >= 120;
+  const attackBias = inferBuildAttackBias({
+    species,
+    nature,
+    evs,
+    moves: keptMoves.length > 0 ? keptMoves : safeMoves,
+  });
+
+  const hasNonVolatileStatus = [...keptIds].some((id) =>
+    ['willowisp', 'thunderwave', 'nuzzle', 'glare', 'spore', 'sleeppowder', 'yawn', 'toxic'].includes(id)
+  );
+  const hasSun = ability === 'Drought' || ability === 'Orichalcum Pulse' || keptIds.has('sunnyday');
+  const hasRain = ability === 'Drizzle' || keptIds.has('raindance');
+  const hasSand = ability === 'Sand Stream' || keptIds.has('sandstorm');
+  const hasSnow = ability === 'Snow Warning' || keptIds.has('snowscape');
+
+  const candidates = [];
+  for (const moveId of legalMoveIds) {
+    if (keptIds.has(moveId) || ANY_PROTECT_MOVE_IDS.has(moveId)) continue;
+    const baseScore = DOUBLES_SUPPORT_FOURTH_MOVE_SCORES.get(moveId);
+    if (!baseScore) continue;
+
+    const mv = Dex.moves.get(moveId);
+    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
+    if (
+      !isMoveCoherentForAutoSet(moveId, {
+        species,
+        format: 'doubles',
+        attackBias,
+        existingMoves: keptMoves,
+        item,
+        ability,
+        nature,
+      })
+    ) {
+      continue;
+    }
+
+    if (moveId === 'trickroom' && (nat?.plus === 'spe' || ((sp.baseStats?.spe || 0) > 85 && hasHighSpeEv))) {
+      continue;
+    }
+    if (hasSun && ['raindance', 'sandstorm', 'snowscape'].includes(moveId)) continue;
+    if (hasRain && ['sunnyday', 'sandstorm', 'snowscape'].includes(moveId)) continue;
+    if (hasSand && ['sunnyday', 'raindance', 'snowscape'].includes(moveId)) continue;
+    if (hasSnow && ['sunnyday', 'raindance', 'sandstorm'].includes(moveId)) continue;
+
+    const testMoves = safeMoves.map((m, idx) => (idx === protectIdx ? mv.name : m));
+    if (
+      auditPvESetCoherence({
+        species,
+        format: 'doubles',
+        item,
+        ability,
+        nature,
+        moves: testMoves,
+      }).length > 0
+    ) {
+      continue;
+    }
+
+    let score = baseScore;
+    if (keptIds.has('reflect') && moveId === 'lightscreen') score += 16;
+    if (keptIds.has('lightscreen') && moveId === 'reflect') score += 16;
+    if (keptIds.has('icywind') && moveId === 'electroweb') score -= 18;
+    if (keptIds.has('electroweb') && moveId === 'icywind') score -= 18;
+    if (keptIds.has('followme') && moveId === 'ragepowder') score -= 16;
+    if (keptIds.has('ragepowder') && moveId === 'followme') score -= 16;
+    if (hasNonVolatileStatus && ['willowisp', 'thunderwave', 'nuzzle', 'glare', 'spore', 'sleeppowder', 'yawn'].includes(moveId)) {
+      score -= 14;
+    }
+
+    candidates.push({ name: mv.name, score });
+  }
+
+  if (candidates.length === 0) return safeMoves;
+  candidates.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const nextMoves = safeMoves.slice();
+  nextMoves[protectIdx] = candidates[0].name;
+  return nextMoves;
+}
+
+function injectDoublesProtectIntoMoves({
+  species,
+  item = '',
+  ability = '',
+  nature = '',
+  moves = [],
+  legalMoveIds = [],
+}) {
+  const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
+  if (safeMoves.length === 0) return safeMoves;
+  if (safeMoves.some((mv) => TRUE_PROTECT_MOVE_IDS.has(Dex.toID(mv)))) return safeMoves;
+
+  const legalSet = legalMoveIds instanceof Set ? legalMoveIds : new Set(legalMoveIds || []);
+  const protectName = legalSet.has('protect')
+    ? 'Protect'
+    : legalSet.has('detect')
+      ? 'Detect'
+      : null;
+  if (!protectName) return safeMoves;
+
+  const sp = Dex.species.get(species || '');
+  const types = Array.isArray(sp?.types) ? sp.types : [];
+  const moveObjs = safeMoves.map((m) => Dex.moves.get(m));
+
+  const stabAttackCountByType = new Map();
+  for (const mv of moveObjs) {
+    if (!mv || !mv.exists || mv.category === 'Status') continue;
+    if (types.includes(mv.type)) {
+      stabAttackCountByType.set(mv.type, (stabAttackCountByType.get(mv.type) || 0) + 1);
+    }
+  }
+
+  let bestSlotIdx = -1;
+  let lowestKeepValue = Infinity;
+
+  for (let i = 0; i < safeMoves.length; i++) {
+    const candidateMoves = safeMoves.map((m, idx) => (idx === i ? protectName : m));
+    if (
+      auditPvESetCoherence({
+        species,
+        format: 'doubles',
+        item,
+        ability,
+        nature,
+        moves: candidateMoves,
+      }).length > 0
+    ) {
+      continue;
+    }
+
+    const mv = moveObjs[i];
+    let keepValue = 50;
+    if (!mv || !mv.exists) {
+      keepValue = -10;
+    } else if (DOUBLES_LOW_PRIORITY_HAZARD_OR_FILLER_IDS.has(mv.id)) {
+      keepValue = 12;
+    } else if (mv.id === 'fakeout') {
+      keepValue = 108;
+    } else if (DOUBLES_MAJOR_STATUS_OR_CONTROL_IDS.has(mv.id)) {
+      keepValue = 78;
+    } else if (mv.category === 'Status') {
+      keepValue = 46;
+    } else {
+      const isStab = types.includes(mv.type);
+      const isPriority = mv.priority > 0;
+      const isPivot = ['uturn', 'voltswitch', 'flipturn', 'partingshot'].includes(mv.id);
+      if (isStab) {
+        const sameTypeCount = stabAttackCountByType.get(mv.type) || 1;
+        if (sameTypeCount === 1) {
+          keepValue = 92 + Math.min(28, (mv.basePower || 60) / 4);
+        } else {
+          // 2+ STABs do mesmo tipo: preserva prioridade/pivô/mais forte e sacrifica o redundante
+          keepValue = isPriority || isPivot
+            ? 84
+            : 34 + Math.min(24, (mv.basePower || 60) / 5);
+        }
+      } else if (isPriority) {
+        keepValue = 72;
+      } else if (DOUBLES_HIGH_VALUE_UTILITY_ATTACK_IDS.has(mv.id)) {
+        keepValue = 62;
+      } else {
+        keepValue = 40 + Math.min(20, (mv.basePower || 60) / 6);
+        if (mv.target === 'allAdjacent') keepValue -= 8;
+      }
+    }
+
+    // Desempate favorece preservar golpes iniciais e substituir slots posteriores
+    const effectiveKeepValue = keepValue - i * 1.5;
+    if (effectiveKeepValue < lowestKeepValue) {
+      lowestKeepValue = effectiveKeepValue;
+      bestSlotIdx = i;
+    }
+  }
+
+  if (bestSlotIdx < 0) return safeMoves;
+  const nextMoves = safeMoves.slice();
+  nextMoves[bestSlotIdx] = protectName;
+  return nextMoves;
+}
+
+/**
+ * Aplica as regras oficiais de Protect para Singles e Doubles em qualquer set PvE:
+ * - IA (`forbidProtect: true`) ou itens `Choice Specs`/`Choice Scarf`/`Choice Band`/`Assault Vest`: nunca usam Protect.
+ * - Doubles (`!forbidProtect` e item != Choice/Assault Vest):
+ *   - `role === 'support'`: prefere um 4º golpe de suporte/utilidade no lugar de Protect.
+ *   - Demais papéis (`physical`, `special`, `bulky`): garante `Protect` (ou `Detect`), caso a espécie aprenda.
+ * - Singles (`!forbidProtect`): mantém Protect apenas em casos muito específicos (`isSpecificSinglesProtectBuild`).
+ */
+export function enforceFormatProtectAndSupportMoves({
+  species,
+  role = 'physical',
+  format = 'singles',
+  item = '',
+  ability = '',
+  nature = '',
+  evs = '',
+  moves = [],
+  legalMoveIds = [],
+  forbidProtect = false,
+} = {}) {
+  const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
+  const safeItem = String(item || '').trim();
+  const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
+
+  if (forbidProtect) {
+    return stripProtectMovesCoherently({
+      species,
+      format: normalizedFormat,
+      item: safeItem,
+      ability,
+      nature,
+      evs,
+      moves: safeMoves,
+      legalMoveIds,
+      stripIds: ANY_PROTECT_MOVE_IDS,
+    });
+  }
+
+  if (NO_PROTECT_ITEMS.has(safeItem)) {
+    return stripProtectMovesCoherently({
+      species,
+      format: normalizedFormat,
+      item: safeItem,
+      ability,
+      nature,
+      evs,
+      moves: safeMoves,
+      legalMoveIds,
+      stripIds: TRUE_PROTECT_MOVE_IDS,
+    });
+  }
+
+  if (normalizedFormat === 'singles') {
+    const hasProtect = safeMoves.some((mv) => TRUE_PROTECT_MOVE_IDS.has(Dex.toID(mv)));
+    if (!hasProtect) return safeMoves;
+    if (isSpecificSinglesProtectBuild({ species, role, ability, item: safeItem, moves: safeMoves })) {
+      return safeMoves;
+    }
+    return stripProtectMovesCoherently({
+      species,
+      format: 'singles',
+      item: safeItem,
+      ability,
+      nature,
+      evs,
+      moves: safeMoves,
+      legalMoveIds,
+      stripIds: TRUE_PROTECT_MOVE_IDS,
+    });
+  }
+
+  if (role === 'support') {
+    return pickDoublesFourthSupportMove({
+      species,
+      item: safeItem,
+      ability,
+      nature,
+      evs,
+      moves: safeMoves,
+      legalMoveIds,
+    });
+  }
+
+  return injectDoublesProtectIntoMoves({
+    species,
+    item: safeItem,
+    ability,
+    nature,
+    moves: safeMoves,
+    legalMoveIds,
+  });
 }

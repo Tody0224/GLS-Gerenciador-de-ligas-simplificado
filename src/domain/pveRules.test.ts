@@ -6,6 +6,8 @@ import {
   formatDailyDatePtBr,
   formatScoreNumber,
   getNextRewardTabAfterSkip,
+  resolveEvKitDisplay,
+  TOWER_EV_KITS,
 } from './pveRules';
 import type { CompetitiveTeam, TeamMember } from './models/team';
 import type { PvERoguelikeMemberPreview, PvERoguelikeRun } from './models/pve';
@@ -290,4 +292,57 @@ describe('pveRules', () => {
     expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, true)).toBe('time');
     expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, false)).toBe('combate');
   });
+
+  it('resolve títulos claros e específicos de kits de EVs a partir de evKitId ou evsMap', () => {
+    expect(resolveEvKitDisplay({ evKitId: 'defensive_special', role: 'bulky' }).label).toBe(
+      'Defensivo Especial'
+    );
+    expect(resolveEvKitDisplay({ evKitId: 'special_bulky', role: 'special' }).label).toBe(
+      'SpA HP'
+    );
+
+    expect(
+      resolveEvKitDisplay({
+        role: 'bulky',
+        evsMap: { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 },
+      }).id
+    ).toBe('defensive_physical');
+    expect(
+      resolveEvKitDisplay({
+        role: 'bulky',
+        evsMap: { hp: 252, atk: 0, def: 4, spa: 0, spd: 252, spe: 0 },
+      }).label
+    ).toBe('Defensivo Especial');
+    expect(
+      resolveEvKitDisplay({
+        role: 'bulky',
+        evsMap: { hp: 252, atk: 0, def: 128, spa: 0, spd: 128, spe: 0 },
+      }).label
+    ).toBe('Defensivo Misto');
+    expect(
+      resolveEvKitDisplay({
+        role: 'physical',
+        evsMap: { hp: 252, atk: 252, def: 0, spa: 0, spd: 4, spe: 0 },
+      }).label
+    ).toBe('Atk HP');
+    expect(
+      resolveEvKitDisplay({
+        role: 'special',
+        evsMap: { hp: 0, atk: 0, def: 0, spa: 252, spd: 4, spe: 252 },
+      }).label
+    ).toBe('Atacante Especial');
+    expect(
+      resolveEvKitDisplay({
+        role: 'support',
+        evsMap: { hp: 252, atk: 0, def: 4, spa: 0, spd: 0, spe: 252 },
+      }).label
+    ).toBe('HP Velocidade');
+
+    const kits = Object.values(TOWER_EV_KITS);
+    expect(kits).toHaveLength(8);
+    for (const kit of kits) {
+      expect(kit.label.trim().split(/\s+/).length).toBeLessThanOrEqual(2);
+    }
+  });
 });
+
