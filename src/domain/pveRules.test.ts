@@ -146,7 +146,7 @@ describe('pveRules', () => {
     };
 
     expect(checkTowerItemSwapCompatibility(baseMon, finalStatusMon).allowed).toBe(false);
-    expect(checkTowerItemSwapCompatibility(finalAllAttackMon, finalStatusMon).allowed).toBe(false);
+    expect(checkTowerItemSwapCompatibility(finalAllAttackMon, finalStatusMon).allowed).toBe(true);
     expect(
       checkTowerItemSwapCompatibility(
         { ...baseMon, item: 'Focus Sash' },

@@ -1783,31 +1783,27 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   Todas as {totalSteps} etapas foram resolvidas! A aba Combate está liberada.
                 </span>
               ) : (
-                <span>
-                  Resolva ou pule todas as etapas ({resolvedCount}/{totalSteps}) para liberar a aba{' '}
-                  <strong className="text-[#F0F2F5]">Combate</strong>.
+                <span className="text-amber-300 font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Atenção: existem etapas pendentes ({resolvedCount}/{totalSteps}). Você pode ir para o combate ou revisar as etapas.</span>
                 </span>
               )}
             </div>
 
             <button
               type="button"
-              disabled={!combatUnlocked || mutatingRun}
+              disabled={mutatingRun}
               onClick={() => handleSelectTab('combate')}
               data-testid="tower-enter-combat-btn"
-              className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded text-xs font-semibold transition-colors ${
-                combatUnlocked
-                  ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 cursor-pointer'
-                  : 'bg-[#141A24] text-[#6E7C8C] border border-[#242E3B] cursor-not-allowed'
-              }`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded text-xs font-semibold bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 transition-colors cursor-pointer disabled:opacity-45"
             >
               <Swords className="w-3.5 h-3.5" />
               <span>
                 {combatUnlocked
                   ? `Ir para Combate · Andar ${run.currentFloor}`
-                  : `Combate bloqueado (${resolvedCount}/${totalSteps})`}
+                  : `Ir para Combate mesmo assim (Andar ${run.currentFloor})`}
               </span>
-              {combatUnlocked && <ArrowRight className="w-3.5 h-3.5" />}
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </main>

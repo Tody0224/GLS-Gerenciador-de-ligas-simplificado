@@ -4615,14 +4615,22 @@ export function buildRoguelikeBossForFloor({
     return pool[pool.length - 1];
   };
 
-  // Libera inimigos exclusivos desde o Andar 1 (escalando os mais fortes pelos andares)
-  const eligibleEnemyExtra = TOWER_ENEMY_EXTRA_LINES.filter(
-    (l) => floorNumber >= Math.max(1, Number(l.minFloor) || 1)
-  );
-  const fullEnemyPool =
+  // Nos andares 1 e 2, apenas Pokémon de linhas evolutivas (que começam em estágio Base) ou inimigos exclusivos com estágio 1 não final
+  const eligibleEnemyExtra = TOWER_ENEMY_EXTRA_LINES.filter((l) => {
+    const minF = Math.max(1, Number(l.minFloor) || 1);
+    if (floorNumber < 3 && minF < 3) {
+      // Se for single-stage e minFloor < 3, restringe para não virar boss prematuro forte
+      if (l.stages.length <= 1) return false;
+    }
+    return floorNumber >= minF;
+  });
+  const rawPool =
     eligibleEnemyExtra.length > 0
       ? [...ROGUELIKE_EVOLUTION_LINES, ...eligibleEnemyExtra]
       : ROGUELIKE_EVOLUTION_LINES;
+  const fullEnemyPool = floorNumber <= 2
+    ? rawPool.filter((l) => l.stages.length >= 2 || (l.minFloor || 1) >= 3)
+    : rawPool;
 
   for (let i = 0; i < teamSize; i++) {
     const desiredRole = roleOrder[i % roleOrder.length];

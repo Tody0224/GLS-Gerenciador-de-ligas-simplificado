@@ -447,82 +447,12 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                     {mon.types.map((t) => (
                       <TypeBadge key={t} type={t} size="sm" />
                     ))}
-                    {canChangeEvKit ? (
-                      <div className="relative" data-ev-kit-picker={idx}>
-                        <button
-                          type="button"
-                          disabled={mutatingRun}
-                          data-testid={`ev-kit-trigger-${idx}`}
-                          aria-expanded={isEvKitOpen}
-                          aria-haspopup="listbox"
-                          aria-label={`Trocar kit de EVs de ${mon.species}: ${evKitDisplay.label}`}
-                          title={`Clique para trocar o kit de EVs (${evKitDisplay.evs})`}
-                          onClick={() => setOpenEvKitIndex((prev) => (prev === idx ? null : idx))}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none transition-colors cursor-pointer hover:brightness-125 disabled:opacity-50 ${evKitDisplay.badgeClass}`}
-                        >
-                          <span>{evKitDisplay.label}</span>
-                          <ChevronDown
-                            className={`w-2.5 h-2.5 transition-transform ${
-                              isEvKitOpen ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
-                        {isEvKitOpen && (
-                          <div
-                            role="listbox"
-                            aria-label={`Kits de EVs para ${mon.species}`}
-                            data-testid={`ev-kit-menu-${idx}`}
-                            className="absolute left-0 top-full mt-1 z-30 w-60 max-w-[calc(100vw-4rem)] rounded border border-[#2F3B4A] bg-[#0D121A] shadow-2xl p-1.5 space-y-1"
-                          >
-                            <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.06em] text-[#8793A1] border-b border-[#1D2430]">
-                              Trocar Kit de EVs · IVs 31
-                            </div>
-                            {TOWER_EV_KIT_LIST.map((kit) => {
-                              const isCurrent = kit.id === evKitDisplay.id;
-                              return (
-                                <button
-                                  key={kit.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={isCurrent}
-                                  disabled={mutatingRun}
-                                  data-testid={`ev-kit-option-${idx}-${kit.id}`}
-                                  onClick={() => void handleSelectEvKit(idx, kit.id)}
-                                  className={`w-full text-left px-2 py-1.5 rounded border transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-between gap-2 ${
-                                    isCurrent
-                                      ? 'border-[#38C8E8]/60 bg-[#122233] text-[#F0F2F5]'
-                                      : 'border-transparent hover:border-[#28313C] hover:bg-[#141A24] text-[#D7DFE8]'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="text-[11px] font-semibold leading-tight flex items-center gap-1.5">
-                                      <span
-                                        className={`px-1 py-0.5 rounded border text-[9px] font-mono leading-none ${kit.badgeClass}`}
-                                      >
-                                        {kit.label}
-                                      </span>
-                                    </div>
-                                    <div className="text-[10px] font-mono text-[#8793A1] mt-0.5 truncate">
-                                      {kit.evs}
-                                    </div>
-                                  </div>
-                                  {isCurrent && (
-                                    <Check className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span
-                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${evKitDisplay.badgeClass}`}
-                        title={evKitDisplay.evs}
-                      >
-                        {evKitDisplay.label}
-                      </span>
-                    )}
+                    <span
+                      className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${evKitDisplay.badgeClass}`}
+                      title={evKitDisplay.evs}
+                    >
+                      {evKitDisplay.label}
+                    </span>
                   </div>
 
                   <div className="text-[10px] font-mono min-w-0">

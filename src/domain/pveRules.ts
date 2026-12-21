@@ -206,13 +206,7 @@ function validateItemForMemberClient(
   if (slug === 'eviolite' && recipient.isFinalStage) {
     return `Eviolite exige pré-evolução (${recipient.species} já é final)`;
   }
-  if (
-    slug === 'assault-vest' &&
-    Array.isArray(recipient.movesMeta) &&
-    recipient.movesMeta.some((mv) => mv.category === 'Status')
-  ) {
-    return `${recipient.species} tem golpe de Status (bloqueia Assault Vest)`;
-  }
+
 
   const spKey = normalizeSpeciesLookup(recipient.species);
   const nextSpKey = normalizeSpeciesLookup(recipient.nextEvolutionSpecies);

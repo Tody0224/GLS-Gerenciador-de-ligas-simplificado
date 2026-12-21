@@ -2430,14 +2430,7 @@ export class PvEManager {
       }
 
       const canonicalMove = Dex.moves.get(requestedMove);
-      if (
-        resolved.item === 'Assault Vest' &&
-        canonicalMove.category === 'Status'
-      ) {
-        throw new Error(
-          `${resolved.stage.species} usa Assault Vest e não pode aprender golpe de Status. Troque o item primeiro.`
-        );
-      }
+
 
       const nextMoves = resolved.moves.slice(0, 4);
       if (nextMoves.some((m) => Dex.toID(m) === canonicalMove.id)) {
