@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkTowerItemSwapCompatibility,
+  computeTowerRewardStepsState,
   evaluateTeamForPvEFormat,
   formatDailyDatePtBr,
   formatScoreNumber,
+  getNextRewardTabAfterSkip,
 } from './pveRules';
 import type { CompetitiveTeam, TeamMember } from './models/team';
-import type { PvERoguelikeMemberPreview } from './models/pve';
+import type { PvERoguelikeMemberPreview, PvERoguelikeRun } from './models/pve';
 
 function makeMember(
   partial: Partial<TeamMember> & { pokemonId: number; speciesName: string; slot?: number }
@@ -155,5 +157,137 @@ describe('pveRules', () => {
         finalStatusMon
       ).allowed
     ).toBe(false);
+  });
+
+  it('pula automaticamente etapas pós-vitória sem moedas ou indisponíveis e mantém grátis ativa', () => {
+    const partyMon: PvERoguelikeMemberPreview = {
+      lineId: 'charizard',
+      species: 'Charizard',
+      speciesId: 'charizard',
+      dexNum: 6,
+      types: ['Fire', 'Flying'],
+      role: 'special',
+      stageIndex: 2,
+      maxStageIndex: 2,
+      isFinalStage: true,
+      battlesWon: 1,
+      nextEvolutionSpecies: null,
+      battlesUntilEvolution: 0,
+      ability: 'Solar Power',
+      item: 'Heavy-Duty Boots',
+      teraType: 'Fire',
+      moves: ['Heat Wave', 'Air Slash', 'Scorching Sands', 'Protect'],
+    };
+
+    const makeRun = (override: Partial<PvERoguelikeRun> = {}): PvERoguelikeRun => ({
+      runId: 'run-test-1',
+      format: 'doubles',
+      formatLabel: 'Doubles VGC',
+      phase: 'reward_draft',
+      currentFloor: 2,
+      totalFloors: 10,
+      floorsCleared: 1,
+      coins: 0,
+      starterTarget: 4,
+      party: [partyMon],
+      pendingChoices: [
+        {
+          choiceId: 'c1',
+          lineId: 'rillaboom',
+          stageIndex: 2,
+          preview: { ...partyMon, lineId: 'rillaboom', species: 'Rillaboom', dexNum: 812 },
+        },
+      ],
+      lastEvolutions: [],
+      currentBoss: null,
+      startedAt: null,
+      updatedAt: null,
+      shop: {
+        available: true,
+        costs: { itemSwap: 70, moveSwap: 90, abilitySwap: 80, megaStone: 140 },
+        items: [],
+        megaEvent: {
+          active: true,
+          title: 'Mercado Mega',
+          subtitle: 'Pedras',
+          cost: 140,
+          signatureCost: 95,
+          items: [
+            {
+              name: 'Charizardite Y',
+              category: 'Mega Stone',
+              description: 'Mega',
+              matchingPartyIndices: [0],
+              readyPartyIndices: [0],
+            },
+          ],
+        },
+        moveOptionsByPartyIndex: [[]],
+        abilityOptionsByPartyIndex: [[]],
+      },
+      ...override,
+    });
+
+    // Com 0 moedas e sem rota grátis: apenas 'time' fica pendente; todas as lojas auto-pulam
+    const zeroCoinsState = computeTowerRewardStepsState(makeRun({ coins: 0 }));
+    expect(zeroCoinsState.statuses).toEqual({
+      time: 'pending',
+      loja: 'skipped',
+      moves: 'skipped',
+      abilities: 'skipped',
+      items: 'skipped',
+    });
+    expect(zeroCoinsState.skipReasons).toEqual({
+      loja: 'no_coins',
+      moves: 'no_coins',
+      abilities: 'no_coins',
+      items: 'no_coins',
+    });
+    expect(zeroCoinsState.resolvedCount).toBe(4);
+    expect(zeroCoinsState.combatUnlocked).toBe(false);
+
+    // Ao pular 'time' com 0 moedas, todas as outras já estão auto-puladas -> libera combate direto
+    const afterSkipTime = computeTowerRewardStepsState(makeRun({ coins: 0 }), ['time']);
+    expect(getNextRewardTabAfterSkip('time', afterSkipTime.statuses)).toBe('combate');
+
+    // Com 0 moedas mas bônus grátis em 'moves' e Mercado Mega fechado: 'moves' segue pending, 'loja' fecha
+    const freeMoveState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 0,
+        chosenShopDivision: 'moves',
+        routeFreeRewardClaimed: false,
+        shop: {
+          available: true,
+          costs: { itemSwap: 70, moveSwap: 90, abilitySwap: 80, megaStone: 140 },
+          items: [],
+          megaEvent: null,
+          moveOptionsByPartyIndex: [[]],
+        },
+      })
+    );
+    expect(freeMoveState.statuses.moves).toBe('pending');
+    expect(freeMoveState.skipReasons.loja).toBe('closed');
+    expect(freeMoveState.skipReasons.abilities).toBe('no_coins');
+    expect(freeMoveState.skipReasons.items).toBe('no_coins');
+
+    // Com 85 moedas: não paga Golpes (90) nem Mega (140), mas paga Habilidades (80) e Itens (70)
+    const midCoinsRun = makeRun({ coins: 85 });
+    const midState = computeTowerRewardStepsState(midCoinsRun);
+    expect(midState.statuses.loja).toBe('skipped');
+    expect(midState.statuses.moves).toBe('skipped');
+    expect(midState.statuses.abilities).toBe('pending');
+    expect(midState.statuses.items).toBe('pending');
+
+    // Pular 'time' pula por cima de 'loja' e 'moves' auto-puladas e vai direto para 'abilities'
+    const afterSkipToAbility = computeTowerRewardStepsState(midCoinsRun, ['time']);
+    expect(getNextRewardTabAfterSkip('time', afterSkipToAbility.statuses)).toBe('abilities');
+
+    // Pular 'abilities' avança para 'items'; pular 'items' com signature move pendente volta para 'time'
+    const afterSkipAbilities = computeTowerRewardStepsState(midCoinsRun, ['time', 'abilities']);
+    expect(getNextRewardTabAfterSkip('abilities', afterSkipAbilities.statuses)).toBe('items');
+
+    const afterSkipItems = computeTowerRewardStepsState(midCoinsRun, ['time', 'abilities', 'items']);
+    expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, true)).toBe('time');
+    expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, false)).toBe('combate');
   });
 });

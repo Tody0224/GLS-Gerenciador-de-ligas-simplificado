@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,15 +24,27 @@ import {
   PvEShopDivision,
   PvETowerRewardStep,
 } from '../../../domain/models/pve';
-import { getPvESpriteCandidates } from '../../../domain/pveRules';
+import {
+  computeTowerRewardStepsState,
+  getNextRewardTabAfterSkip,
+  getPvESpriteCandidates,
+  TowerRewardSkipReason,
+} from '../../../domain/pveRules';
 import {
   BuyTowerShopParams,
   ChooseTowerBranchParams,
   ClaimTowerSignatureMoveParams,
   ManageTowerInventoryParams,
 } from '../../../store/usePvEStore';
+import {
+  EMPTY_TOWER_MOVE_FILTER_STATE,
+  TowerMoveSort,
+  TowerMoveTagFilterState,
+  filterAndSortTowerMoves,
+} from '../../../domain/calculators/towerMoveFilter';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
+import { TowerMoveFilterBar } from './TowerMoveFilterBar';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerRunHeader } from './TowerRunHeader';
 import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
@@ -215,11 +227,30 @@ const CompactChoiceCard: React.FC<{
   );
 };
 
+const SKIP_REASON_SUBTITLE: Record<TowerRewardSkipReason, string> = {
+  no_coins: 'Sem moedas',
+  closed: 'Fechada',
+  limit: 'Limite 1/1',
+  blocked: 'Bloqueada',
+  unavailable: 'Indisponível',
+  manual: 'Pulada',
+};
+
+const SKIP_REASON_BADGE: Record<TowerRewardSkipReason, string> = {
+  no_coins: 'Pulada auto (sem moedas)',
+  closed: 'Fechada neste andar',
+  limit: 'Limite 1/1 usado',
+  blocked: 'Bloqueada neste andar',
+  unavailable: 'Sem itens compatíveis',
+  manual: 'Etapa pulada',
+};
+
 const StepSkipHeader: React.FC<{
   icon: React.ReactNode;
   title: string;
   description: string;
   status: 'pending' | 'done' | 'skipped';
+  skipReason?: TowerRewardSkipReason;
   doneLabel?: string;
   skipDisabled?: boolean;
   onSkip?: () => void;
@@ -228,6 +259,7 @@ const StepSkipHeader: React.FC<{
   title,
   description,
   status,
+  skipReason,
   doneLabel = 'Etapa concluída',
   skipDisabled = false,
   onSkip,
@@ -246,9 +278,12 @@ const StepSkipHeader: React.FC<{
           </span>
         )}
         {status === 'skipped' && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141A23] border border-dashed border-[#3B4859] text-[10px] font-mono text-[#8793A1]">
+          <span
+            data-testid="tower-step-skipped-badge"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141A23] border border-dashed border-[#3B4859] text-[10px] font-mono text-[#8793A1]"
+          >
             <SkipForward className="w-3 h-3" />
-            <span>Etapa pulada</span>
+            <span>{skipReason ? SKIP_REASON_BADGE[skipReason] : 'Etapa pulada'}</span>
           </span>
         )}
       </div>
@@ -295,6 +330,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const [selectedMoveSlot, setSelectedMoveSlot] = useState(0);
   const [selectedNewMove, setSelectedNewMove] = useState('');
   const [selectedNewAbility, setSelectedNewAbility] = useState('');
+  const [moveFilterState, setMoveFilterState] = useState<TowerMoveTagFilterState>(
+    EMPTY_TOWER_MOVE_FILTER_STATE
+  );
+  const [moveSearchText, setMoveSearchText] = useState('');
+  const [moveSortOrder, setMoveSortOrder] = useState<TowerMoveSort>('recommended');
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -306,6 +346,9 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setSelectedMoveSlot(0);
     setSelectedNewMove('');
     setSelectedNewAbility('');
+    setMoveFilterState(EMPTY_TOWER_MOVE_FILTER_STATE);
+    setMoveSearchText('');
+    setMoveSortOrder('recommended');
     setNotice(null);
     setError(null);
   }, [run.runId, run.currentFloor]);
@@ -340,6 +383,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   );
   const shopMember = run.party[safeShopPartyIdx] || null;
   const shopMoveOptions = shop?.moveOptionsByPartyIndex?.[safeShopPartyIdx] || [];
+  const filteredShopMoveOptions = useMemo(
+    () =>
+      filterAndSortTowerMoves(
+        shopMoveOptions,
+        moveFilterState,
+        moveSearchText,
+        moveSortOrder
+      ),
+    [shopMoveOptions, moveFilterState, moveSearchText, moveSortOrder]
+  );
   const shopAbilityOptions = shop?.abilityOptionsByPartyIndex?.[safeShopPartyIdx] || [];
 
   const itemCost = shop?.costs?.itemSwap ?? 70;
@@ -366,33 +419,24 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const isFreeFor = (div: PvEShopDivision) =>
     Boolean(chosenDivision === div && !routeFreeRewardClaimed && !(div === 'items' && isItemShopBlocked));
 
-  const effectiveItemCost = isFreeFor('items') ? 0 : itemCost;
-  const effectiveMoveCost = isFreeFor('moves') ? 0 : moveCost;
-  const effectiveAbilityCost = isFreeFor('abilities') ? 0 : abilityCost;
+  const stepsState = computeTowerRewardStepsState(run);
+  const {
+    statuses: stepStatuses,
+    skipReasons,
+    effectiveCosts,
+    resolvedCount,
+    totalSteps,
+    combatUnlocked,
+  } = stepsState;
+  const effectiveItemCost = effectiveCosts.items;
+  const effectiveMoveCost = effectiveCosts.moves;
+  const effectiveAbilityCost = effectiveCosts.abilities;
 
-  const doneSet = new Set(run.rewardStepsDone || []);
-  const skippedSet = new Set(run.rewardStepsSkipped || []);
-
-  const getStepStatus = (step: PvETowerRewardStep): 'pending' | 'done' | 'skipped' => {
-    if (doneSet.has(step)) return 'done';
-    if (step === 'moves' && movePurchasedThisFloor) return 'done';
-    if (step === 'abilities' && abilityPurchasedThisFloor) return 'done';
-    if (skippedSet.has(step)) return 'skipped';
-    if (step === 'time' && !hasPendingRecruitment && !hasPendingBranch) return 'done';
-    return 'pending';
-  };
-
-  const timeStatus = getStepStatus('time');
-  const lojaStatus = getStepStatus('loja');
-  const movesStatus = getStepStatus('moves');
-  const abilitiesStatus = getStepStatus('abilities');
-  const itemsStatus = getStepStatus('items');
-
-  const resolvedCount = [timeStatus, lojaStatus, movesStatus, abilitiesStatus, itemsStatus].filter(
-    (s) => s === 'done' || s === 'skipped'
-  ).length;
-  const totalSteps = 5;
-  const combatUnlocked = resolvedCount >= totalSteps;
+  const timeStatus = stepStatuses.time;
+  const lojaStatus = stepStatuses.loja;
+  const movesStatus = stepStatuses.moves;
+  const abilitiesStatus = stepStatuses.abilities;
+  const itemsStatus = stepStatuses.items;
 
   const tabs: TowerTabDefinition[] = [
     {
@@ -404,7 +448,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           : timeStatus === 'done'
             ? 'Atualizado'
             : timeStatus === 'skipped'
-              ? 'Pulada'
+              ? SKIP_REASON_SUBTITLE[skipReasons.time || 'manual']
               : hasPendingRecruitment
                 ? 'Recrutar'
                 : hasPendingBranch
@@ -419,7 +463,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         lojaStatus === 'done'
           ? 'Comprado'
           : lojaStatus === 'skipped'
-            ? 'Pulada'
+            ? SKIP_REASON_SUBTITLE[skipReasons.loja || 'manual']
             : megaEvent
               ? 'Mercado Mega'
               : 'Fechada',
@@ -432,7 +476,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         movesStatus === 'done'
           ? '1/1 usado'
           : movesStatus === 'skipped'
-            ? 'Pulada'
+            ? SKIP_REASON_SUBTITLE[skipReasons.moves || 'manual']
             : isFreeFor('moves')
               ? '1× grátis'
               : `${moveCost} moedas`,
@@ -445,7 +489,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         abilitiesStatus === 'done'
           ? '1/1 usado'
           : abilitiesStatus === 'skipped'
-            ? 'Pulada'
+            ? SKIP_REASON_SUBTITLE[skipReasons.abilities || 'manual']
             : isFreeFor('abilities')
               ? '1× grátis'
               : `${abilityCost} moedas`,
@@ -458,18 +502,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         itemsStatus === 'done'
           ? '1/1 usado'
           : itemsStatus === 'skipped'
-            ? 'Pulada'
-            : itemPurchasedThisFloor
-              ? 'Limite 1/1'
-              : isFreeFor('items')
-                ? '1× grátis'
-                : `${itemCost} moedas`,
+            ? SKIP_REASON_SUBTITLE[skipReasons.items || 'manual']
+            : isFreeFor('items')
+              ? '1× grátis'
+              : `${itemCost} moedas`,
       status: itemsStatus,
     },
     {
       id: 'combate',
       label: 'Combate',
-      subtitle: combatUnlocked ? `Andar ${run.currentFloor}` : `Bloqueada`,
+      subtitle: combatUnlocked ? `Andar ${run.currentFloor}` : 'Bloqueada',
       status: combatUnlocked ? 'ready' : 'locked',
       badgeText: `${resolvedCount}/${totalSteps}`,
     },
@@ -494,14 +536,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setPendingSwapChoiceId(null);
     const res = await onSkipRewardStep(step);
     if (res.ok) {
-      const labelMap: Record<PvETowerRewardStep, string> = {
-        time: 'Time',
-        loja: 'Loja',
-        moves: 'Golpes',
-        abilities: 'Habilidades',
-        items: 'Itens',
-      };
-      setNotice(`Etapa "${labelMap[step]}" pulada.`);
+      const nextState = computeTowerRewardStepsState(run, [step]);
+      const nextTab = getNextRewardTabAfterSkip(
+        step,
+        nextState.statuses,
+        hasPendingSignatureMove
+      );
+      if (nextTab === 'combate') {
+        onPickChoice({ proceed: true });
+        return;
+      }
+      setActiveTab(nextTab);
+      if (nextTab === 'time' && hasPendingSignatureMove) {
+        setNotice('Você ainda tem um golpe assinatura grátis para resgatar na aba Time.');
+      }
     } else {
       setError(res.error || 'Não foi possível pular esta etapa.');
     }
@@ -747,6 +795,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 title="Time & Recrutamento"
                 description="Evolua Pokémon elegíveis e escolha seu novo integrante (se houver). Troque itens e veja a Mochila na aba Itens."
                 status={timeStatus}
+                skipReason={skipReasons.time}
                 doneLabel="Time atualizado"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('time')}
@@ -1022,6 +1071,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 title="Loja · Mercado Mega & Assinaturas"
                 description="Compre Mega Pedras ou Itens Assinatura compatíveis com sua equipe (compartilha o limite de 1 item por vitória)."
                 status={lojaStatus}
+                skipReason={skipReasons.loja}
                 doneLabel="Compra realizada"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('loja')}
@@ -1231,6 +1281,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     : `Altere 1 golpe legal de qualquer Pokémon do seu time (${moveCost} moedas).`
                 }
                 status={movesStatus}
+                skipReason={skipReasons.moves}
                 doneLabel="1/1 Golpe alterado"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('moves')}
@@ -1314,50 +1365,90 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
-                    {shopMoveOptions.map((mv) => {
-                      const isSelected = selectedNewMove === mv.name;
-                      const catLabel =
-                        mv.category === 'Physical'
-                          ? 'Fís'
-                          : mv.category === 'Special'
-                            ? 'Esp'
-                            : 'Status';
-                      return (
-                        <button
-                          key={mv.name}
-                          type="button"
-                          disabled={movePurchasedThisFloor}
-                          onClick={() => setSelectedNewMove(mv.name)}
-                          className={`rounded border px-3 py-2 text-left transition-colors ${
-                            movePurchasedThisFloor
-                              ? 'border-[#1E2633] bg-[#090C11] opacity-50 cursor-not-allowed'
-                              : isSelected
-                                ? 'border-[#38C8E8] bg-[#38C8E8]/12 cursor-pointer'
-                                : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                              {mv.name}
-                            </span>
-                            <span className="font-mono text-[10px] text-[#38C8E8] shrink-0">
-                              {mv.type} · {catLabel}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#8793A1] mt-0.5">
-                            <span>BP: {mv.basePower > 0 ? mv.basePower : '—'}</span>
-                            <span>Prec: {mv.accuracy}%</span>
-                            {mv.priority !== 0 && (
-                              <span className="text-emerald-300">
-                                Prio {mv.priority > 0 ? `+${mv.priority}` : mv.priority}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
+                  <TowerMoveFilterBar
+                    moves={shopMoveOptions}
+                    value={moveFilterState}
+                    onChange={setMoveFilterState}
+                    liveText={moveSearchText}
+                    onLiveTextChange={setMoveSearchText}
+                    sortOrder={moveSortOrder}
+                    onSortOrderChange={setMoveSortOrder}
+                  />
+
+                  <div className="flex items-center justify-between text-[11px] font-mono text-[#8793A1]">
+                    <span>
+                      Mostrando{' '}
+                      <strong className="text-[#F0F2F5]">{filteredShopMoveOptions.length}</strong> de{' '}
+                      {shopMoveOptions.length} golpes
+                    </span>
                   </div>
+
+                  {filteredShopMoveOptions.length === 0 ? (
+                    <div className="rounded border border-dashed border-[#2C3745] bg-[#0B0E14] py-8 px-4 text-center space-y-2">
+                      <div className="text-xs text-[#8793A1]">
+                        Nenhum golpe encontrado com a busca e tags selecionadas.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoveSearchText('');
+                          setMoveFilterState(EMPTY_TOWER_MOVE_FILTER_STATE);
+                          setMoveSortOrder('recommended');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#1A2029] text-[#38C8E8] border border-[#28313C] hover:border-[#38C8E8] cursor-pointer"
+                      >
+                        Limpar filtros
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                      {filteredShopMoveOptions.map((mv) => {
+                        const isSelected = selectedNewMove === mv.name;
+                        const catLabel =
+                          mv.category === 'Physical'
+                            ? 'Fís'
+                            : mv.category === 'Special'
+                              ? 'Esp'
+                              : 'Status';
+                        return (
+                          <button
+                            key={mv.name}
+                            type="button"
+                            disabled={movePurchasedThisFloor}
+                            onClick={() => setSelectedNewMove(mv.name)}
+                            className={`rounded border px-3 py-2 text-left transition-colors ${
+                              movePurchasedThisFloor
+                                ? 'border-[#1E2633] bg-[#090C11] opacity-50 cursor-not-allowed'
+                                : isSelected
+                                  ? 'border-[#38C8E8] bg-[#38C8E8]/12 cursor-pointer'
+                                  : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#F0F2F5] truncate">
+                                {mv.name}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#38C8E8] shrink-0">
+                                {mv.type} · {catLabel}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#8793A1] mt-0.5">
+                              <span>BP: {mv.basePower > 0 ? mv.basePower : '—'}</span>
+                              <span>Prec: {mv.accuracy}%</span>
+                              {mv.priority !== 0 && (
+                                <span className="text-emerald-300">
+                                  Prio {mv.priority > 0 ? `+${mv.priority}` : mv.priority}
+                                </span>
+                              )}
+                              {mv.isEvolutionMove && (
+                                <span className="text-emerald-300">· Evo</span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1375,6 +1466,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     : `Altere 1 habilidade legal de qualquer Pokémon do seu time (${abilityCost} moedas).`
                 }
                 status={abilitiesStatus}
+                skipReason={skipReasons.abilities}
                 doneLabel="1/1 Habilidade alterada"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('abilities')}
@@ -1498,6 +1590,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     : `Compre 1 item competitivo para sua equipe (${itemCost} moedas) ou equipe itens da Mochila.`
                 }
                 status={itemsStatus}
+                skipReason={skipReasons.items}
                 doneLabel="1/1 Item adquirido"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('items')}

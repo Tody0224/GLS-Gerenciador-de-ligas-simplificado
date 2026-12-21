@@ -1,5 +1,12 @@
 import { CompetitiveTeam, TeamMember } from './models/team';
-import { PvEDifficulty, PvEFormat, PvERoguelikeMemberPreview } from './models/pve';
+import {
+  PvEDifficulty,
+  PvEFormat,
+  PvERoguelikeMemberPreview,
+  PvERoguelikeRun,
+  PvEShopDivision,
+  PvETowerRewardStep,
+} from './models/pve';
 import { normalizeItemSlug } from './constants/competitiveItems';
 import { MEGA_FORM_STONE_BY_SPECIES } from './constants/megaStones';
 
@@ -292,4 +299,221 @@ export function checkTowerInventoryEquipCompatibility(
     return { allowed: false, reason: memberErr };
   }
   return { allowed: true };
+}
+
+export const TOWER_REWARD_STEP_ORDER: readonly PvETowerRewardStep[] = [
+  'time',
+  'loja',
+  'moves',
+  'abilities',
+  'items',
+];
+
+export type TowerRewardStepStatus = 'pending' | 'done' | 'skipped';
+
+export type TowerRewardSkipReason =
+  | 'manual'
+  | 'no_coins'
+  | 'closed'
+  | 'limit'
+  | 'blocked'
+  | 'unavailable';
+
+export interface TowerRewardStepsState {
+  statuses: Record<PvETowerRewardStep, TowerRewardStepStatus>;
+  skipReasons: Partial<Record<PvETowerRewardStep, TowerRewardSkipReason>>;
+  effectiveCosts: {
+    items: number;
+    moves: number;
+    abilities: number;
+    mega: number;
+  };
+  resolvedCount: number;
+  totalSteps: number;
+  combatUnlocked: boolean;
+}
+
+/**
+ * Calcula o status atual de cada etapa pós-vitória da Torre Roguelike.
+ * Etapas em que o jogador não possui moedas suficientes para comprar nada,
+ * ou bloqueadas/fechadas/já limitadas, são marcadas automaticamente como 'skipped'.
+ */
+export function computeTowerRewardStepsState(
+  run: PvERoguelikeRun,
+  extraSkipped: PvETowerRewardStep[] = []
+): TowerRewardStepsState {
+  const shop = run.shop;
+  const coins = run.coins ?? 0;
+  const isRecruitBlocked = Boolean(run.augmentModifiers?.recruitBlocked);
+  const hasPendingRecruitment = (run.pendingChoices?.length ?? 0) > 0 && !isRecruitBlocked;
+  const hasPendingBranch = (run.pendingBranchEvolutions?.length ?? 0) > 0;
+
+  const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
+  const itemPurchasedThisFloor = Boolean(shop?.itemPurchasedThisFloor);
+  const movePurchasedThisFloor = Boolean(shop?.movePurchasedThisFloor);
+  const abilityPurchasedThisFloor = Boolean(shop?.abilityPurchasedThisFloor);
+
+  const chosenDivision: PvEShopDivision | null =
+    run.chosenShopDivision ?? shop?.chosenDivision ?? null;
+  const routeFreeRewardClaimed = Boolean(
+    run.routeFreeRewardClaimed ?? shop?.routeFreeRewardClaimed
+  );
+  const isFreeFor = (div: PvEShopDivision) =>
+    Boolean(chosenDivision === div && !routeFreeRewardClaimed && !(div === 'items' && isItemShopBlocked));
+
+  const itemCost = shop?.costs?.itemSwap ?? 70;
+  const moveCost = shop?.costs?.moveSwap ?? 90;
+  const abilityCost = shop?.costs?.abilitySwap ?? 80;
+  const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
+  const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
+
+  const effectiveCosts = {
+    items: isFreeFor('items') ? 0 : itemCost,
+    moves: isFreeFor('moves') ? 0 : moveCost,
+    abilities: isFreeFor('abilities') ? 0 : abilityCost,
+    mega: megaCost,
+  };
+
+  const doneSet = new Set<PvETowerRewardStep>(run.rewardStepsDone || []);
+  const skippedSet = new Set<PvETowerRewardStep>([
+    ...(run.rewardStepsSkipped || []),
+    ...extraSkipped,
+  ]);
+
+  const statuses: Record<PvETowerRewardStep, TowerRewardStepStatus> = {
+    time: 'pending',
+    loja: 'pending',
+    moves: 'pending',
+    abilities: 'pending',
+    items: 'pending',
+  };
+  const skipReasons: Partial<Record<PvETowerRewardStep, TowerRewardSkipReason>> = {};
+
+  // 1. Time
+  if (doneSet.has('time')) {
+    statuses.time = 'done';
+  } else if (skippedSet.has('time')) {
+    statuses.time = 'skipped';
+    skipReasons.time = 'manual';
+  } else if (!hasPendingRecruitment && !hasPendingBranch) {
+    statuses.time = 'done';
+  }
+
+  // 2. Loja (Mercado Mega & Assinaturas)
+  if (doneSet.has('loja')) {
+    statuses.loja = 'done';
+  } else if (skippedSet.has('loja')) {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'manual';
+  } else if (isItemShopBlocked) {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'blocked';
+  } else if (itemPurchasedThisFloor) {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'limit';
+  } else if (!megaEvent) {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'closed';
+  } else {
+    const eligibleEntries = (megaEvent.items || []).filter((stone) => {
+      const hasMatchingMember = (stone.matchingPartyIndices || []).some((idx) =>
+        Boolean(run.party[idx])
+      );
+      const alreadyEquippedSomewhere = run.party.some((m) => m.item === stone.name);
+      return hasMatchingMember && !alreadyEquippedSomewhere;
+    });
+
+    if (eligibleEntries.length === 0) {
+      statuses.loja = 'skipped';
+      skipReasons.loja = 'unavailable';
+    } else {
+      const canAffordAny = eligibleEntries.some((stone) => {
+        const isSignature = Boolean(stone.isSignatureItem);
+        const entryCost =
+          stone.cost ?? (isSignature ? (megaEvent.signatureCost ?? 95) : megaCost);
+        return coins >= entryCost;
+      });
+      if (!canAffordAny) {
+        statuses.loja = 'skipped';
+        skipReasons.loja = 'no_coins';
+      }
+    }
+  }
+
+  // 3. Golpes
+  if (doneSet.has('moves') || movePurchasedThisFloor) {
+    statuses.moves = 'done';
+  } else if (skippedSet.has('moves')) {
+    statuses.moves = 'skipped';
+    skipReasons.moves = 'manual';
+  } else if (coins < effectiveCosts.moves) {
+    statuses.moves = 'skipped';
+    skipReasons.moves = 'no_coins';
+  }
+
+  // 4. Habilidades
+  if (doneSet.has('abilities') || abilityPurchasedThisFloor) {
+    statuses.abilities = 'done';
+  } else if (skippedSet.has('abilities')) {
+    statuses.abilities = 'skipped';
+    skipReasons.abilities = 'manual';
+  } else if (coins < effectiveCosts.abilities) {
+    statuses.abilities = 'skipped';
+    skipReasons.abilities = 'no_coins';
+  }
+
+  // 5. Itens
+  if (doneSet.has('items')) {
+    statuses.items = 'done';
+  } else if (skippedSet.has('items')) {
+    statuses.items = 'skipped';
+    skipReasons.items = 'manual';
+  } else if (isItemShopBlocked) {
+    statuses.items = 'skipped';
+    skipReasons.items = 'blocked';
+  } else if (itemPurchasedThisFloor) {
+    statuses.items = 'skipped';
+    skipReasons.items = 'limit';
+  } else if (coins < effectiveCosts.items) {
+    statuses.items = 'skipped';
+    skipReasons.items = 'no_coins';
+  }
+
+  const totalSteps = TOWER_REWARD_STEP_ORDER.length;
+  const resolvedCount = TOWER_REWARD_STEP_ORDER.filter(
+    (step) => statuses[step] === 'done' || statuses[step] === 'skipped'
+  ).length;
+
+  return {
+    statuses,
+    skipReasons,
+    effectiveCosts,
+    resolvedCount,
+    totalSteps,
+    combatUnlocked: resolvedCount >= totalSteps,
+  };
+}
+
+/**
+ * Determina a próxima aba após pular uma etapa pós-vitória.
+ * Avança na ordem fixa (time -> loja -> moves -> abilities -> items) procurando a próxima etapa pendente.
+ * Quando todas estiverem resolvidas, vai para 'combate' (ou volta para 'time' se houver golpe assinatura grátis pendente).
+ */
+export function getNextRewardTabAfterSkip(
+  skippedStep: PvETowerRewardStep,
+  statusesAfterSkip: Record<PvETowerRewardStep, TowerRewardStepStatus>,
+  hasPendingSignatureMove = false
+): PvETowerRewardStep | 'combate' {
+  const startIdx = TOWER_REWARD_STEP_ORDER.indexOf(skippedStep);
+  for (let offset = 1; offset < TOWER_REWARD_STEP_ORDER.length; offset += 1) {
+    const candidate =
+      TOWER_REWARD_STEP_ORDER[(startIdx + offset) % TOWER_REWARD_STEP_ORDER.length];
+    if (statusesAfterSkip[candidate] === 'pending') {
+      return candidate;
+    }
+  }
+  if (hasPendingSignatureMove && skippedStep !== 'time') {
+    return 'time';
+  }
+  return 'combate';
 }
