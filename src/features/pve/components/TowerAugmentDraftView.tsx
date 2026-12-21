@@ -12,7 +12,6 @@ import {
   PvEPendingAugmentDraft,
   PvERoguelikeRun,
 } from '../../../domain/models/pve';
-import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import {
   ActiveAugmentsStrip,
   BossAugmentCallout,
@@ -32,6 +31,7 @@ interface TowerAugmentDraftViewProps {
   onRerollSlot: (slotIndex: number) => void;
   onPauseRun: () => void;
   onAbandonRun: () => void;
+  hideHeaderActions?: boolean;
 }
 
 export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
@@ -44,6 +44,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
   onRerollSlot,
   onPauseRun,
   onAbandonRun,
+  hideHeaderActions = false,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rerollingSlot, setRerollingSlot] = useState<number | null>(null);
@@ -97,28 +98,30 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 self-start">
-            <button
-              type="button"
-              disabled={mutatingRun}
-              onClick={onPauseRun}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
-            >
-              <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-              <span>
-                Saves ({savesCount}/{maxSaves})
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={mutatingRun}
-              onClick={onAbandonRun}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Apagar Save</span>
-            </button>
-          </div>
+          {!hideHeaderActions && (
+            <div className="flex items-center gap-2 shrink-0 self-start">
+              <button
+                type="button"
+                disabled={mutatingRun}
+                onClick={onPauseRun}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
+              >
+                <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
+                <span>
+                  Saves ({savesCount}/{maxSaves})
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={mutatingRun}
+                onClick={onAbandonRun}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Apagar Save</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Prévia do Augment do Chefe Marco (Andares 5 e 10) */}
@@ -221,7 +224,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 </div>
 
                 {/* Rodapé: Reroll individual do slot */}
-                <div className="px-4 sm:px-5 pb-4 pt-2 border-t border-[#1A222E] flex items-center justify-between gap-2">
+                <div className="px-4 pb-3.5 pt-2.5 border-t border-[#1A222E] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={mutatingRun || slotUsedReroll}
@@ -230,7 +233,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                       setRerollingSlot(slotIdx);
                       onRerollSlot(slotIdx);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded text-xs font-medium border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                       slotUsedReroll
                         ? 'border-[#1E2633] bg-[#090C11] text-[#5B6775] cursor-not-allowed'
                         : 'border-[#28313C] bg-[#121822] text-[#C3CCD6] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer'
@@ -241,15 +244,15 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                     ) : (
                       <RefreshCw className="w-3.5 h-3.5" />
                     )}
-                    <span>{slotUsedReroll ? 'Reroll usado' : 'Trocar carta (1)'}</span>
+                    <span>{slotUsedReroll ? 'Reroll usado' : 'Trocar (1)'}</span>
                   </button>
 
                   <span
-                    className={`text-[11px] font-mono ${
+                    className={`text-[11px] font-mono whitespace-nowrap shrink-0 ${
                       isSelected ? 'text-[#38C8E8] font-semibold' : 'text-[#6E7C8C]'
                     }`}
                   >
-                    {isSelected ? 'Selecionada' : 'Clique para escolher'}
+                    {isSelected ? 'Selecionada' : 'Escolher'}
                   </span>
                 </div>
               </div>
@@ -299,24 +302,12 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
           </button>
         </div>
 
-        {/* Augments já ativos (Andares 5 e 10) + Equipe atual para referência */}
+        {/* Augments já ativos (Andares 5 e 10) */}
         {(run.activeAugments?.length ?? 0) > 0 && (
           <div className="border-t border-[#28313C] pt-4">
             <ActiveAugmentsStrip
               augments={run.activeAugments || []}
               currentFloor={run.currentFloor}
-            />
-          </div>
-        )}
-
-        {run.party.length > 0 && (
-          <div className="border-t border-[#28313C] pt-4">
-            <TowerPartySummaryGrid
-              party={run.party}
-              format={run.format}
-              columns={3}
-              headerTitle={`Sua Equipe Atual (${run.party.length}/6)`}
-              headerSubtitle="Dados competitivos completos para avaliar o melhor Augment."
             />
           </div>
         )}

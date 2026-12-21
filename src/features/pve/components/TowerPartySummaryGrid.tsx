@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Sparkles } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeftRight, Check, Copy, Sparkles, X } from 'lucide-react';
 import {
   PvEFormat,
   PvEMoveMeta,
@@ -8,7 +8,10 @@ import {
   PvEStatKey,
   PvEStatMap,
 } from '../../../domain/models/pve';
-import { getPvESpriteCandidates } from '../../../domain/pveRules';
+import {
+  checkTowerItemSwapCompatibility,
+  getPvESpriteCandidates,
+} from '../../../domain/pveRules';
 import { TYPE_COLORS } from '../../../domain/constants/types';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TypeBadge } from '../../../components/pokemon/TypeBadge';
@@ -142,6 +145,17 @@ interface TowerPartySummaryGridProps {
   showCopyPaste?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
+  enableItemSwap?: boolean;
+  enableInventoryActions?: boolean;
+  inventoryFull?: boolean;
+  mutatingRun?: boolean;
+  onSwapItems?: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onStoreItem?: (
+    partyIndex: number
+  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
@@ -151,12 +165,81 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
   showCopyPaste = true,
   headerTitle,
   headerSubtitle,
+  enableItemSwap = false,
+  enableInventoryActions = false,
+  inventoryFull = false,
+  mutatingRun = false,
+  onSwapItems,
+  onStoreItem,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
+  const [swapFeedback, setSwapFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const partySignature = party
+    .map((mon) => `${mon.lineId}:${mon.species}:${mon.item || ''}`)
+    .join('|');
+
+  useEffect(() => {
+    setSwapSourceIndex(null);
+  }, [partySignature]);
 
   if (!party || party.length === 0) {
     return <p className="text-xs text-[#8793A1]">Sem Pokémon na equipe.</p>;
   }
+
+  const canSwapItems = Boolean(enableItemSwap && onSwapItems && party.length >= 2);
+  const swapSourceMember =
+    swapSourceIndex !== null && party[swapSourceIndex] ? party[swapSourceIndex] : null;
+
+  const handleConfirmSwap = async (targetIndex: number) => {
+    if (!onSwapItems || swapSourceIndex === null || swapSourceIndex === targetIndex) return;
+    const fromMon = party[swapSourceIndex];
+    const toMon = party[targetIndex];
+    if (!fromMon || !toMon) return;
+    setSwapFeedback(null);
+    const res = await onSwapItems(swapSourceIndex, targetIndex);
+    setSwapSourceIndex(null);
+    if (res && typeof res === 'object' && 'ok' in res) {
+      if (res.ok) {
+        setSwapFeedback({
+          type: 'success',
+          text: `${fromMon.species} e ${toMon.species} trocaram de item!`,
+        });
+      } else {
+        setSwapFeedback({
+          type: 'error',
+          text: res.error || 'Não foi possível trocar os itens.',
+        });
+      }
+    }
+  };
+
+  const handleStoreItem = async (partyIdx: number) => {
+    if (!onStoreItem) return;
+    const mon = party[partyIdx];
+    if (!mon?.item) return;
+    setSwapFeedback(null);
+    setSwapSourceIndex(null);
+    const prevItem = mon.item;
+    const res = await onStoreItem(partyIdx);
+    if (res && typeof res === 'object' && 'ok' in res) {
+      if (res.ok) {
+        setSwapFeedback({
+          type: 'success',
+          text: `${prevItem} de ${mon.species} guardado na Mochila de Itens!`,
+        });
+      } else {
+        setSwapFeedback({
+          type: 'error',
+          text: res.error || 'Não foi possível guardar o item na Mochila.',
+        });
+      }
+    }
+  };
 
   const handleCopyPaste = async () => {
     const paste = buildPartyPokePaste(party, format);
@@ -213,10 +296,61 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
         </div>
       )}
 
+      {canSwapItems && swapSourceMember && (
+        <div
+          className="rounded border border-[#38C8E8]/55 bg-[#0F1B28] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+          data-testid="tower-item-swap-banner"
+        >
+          <div className="flex items-center gap-2 text-[#D7DFE8] min-w-0">
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+            <span className="truncate">
+              Trocando item de <strong className="text-[#F0F2F5]">{swapSourceMember.species}</strong>{' '}
+              <span className="font-mono text-[#38C8E8]">
+                ({swapSourceMember.item || 'Sem item'})
+              </span>{' '}
+              — clique no Pokémon de destino
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSwapSourceIndex(null)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-[#141A24] border border-[#28313C] text-[#C8D2DE] hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-3 h-3" />
+            <span>Cancelar</span>
+          </button>
+        </div>
+      )}
+
+      {swapFeedback && (
+        <div
+          className={`rounded border px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+            swapFeedback.type === 'success'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              : 'border-red-500/40 bg-red-500/10 text-red-200'
+          }`}
+        >
+          <span>{swapFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setSwapFeedback(null)}
+            aria-label="Fechar aviso"
+            className="text-current opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       <div className={gridClass} data-testid="tower-party-summary-grid">
         {party.map((mon, idx) => {
           const level = mon.statsLevel ?? mon.level ?? (format === 'doubles' ? 50 : 100);
           const ivSummary = formatIvSummary(mon.ivsMap);
+          const isSwapSource = swapSourceIndex === idx;
+          const swapCompat =
+            canSwapItems && swapSourceMember && !isSwapSource
+              ? checkTowerItemSwapCompatibility(swapSourceMember, mon)
+              : null;
           const movesList: PvEMoveMeta[] =
             Array.isArray(mon.movesMeta) && mon.movesMeta.length > 0
               ? mon.movesMeta
@@ -232,7 +366,13 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
           return (
             <article
               key={`${mon.lineId}-${idx}`}
-              className="border border-[#28313C] bg-[#0B0E14] rounded p-3 flex flex-col gap-2.5 min-w-0"
+              className={`border rounded p-3 flex flex-col gap-2.5 min-w-0 transition-colors ${
+                isSwapSource
+                  ? 'border-[#38C8E8] bg-[#0F1B28]'
+                  : swapCompat?.allowed
+                    ? 'border-emerald-500/45 bg-[#0B0E14]'
+                    : 'border-[#28313C] bg-[#0B0E14]'
+              }`}
             >
               {/* Cabeçalho: sprite, nome, nível/estágio, tipos, papel e evolução */}
               <div className="flex items-start gap-2.5 min-w-0">
@@ -267,11 +407,19 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                     )}
                   </div>
 
-                  <div className="text-[10px] font-mono">
+                  <div className="text-[10px] font-mono min-w-0">
                     {mon.nextEvolutionSpecies ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-300">
+                      <span
+                        className="flex items-center gap-1 text-emerald-300 min-w-0 max-w-full"
+                        title={`Evolui → ${mon.nextEvolutionSpecies}${
+                          typeof mon.battlesUntilEvolution === 'number' &&
+                          mon.battlesUntilEvolution > 0
+                            ? ` (${mon.battlesUntilEvolution}v)`
+                            : ' (próxima vitória)'
+                        }`}
+                      >
                         <Sparkles className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
+                        <span className="truncate min-w-0">
                           Evolui → {mon.nextEvolutionSpecies}
                           {typeof mon.battlesUntilEvolution === 'number' &&
                           mon.battlesUntilEvolution > 0
@@ -286,33 +434,110 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 </div>
               </div>
 
-              {/* Especificações competitivas: Item, Habilidade, Natureza, EVs, IVs */}
+              {/* Especificações competitivas: Item (+ troca gratuita), Habilidade, Natureza, EVs, IVs */}
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[#1D2430] pt-2 text-[11px]">
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">Item</div>
-                  <div className="flex items-center gap-1 font-mono text-[#E6ECF3] min-w-0">
-                    {mon.item && (
-                      <ItemSprite
-                        name={mon.item}
-                        className="w-4 h-4 object-contain shrink-0"
-                        loading="lazy"
-                      />
+                <div className="min-w-0 col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">
+                        Item
+                      </div>
+                      <div className="flex items-center gap-1 font-mono text-[#E6ECF3] min-w-0">
+                        {mon.item && (
+                          <ItemSprite
+                            name={mon.item}
+                            className="w-4 h-4 object-contain shrink-0"
+                            loading="lazy"
+                          />
+                        )}
+                        <span className="truncate" title={mon.item || 'Sem item'}>
+                          {mon.item || 'Sem item'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(canSwapItems || (enableInventoryActions && onStoreItem && mon.item)) && (
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        {enableInventoryActions && onStoreItem && mon.item && swapSourceIndex === null && (
+                          <button
+                            type="button"
+                            disabled={mutatingRun || inventoryFull}
+                            data-testid={`store-item-${idx}`}
+                            onClick={() => void handleStoreItem(idx)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold bg-[#141A24] border border-[#28313C] text-[#C8D2DE] hover:border-amber-400/60 hover:text-amber-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            title={
+                              inventoryFull
+                                ? 'Mochila cheia (6/6). Descarte ou equipe um item antes.'
+                                : `Guardar ${mon.item} na Mochila de Itens`
+                            }
+                          >
+                            <ArrowDownToLine className="w-3 h-3" />
+                            <span>Guardar</span>
+                          </button>
+                        )}
+                        {canSwapItems &&
+                          (swapSourceIndex === null ? (
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              data-testid={`swap-item-start-${idx}`}
+                              onClick={() => {
+                                setSwapFeedback(null);
+                                setSwapSourceIndex(idx);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold bg-[#141A24] border border-[#28313C] text-[#C8D2DE] hover:border-[#38C8E8]/60 hover:text-[#38C8E8] transition-colors cursor-pointer disabled:opacity-45"
+                              title={`Trocar item de ${mon.species} com outro Pokémon da equipe`}
+                            >
+                              <ArrowLeftRight className="w-3 h-3" />
+                              <span>Trocar</span>
+                            </button>
+                          ) : isSwapSource ? (
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              data-testid={`swap-item-cancel-${idx}`}
+                              onClick={() => setSwapSourceIndex(null)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-45"
+                            >
+                              <X className="w-3 h-3" />
+                              <span>Cancelar</span>
+                            </button>
+                          ) : swapCompat?.allowed ? (
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              data-testid={`swap-item-confirm-${idx}`}
+                              onClick={() => void handleConfirmSwap(idx)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 transition-colors cursor-pointer disabled:opacity-45"
+                              title={`Dar ${swapSourceMember?.item || 'Sem item'} para ${mon.species} e entregar ${mon.item || 'Sem item'} para ${swapSourceMember?.species}`}
+                            >
+                              <ArrowLeftRight className="w-3 h-3" />
+                              <span>Receber {swapSourceMember?.item || 'Sem item'}</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono bg-[#111722] border border-[#222B36] text-[#6E7C8C] cursor-not-allowed max-w-[175px] truncate"
+                              title={swapCompat?.reason || 'Troca indisponível'}
+                            >
+                              {swapCompat?.reason || 'Indisponível'}
+                            </span>
+                          ))}
+                      </div>
                     )}
-                    <span className="truncate" title={mon.item || 'Sem item'}>
-                      {mon.item || 'Sem item'}
-                    </span>
                   </div>
                 </div>
 
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">
-                    Habilidade
-                  </div>
-                  <div
-                    className="font-mono text-[#E6ECF3] truncate"
-                    title={mon.ability || '—'}
-                  >
-                    {mon.ability || '—'}
+                <div className="min-w-0 col-span-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">
+                      Habilidade
+                    </span>
+                    <span
+                      className="font-mono text-[#E6ECF3] truncate text-right"
+                      title={mon.ability || '—'}
+                    >
+                      {mon.ability || '—'}
+                    </span>
                   </div>
                 </div>
 

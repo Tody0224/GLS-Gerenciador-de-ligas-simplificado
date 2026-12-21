@@ -8,7 +8,6 @@ import {
   LogIn,
   UserPlus,
   ShieldCheck,
-  Sparkles,
   ArrowLeft,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -58,13 +57,6 @@ export const LoginPage: React.FC = () => {
     setMode(nextMode);
     setError('');
     setConfirmPassword('');
-  };
-
-  const handleFillDemoAccount = () => {
-    setMode('login');
-    setUsername('treinador');
-    setPassword('1234');
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -263,26 +255,6 @@ export const LoginPage: React.FC = () => {
               )}
             </button>
           </form>
-        </div>
-
-        <div className="gls-panel p-4 flex items-center justify-between gap-3">
-          <div className="space-y-0.5 text-xs">
-            <p className="font-semibold text-[#F0F2F5] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#38C8E8]" />
-              <span>Acesso rápido de demonstração</span>
-            </p>
-            <p className="text-[#8793A1]">
-              Usuário: <strong className="text-[#38C8E8] font-mono">treinador</strong> • Senha:{' '}
-              <strong className="text-[#38C8E8] font-mono">1234</strong>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleFillDemoAccount}
-            className="px-3 py-1.5 rounded-sm bg-[#1A2029] hover:bg-[#28313C] border border-[#28313C] text-xs font-mono font-medium text-[#38C8E8] shrink-0 transition-colors"
-          >
-            Preencher
-          </button>
         </div>
       </div>
     </div>

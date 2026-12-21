@@ -24,6 +24,8 @@ export interface PvEPokemonPreview {
   ability: string | null;
   teraType: string | null;
   moves: string[];
+  isMegaHolder?: boolean;
+  megaFormSpecies?: string | null;
 }
 
 export interface PvEDailyRentalOption {
@@ -263,15 +265,28 @@ export interface PvETowerEnemyKeySprite {
 
 export interface PvETowerEnemyOption {
   tier: PvEEnemyTier;
+  laneIndex?: number;
+  reachable?: boolean;
   label: string;
   rewardShopDivision: PvEShopDivision;
   rewardShopLabel: string;
+  modifierId?: string | null;
+  gainLabel?: string;
+  limitationLabel?: string;
+  nextLanes?: number[];
+  nextDivisions?: PvEShopDivision[];
   trainerName: string;
   trainerTitle: string;
   specialty: string;
   dominantType: string;
   dominantTypeLabel: string;
   keySprites: PvETowerEnemyKeySprite[];
+  hasMegaAce?: boolean;
+  megaAce?: {
+    species: string;
+    megaFormSpecies: string;
+    stoneName: string;
+  } | null;
   teamSize: number;
   rewardMultiplier: number;
   estimatedCoins: number;
@@ -285,10 +300,28 @@ export interface PvETowerEnemyOption {
 export interface PvETowerRouteHistoryEntry {
   floor: number;
   tier: PvEEnemyTier;
+  laneIndex?: number | null;
   bossName: string;
   dominantType: string | null;
   coinsEarned: number;
   shopDivision: PvEShopDivision | null;
+  gainLabel?: string;
+  limitationLabel?: string;
+}
+
+export interface PvETowerMapLane {
+  laneIndex: number;
+  division: PvEShopDivision;
+  label: string;
+  tier: PvEEnemyTier;
+  modifierId?: string | null;
+  gainLabel: string;
+  limitationLabel: string;
+  nextLanes: number[];
+  nextDivisions?: PvEShopDivision[];
+  reachable: boolean;
+  selected: boolean;
+  cleared: boolean;
 }
 
 export interface PvETowerMapNode {
@@ -299,18 +332,25 @@ export interface PvETowerMapNode {
   hasAugment: boolean;
   state: 'cleared' | 'current' | 'upcoming';
   historyEntry: PvETowerRouteHistoryEntry | null;
+  lanes?: PvETowerMapLane[];
 }
 
 export interface PvETowerMegaStoneOption {
   name: string;
   category: string;
-  isMegaStone: boolean;
-  megaTargetSpecies: string;
-  megaFormSpecies: string;
-  megaTypes: string[];
-  megaAbility: string;
-  megaDexNum: number;
-  megaSpriteId: string;
+  isMegaStone?: boolean;
+  isSignatureItem?: boolean;
+  strictSpeciesLock?: boolean;
+  signatureTargetSpecies?: string[];
+  signatureMatchSpecies?: string;
+  cost?: number;
+  baseCost?: number;
+  megaTargetSpecies?: string;
+  megaFormSpecies?: string;
+  megaTypes?: string[];
+  megaAbility?: string;
+  megaDexNum?: number;
+  megaSpriteId?: string;
   description: string;
   matchingPartyIndices: number[];
   readyPartyIndices: number[];
@@ -323,6 +363,7 @@ export interface PvETowerMegaEvent {
   subtitle: string;
   cost: number;
   baseCost?: number;
+  signatureCost?: number;
   items: PvETowerMegaStoneOption[];
 }
 
@@ -336,12 +377,21 @@ export interface PvETowerShopState {
     moveSwap: number;
     abilitySwap?: number;
     megaStone?: number;
+    signatureItem?: number;
     baseItemSwap?: number;
     baseMoveSwap?: number;
     baseAbilitySwap?: number;
     baseMegaStone?: number;
+    baseSignatureItem?: number;
   };
   items: PvETowerShopItemOption[];
+  itemPurchasedThisFloor?: boolean;
+  itemPurchasesRemaining?: number;
+  maxItemPurchasesPerFloor?: number;
+  movePurchasedThisFloor?: boolean;
+  movePurchasesRemaining?: number;
+  abilityPurchasedThisFloor?: boolean;
+  abilityPurchasesRemaining?: number;
   megaEvent?: PvETowerMegaEvent | null;
   stockSize?: number;
   freeShopRerollsRemaining?: number;
@@ -404,6 +454,22 @@ export interface PvETowerSaveSummary {
   updatedAt: string | null;
 }
 
+export interface PvETowerFloorRewardModifiers {
+  modifierId?: string | null;
+  gainLabel?: string;
+  limitationLabel?: string;
+  laneIndex?: number | null;
+  coinsMultiplier?: number;
+  flatBonusCoins?: number;
+  recruitCountDelta?: number;
+  freeShopRerollsBonus?: number;
+  freeRecruitRerollsBonus?: number;
+  shopDiscountBonusPct?: number;
+  forceMegaEvent?: boolean;
+}
+
+export type PvETowerRewardStep = 'time' | 'loja' | 'moves' | 'abilities' | 'items';
+
 export interface PvERoguelikeRun {
   runId: string;
   dateKey?: string;
@@ -423,6 +489,11 @@ export interface PvERoguelikeRun {
   starterTarget: number;
   starterPoolSize?: number;
   party: PvERoguelikeMemberPreview[];
+  itemInventory?: string[];
+  maxInventorySlots?: number;
+  currentFloorRewardModifiers?: PvETowerFloorRewardModifiers | null;
+  rewardStepsDone?: PvETowerRewardStep[];
+  rewardStepsSkipped?: PvETowerRewardStep[];
   pendingChoices: PvERoguelikeChoice[];
   pendingBranchEvolutions?: PvEPendingBranchEvolution[];
   lastEvolutions: PvEEvolutionEvent[];

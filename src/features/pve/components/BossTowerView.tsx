@@ -1,25 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  ArrowRight,
   Bookmark,
   Calendar,
   Check,
-  CheckCircle2,
   Coins,
-  Crown,
-  Gift,
   GitBranch,
   Loader2,
-  Package,
   Play,
-  RefreshCw,
-  ShoppingBag,
   Sparkles,
   Swords,
   Trash2,
   Trophy,
-  Wand2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -31,19 +22,26 @@ import {
   PvERoguelikeRun,
   PvEShopDivision,
   PvETowerMode,
+  PvETowerRewardStep,
   PvETowerSaveSummary,
   PvETowerSector,
   PvEWeeklyTowerInfo,
 } from '../../../domain/models/pve';
 import { getPvESpriteCandidates } from '../../../domain/pveRules';
-import { BuyTowerShopParams, ChooseTowerBranchParams } from '../../../store/usePvEStore';
+import {
+  BuyTowerShopParams,
+  ChooseTowerBranchParams,
+  ManageTowerInventoryParams,
+} from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerAugmentDraftView } from './TowerAugmentDraftView';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerRouteMap } from './TowerRouteMap';
 import { TowerEnemyPicker } from './TowerEnemyPicker';
-import { TowerShopFork } from './TowerShopFork';
+import { TowerRewardHub } from './TowerRewardHub';
+import { TowerRunHeader } from './TowerRunHeader';
+import { TowerHubTabId, TowerTabDefinition, TowerTabRail } from './TowerTabRail';
 
 interface BossTowerViewProps {
   sectors: PvETowerSector[];
@@ -68,7 +66,19 @@ interface BossTowerViewProps {
   onRerollShop: () => Promise<{ ok: boolean; error?: string }>;
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onChooseBranchEvolution: (params: ChooseTowerBranchParams) => void;
-  onBuyShop: (params: BuyTowerShopParams) => Promise<{ ok: boolean; error?: string }>;
+  onBuyShop: (
+    params: BuyTowerShopParams
+  ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
+  onSkipRewardStep?: (
+    step: PvETowerRewardStep
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onSwapPartyItems: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onManageInventory?: (
+    params: ManageTowerInventoryParams
+  ) => Promise<{ ok: boolean; error?: string }>;
   onSelectEnemy: (tier: PvEEnemyTier) => void;
   onChooseShopDivision: (division: PvEShopDivision) => void;
   onLoadSave: (runId: string) => void;
@@ -292,6 +302,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onRerollRecruit,
   onChooseBranchEvolution,
   onBuyShop,
+  onSkipRewardStep,
+  onSwapPartyItems,
+  onManageInventory,
   onSelectEnemy,
   onChooseShopDivision,
   onLoadSave,
@@ -307,66 +320,18 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteSaveId, setConfirmDeleteSaveId] = useState<string | null>(null);
 
-  // Estado local da Loja da Torre (integrada no reward_draft)
-  const [activeShopDivision, setActiveShopDivision] = useState<PvEShopDivision | null>(null);
-  const [shopPartyIndex, setShopPartyIndex] = useState(0);
-  const [selectedShopItem, setSelectedShopItem] = useState<string>('');
-  const [selectedMoveSlot, setSelectedMoveSlot] = useState<number>(0);
-  const [selectedNewMove, setSelectedNewMove] = useState<string>('');
-  const [selectedNewAbility, setSelectedNewAbility] = useState<string>('');
-  const [shopNotice, setShopNotice] = useState<string | null>(null);
-  const [shopError, setShopError] = useState<string | null>(null);
+  // Estado local da navegação da barra de abas esquerda
+  const [activeHubTab, setActiveHubTab] = useState<TowerHubTabId>(
+    activeRun?.phase === 'drafting_starter' ? 'time' : 'combate'
+  );
 
   useEffect(() => {
     setSelectedStarterIds([]);
     setPendingSwapChoiceId(null);
-    setShopPartyIndex(0);
-    setSelectedShopItem('');
-    setSelectedMoveSlot(0);
-    setSelectedNewMove('');
-    setSelectedNewAbility('');
-    setShopNotice(null);
-    setShopError(null);
     setConfirmDeleteSaveId(null);
-    setActiveShopDivision(null);
+    setConfirmReset(false);
+    setActiveHubTab(activeRun?.phase === 'drafting_starter' ? 'time' : 'combate');
   }, [activeRun?.runId, activeRun?.phase, activeRun?.currentFloor]);
-
-  useEffect(() => {
-    if (activeRun?.phase !== 'reward_draft') return;
-    const chosenDiv = activeRun.chosenShopDivision ?? activeRun.shop?.chosenDivision ?? null;
-    const bonusDiv = activeRun.bonusShopDivision ?? activeRun.shop?.bonusDivision ?? null;
-    const claimed = Boolean(
-      activeRun.routeFreeRewardClaimed ?? activeRun.shop?.routeFreeRewardClaimed
-    );
-    const blockedItems = Boolean(activeRun.shop?.itemShopBlocked);
-    const freeOpen = Boolean(chosenDiv && !claimed && !(chosenDiv === 'items' && blockedItems));
-
-    setActiveShopDivision((prev) => {
-      const prevValid =
-        (prev === chosenDiv && freeOpen) ||
-        (prev === bonusDiv && Boolean(bonusDiv) && !(bonusDiv === 'items' && blockedItems));
-      if (prevValid) return prev;
-      if (freeOpen && chosenDiv) return chosenDiv;
-      if (bonusDiv && !(bonusDiv === 'items' && blockedItems)) return bonusDiv;
-      return chosenDiv;
-    });
-  }, [
-    activeRun?.phase,
-    activeRun?.chosenShopDivision,
-    activeRun?.shop?.chosenDivision,
-    activeRun?.bonusShopDivision,
-    activeRun?.shop?.bonusDivision,
-    activeRun?.routeFreeRewardClaimed,
-    activeRun?.shop?.routeFreeRewardClaimed,
-    activeRun?.shop?.itemShopBlocked,
-  ]);
-
-  const activeShopMemberSpecies = activeRun?.party?.[shopPartyIndex]?.species || '';
-  useEffect(() => {
-    setSelectedNewMove('');
-    setSelectedNewAbility('');
-    setSelectedShopItem('');
-  }, [activeShopMemberSpecies]);
 
   const savesCount = savedRuns.length;
   const isSavesFull = savesCount >= maxSaves;
@@ -384,326 +349,127 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   if (!activeRun || activeRun.phase === 'defeated' || activeRun.phase === 'victory') {
     const isEndedRun = Boolean(activeRun);
     const isVictory = activeRun?.phase === 'victory';
+    const hasEndedParty = Boolean(isEndedRun && activeRun && activeRun.party.length > 0);
+    const hasEndedMap = Boolean(isEndedRun && activeRun && (activeRun.mapNodes || []).length > 0);
+    const endedStatusLabel = isEndedRun ? 'Encerrada' : 'Pós-luta';
 
-    return (
-      <section className="gls-panel overflow-hidden">
-        <div
-          className="h-[2px] w-full"
-          style={{ background: isEndedRun && !isVictory ? '#EF4444' : 'var(--gls-rainbow)' }}
-        />
+    const landingTabs: TowerTabDefinition[] = [
+      {
+        id: 'time',
+        label: 'Time',
+        subtitle: hasEndedParty
+          ? `${activeRun?.party.length ?? 0}/6 final`
+          : 'Sem time',
+        status: hasEndedParty ? 'info' : 'locked',
+        badgeText: hasEndedParty ? undefined : 'Draft',
+      },
+      {
+        id: 'loja',
+        label: 'Loja',
+        subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
+        status: 'locked',
+        badgeText: endedStatusLabel,
+      },
+      {
+        id: 'moves',
+        label: 'Golpes',
+        subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
+        status: 'locked',
+        badgeText: endedStatusLabel,
+      },
+      {
+        id: 'abilities',
+        label: 'Habilidades',
+        subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
+        status: 'locked',
+        badgeText: endedStatusLabel,
+      },
+      {
+        id: 'items',
+        label: 'Itens',
+        subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
+        status: 'locked',
+        badgeText: endedStatusLabel,
+      },
+      {
+        id: 'combate',
+        label: 'Combate',
+        subtitle: isEndedRun ? 'Nova run' : 'Iniciar',
+        status: 'ready',
+      },
+    ];
 
-        <div className="p-5 sm:p-7 space-y-6">
-          {/* Resultado se a run anterior terminou */}
-          {isEndedRun && activeRun && (
-            <div
-              className={`rounded border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                isVictory
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-red-500/35 bg-red-500/8'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                {isVictory ? (
-                  <Trophy className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                )}
-                <div className="space-y-0.5">
-                  <div className="text-sm font-bold text-[#F0F2F5]">
-                    {isVictory
-                      ? 'Torre Roguelike Conquistada!'
-                      : `Escalada encerrada no Andar ${activeRun.currentFloor}`}
-                  </div>
-                  <div className="text-xs text-[#C3CCD6]">
-                    Você venceu{' '}
-                    <span className="font-mono font-semibold text-[#F0F2F5]">
-                      {activeRun.floorsCleared}/{totalFloors}
-                    </span>{' '}
-                    andares em {activeRun.formatLabel}
-                    {activeRun.towerMode === 'augments' ? ' · Modo Augments' : ''} · Recorde
-                    pessoal:{' '}
-                    <span className="font-mono font-semibold text-[#38C8E8]">
-                      {bestFloor}/{totalFloors}
-                    </span>
-                  </div>
+    const landingViewTab: TowerHubTabId =
+      hasEndedParty && activeHubTab === 'time' ? 'time' : 'combate';
+
+    const newRunPanel = (
+      <section className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+        {/* Resultado resumido se a run anterior terminou */}
+        {isEndedRun && activeRun && (
+          <div
+            className={`rounded border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isVictory
+                ? 'border-emerald-500/40 bg-emerald-500/10'
+                : 'border-red-500/35 bg-red-500/8'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {isVictory ? (
+                <Trophy className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5">
+                <div className="text-sm font-bold text-[#F0F2F5]">
+                  {isVictory
+                    ? 'Torre Roguelike Conquistada!'
+                    : `Escalada encerrada no Andar ${activeRun.currentFloor}`}
+                </div>
+                <div className="text-xs text-[#C3CCD6]">
+                  Você venceu{' '}
+                  <span className="font-mono font-semibold text-[#F0F2F5]">
+                    {activeRun.floorsCleared}/{totalFloors}
+                  </span>{' '}
+                  andares em {activeRun.formatLabel}
+                  {activeRun.towerMode === 'augments' ? ' · Modo Augments' : ''} · Consulte seu
+                  time completo na aba <strong className="text-[#38C8E8]">Time</strong>.
                 </div>
               </div>
             </div>
-          )}
-
-          {isEndedRun && activeRun && (activeRun.mapNodes || []).length > 0 && (
-            <div className="max-w-sm">
-              <TowerRouteMap
-                mapNodes={activeRun.mapNodes || []}
-                currentFloor={activeRun.currentFloor}
-                totalFloors={activeRun.totalFloors}
-                floorsCleared={activeRun.floorsCleared}
-                isVictory={isVictory}
-                isDefeated={!isVictory}
-                compactOnMobile={false}
-              />
-            </div>
-          )}
-
-          {/* Faixa da Rotação Diária da Torre */}
-          {weekly && (
-            <div className="rounded border border-[#38C8E8]/30 bg-[#0B0E14] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#38C8E8] shrink-0" />
-                <span className="font-mono font-semibold text-[#38C8E8]">
-                  Torre do Dia ({weekly.dateRangeLabel})
-                </span>
-                <span className="text-[#6E7C8C]" aria-hidden="true">
-                  ·
-                </span>
-                <span className="font-semibold text-[#F0F2F5]">{weekly.themeName}</span>
-              </div>
-              <span className="font-mono text-[11px] text-[#8793A1] shrink-0">
-                {weekly.resetLabel}
-              </span>
-            </div>
-          )}
-
-          {/* Apresentação + seletor de formato */}
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-            <div className="space-y-2 max-w-2xl">
-              <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#38C8E8]">
-                Torre Roguelike Diária · Random Seletivo & Evolução
-              </div>
-              <h2
-                className="text-2xl font-bold text-[#F0F2F5] tracking-tight"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
+            {hasEndedParty && (
+              <button
+                type="button"
+                onClick={() => setActiveHubTab('time')}
+                className="px-3 py-1.5 rounded text-xs font-semibold border border-[#38C8E8]/50 bg-[#12202E] text-[#38C8E8] hover:bg-[#192D40] transition-colors shrink-0 cursor-pointer"
               >
-                Suba a Torre do Dia evoluindo sua equipe do zero
-              </h2>
-              <p className="text-sm text-[#8793A1] leading-relaxed">
-                Comece escolhendo 4 entre 6 Pokémon Base sorteados aleatoriamente para sua conta. A
-                cada vitória, você escolhe se deseja evoluir seus Pokémon elegíveis e recruta +1
-                Pokémon entre 3 opções de random seletivo. Os chefes e elencos da Torre renovam
-                todos os dias.
-              </p>
-            </div>
-
-            <div className="shrink-0 bg-[#0B0E14] border border-[#28313C] rounded p-3.5 min-w-[200px] space-y-1">
-              <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
-                Recorde Pessoal
-              </div>
-              <div className="font-mono text-2xl font-bold tabular-nums text-[#38C8E8] flex items-center gap-2">
-                <Trophy className="w-5 h-5" />
-                <span>
-                  {bestFloor}/{totalFloors}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#8793A1]">andares concluídos</div>
-            </div>
-          </div>
-
-          {/* 3 regras-chave compactas */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-              <div className="text-xs font-semibold text-[#F0F2F5]">1. Draft Inicial 4 de 6 Base</div>
-              <p className="text-xs text-[#8793A1] leading-relaxed">
-                Escolha 4 entre 6 Pokémon Base sorteados para você. A subida começa 4v4, vai para 5v5
-                no Andar 2 e chega a 6v6 no Andar 3.
-              </p>
-            </div>
-            <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-              <div className="text-xs font-semibold text-[#F0F2F5]">
-                2. Evolução Opcional &amp; Ramificações
-              </div>
-              <p className="text-xs text-[#8793A1] leading-relaxed">
-                Após cada vitória você escolhe se evolui cada Pokémon elegível ou mantém a forma
-                atual (ex.: Scyther → Scizor ou Kleavor). A partir do Andar 7, todos os inimigos
-                entram 100% evoluídos.
-              </p>
-            </div>
-            <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-              <div className="text-xs font-semibold text-[#F0F2F5]">
-                3. Recompensa Grátis &amp; Loja Bônus
-              </div>
-              <p className="text-xs text-[#8793A1] leading-relaxed">
-                Cada rota vencida dá 1 melhoria grátis (Item, Golpe ou Habilidade) e moedas extras
-                para gastar na Loja Bônus sorteada após cada vitória, além de +1 recrutamento sem
-                Terastallization.
-              </p>
-            </div>
-          </div>
-
-          {/* Se a run anterior terminou, mostra a equipe final */}
-          {isEndedRun && activeRun && activeRun.party.length > 0 && (
-            <div className="border-t border-[#28313C] pt-4">
-              <TowerPartySummaryGrid
-                party={activeRun.party}
-                format={activeRun.format}
-                columns={3}
-                headerTitle="Equipe da Escalada Anterior"
-                headerSubtitle="Resumo competitivo completo (nível, natureza, EVs, IVs, atributos finais, item, habilidade e golpes)."
-              />
-            </div>
-          )}
-
-
-          {/* SAVES SALVOS DA TORRE (MEMÓRIA AUTOMÁTICA · ATÉ 3 SLOTS, INCLUSIVE DE OUTROS DIAS) */}
-          <div className="border-t border-[#28313C] pt-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Bookmark className="w-4 h-4 text-[#38C8E8]" />
-                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F0F2F5]">
-                  Saves da Torre ({savesCount}/{maxSaves})
-                </span>
-              </div>
-              <span className="text-[11px] text-[#8793A1]">
-                Seu progresso salva automaticamente (inclusive runs de outros dias).
-              </span>
-            </div>
-
-            {savedRuns.length === 0 ? (
-              <div className="rounded border border-dashed border-[#28313C] bg-[#0B0E14]/70 px-4 py-3 text-xs text-[#6E7C8C]">
-                Nenhum save em andamento. Ao iniciar uma escalada, ela fica salva na sua conta caso
-                feche o site e volte depois (até {maxSaves} saves simultâneos).
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {savedRuns.map((save) => {
-                  const isConfirmingDelete = confirmDeleteSaveId === save.runId;
-                  return (
-                    <div
-                      key={save.runId}
-                      className="rounded border border-[#28313C] bg-[#0B0E14] p-3.5 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
-                              save.isToday
-                                ? 'text-[#38C8E8] border-[#38C8E8]/40 bg-[#38C8E8]/10'
-                                : 'text-amber-300 border-amber-400/40 bg-amber-500/10'
-                            }`}
-                          >
-                            {save.isToday ? `Hoje · ${save.dateLabel}` : `Dia ${save.dateLabel}`}
-                          </span>
-                          <span className="font-mono text-[10px] text-[#8793A1]">
-                            {save.towerMode === 'augments' ? (
-                              <span className="text-amber-300">
-                                Augments ({save.activeAugmentsCount ?? 0}/3)
-                              </span>
-                            ) : (
-                              'Clássica'
-                            )}{' '}
-                            · {save.format === 'doubles' ? 'Doubles' : 'Singles'}
-                          </span>
-                        </div>
-
-                        <div>
-                          <div className="text-sm font-bold text-[#F0F2F5] flex items-center justify-between gap-2">
-                            <span>
-                              Andar {String(save.currentFloor).padStart(2, '0')}/{save.totalFloors}
-                            </span>
-                            <span className="font-mono text-[11px] font-normal text-amber-300 inline-flex items-center gap-1 tabular-nums">
-                              <Coins className="w-3 h-3" />
-                              <span>{save.coins}</span>
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[#8793A1] truncate">
-                            {getSavePhaseLabel(save.phase)} · {save.themeName}
-                          </div>
-                        </div>
-
-                        {save.party.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {save.party.map((mon, idx) => (
-                              <div key={`${save.runId}-${mon.species}-${idx}`} title={mon.species}>
-                                <SpriteBox
-                                  dexNum={mon.dexNum}
-                                  species={mon.species}
-                                  spriteId={mon.spriteId}
-                                  size="sm"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-[11px] font-mono text-[#6E7C8C]">
-                            Aguardando escolha dos 4 iniciais
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-2 border-t border-[#1D2430]">
-                        {isConfirmingDelete ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteSaveId(null)}
-                              className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={mutatingRun}
-                              onClick={() => {
-                                setConfirmDeleteSaveId(null);
-                                onDeleteSave(save.runId);
-                              }}
-                              className="flex-1 py-1.5 px-2.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
-                            >
-                              Apagar
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              disabled={mutatingRun}
-                              onClick={() => onLoadSave(save.runId)}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <Play className="w-3.5 h-3.5" />
-                              <span>Continuar</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={mutatingRun}
-                              onClick={() => setConfirmDeleteSaveId(save.runId)}
-                              title="Apagar este save"
-                              aria-label={`Apagar save do dia ${save.dateLabel}`}
-                              className="inline-flex items-center justify-center p-1.5 rounded text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                Ver Equipe Final
+              </button>
             )}
           </div>
+        )}
 
-          {/* Explicação compacta quando Modo Augments está selecionado */}
-          {newRunMode === 'augments' && (
-            <div className="rounded border border-amber-400/35 bg-[#121620] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-[#F0F2F5]">
-                    Modo Augments (com Cartas Táticas) selecionado
-                  </div>
-                  <p className="text-[#9BA7B6] leading-relaxed">
-                    Escolha 1 de 3 cartas com reroll individual gratuito nos andares{' '}
-                    <span className="font-mono text-amber-300">1, 5 e 10</span> (Economia &amp;
-                    Loja, Equipe &amp; Evolução e Risco &amp; Recompensa). Os chefes marco (andares
-                    5, 10 e 15) também recebem Augments visíveis antes da luta.
-                  </p>
-                </div>
-              </div>
+        {/* Faixa da Rotação Diária da Torre */}
+        {weekly && (
+          <div className="rounded border border-[#38C8E8]/30 bg-[#0B0E14] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <Calendar className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+              <span className="font-mono font-semibold text-[#38C8E8]">
+                Torre do Dia ({weekly.dateRangeLabel})
+              </span>
+              <span className="text-[#6E7C8C]" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-semibold text-[#F0F2F5]">{weekly.themeName}</span>
             </div>
-          )}
+            <span className="font-mono text-[11px] text-[#8793A1] shrink-0">
+              {weekly.resetLabel}
+            </span>
+          </div>
+        )}
 
-          {/* Escolha de modo + formato + botão Iniciar */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-t border-[#28313C] pt-5">
+        {/* Escolha de modo + formato + botão Iniciar */}
+        <div className="rounded border border-[#28313C] bg-[#0B0E14] p-4 space-y-4">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               {/* Modo: Clássica vs Augments */}
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -711,7 +477,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   Modo da Torre
                 </span>
                 <div
-                  className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#0B0E14] p-0.5"
+                  className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#080B10] p-0.5"
                   role="tablist"
                   aria-label="Modo da Torre Roguelike"
                 >
@@ -751,7 +517,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   Formato
                 </span>
                 <div
-                  className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#0B0E14] p-0.5"
+                  className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#080B10] p-0.5"
                   role="tablist"
                   aria-label="Formato da Torre Roguelike"
                 >
@@ -785,12 +551,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col items-stretch sm:items-end gap-1">
+            <div className="flex flex-col items-stretch sm:items-end gap-1 shrink-0">
               <button
                 type="button"
                 disabled={mutatingRun || isSavesFull}
                 onClick={() => onStartRun(newRunFormat, newRunMode)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded text-sm font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded text-sm font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {mutatingRun ? (
                   <>
@@ -820,13 +586,283 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               </button>
               {isSavesFull && (
                 <span className="text-[11px] text-amber-300">
-                  Apague um dos {maxSaves} saves acima para iniciar uma nova run.
+                  Apague um dos {maxSaves} saves abaixo para iniciar uma nova run.
                 </span>
               )}
             </div>
           </div>
+
+          {newRunMode === 'augments' && (
+            <div className="border-t border-[#222B36] pt-3 flex items-start gap-2.5 text-xs">
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <p className="text-[#9BA7B6] leading-relaxed">
+                <strong className="text-[#F0F2F5]">Modo Augments:</strong> escolha 1 de 3 cartas
+                com reroll individual gratuito nos andares{' '}
+                <span className="font-mono text-amber-300">1, 5 e 10</span>. Chefes marco (andares
+                5, 10 e 15) também recebem Augments visíveis antes da luta.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 3 regras-chave compactas */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
+            <div className="text-xs font-semibold text-[#F0F2F5]">1. Draft Inicial 4 de 6 Base</div>
+            <p className="text-xs text-[#8793A1] leading-relaxed">
+              Escolha 4 entre 6 Pokémon Base sorteados para você. A subida começa 4v4, vai para 5v5
+              no Andar 2 e chega a 6v6 no Andar 3.
+            </p>
+          </div>
+          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
+            <div className="text-xs font-semibold text-[#F0F2F5]">
+              2. Evolução Opcional &amp; Ramificações
+            </div>
+            <p className="text-xs text-[#8793A1] leading-relaxed">
+              Após cada vitória você escolhe se evolui cada Pokémon elegível ou mantém a forma atual.
+              A partir do Andar 7, todos os inimigos entram 100% evoluídos.
+            </p>
+          </div>
+          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
+            <div className="text-xs font-semibold text-[#F0F2F5]">
+              3. Melhorias por Vitória &amp; Rota
+            </div>
+            <p className="text-xs text-[#8793A1] leading-relaxed">
+              Cada vitória libera abas separadas para ajustar seu time: 1 item, 1 golpe e 1
+              habilidade por andar (com 1 melhoria grátis da rota escolhida), além de +1
+              recrutamento sem Terastallization.
+            </p>
+          </div>
+        </div>
+
+        {/* SAVES SALVOS DA TORRE */}
+        <div className="border-t border-[#28313C] pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bookmark className="w-4 h-4 text-[#38C8E8]" />
+              <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F0F2F5]">
+                Saves da Torre ({savesCount}/{maxSaves})
+              </span>
+            </div>
+            <span className="text-[11px] text-[#8793A1]">
+              Seu progresso salva automaticamente (inclusive runs de outros dias).
+            </span>
+          </div>
+
+          {savedRuns.length === 0 ? (
+            <div className="rounded border border-dashed border-[#28313C] bg-[#0B0E14]/70 px-4 py-3 text-xs text-[#6E7C8C]">
+              Nenhum save em andamento. Ao iniciar uma escalada, ela fica salva na sua conta caso
+              feche o site e volte depois (até {maxSaves} saves simultâneos).
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {savedRuns.map((save) => {
+                const isConfirmingDelete = confirmDeleteSaveId === save.runId;
+                return (
+                  <div
+                    key={save.runId}
+                    className="rounded border border-[#28313C] bg-[#0B0E14] p-3.5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
+                            save.isToday
+                              ? 'text-[#38C8E8] border-[#38C8E8]/40 bg-[#38C8E8]/10'
+                              : 'text-amber-300 border-amber-400/40 bg-amber-500/10'
+                          }`}
+                        >
+                          {save.isToday ? `Hoje · ${save.dateLabel}` : `Dia ${save.dateLabel}`}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#8793A1]">
+                          {save.towerMode === 'augments' ? (
+                            <span className="text-amber-300">
+                              Augments ({save.activeAugmentsCount ?? 0}/3)
+                            </span>
+                          ) : (
+                            'Clássica'
+                          )}{' '}
+                          · {save.format === 'doubles' ? 'Doubles' : 'Singles'}
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="text-sm font-bold text-[#F0F2F5] flex items-center justify-between gap-2">
+                          <span>
+                            Andar {String(save.currentFloor).padStart(2, '0')}/{save.totalFloors}
+                          </span>
+                          <span className="font-mono text-[11px] font-normal text-amber-300 inline-flex items-center gap-1 tabular-nums">
+                            <Coins className="w-3 h-3" />
+                            <span>{save.coins}</span>
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#8793A1] truncate">
+                          {getSavePhaseLabel(save.phase)} · {save.themeName}
+                        </div>
+                      </div>
+
+                      {save.party.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {save.party.map((mon, idx) => (
+                            <div key={`${save.runId}-${mon.species}-${idx}`} title={mon.species}>
+                              <SpriteBox
+                                dexNum={mon.dexNum}
+                                species={mon.species}
+                                spriteId={mon.spriteId}
+                                size="sm"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] font-mono text-[#6E7C8C]">
+                          Aguardando escolha dos 4 iniciais
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#1D2430]">
+                      {isConfirmingDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSaveId(null)}
+                            className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={mutatingRun}
+                            onClick={() => {
+                              setConfirmDeleteSaveId(null);
+                              onDeleteSave(save.runId);
+                            }}
+                            className="flex-1 py-1.5 px-2.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
+                          >
+                            Apagar
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={mutatingRun}
+                            onClick={() => onLoadSave(save.runId)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Continuar</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={mutatingRun}
+                            onClick={() => setConfirmDeleteSaveId(save.runId)}
+                            title="Apagar este save"
+                            aria-label={`Apagar save do dia ${save.dateLabel}`}
+                            className="inline-flex items-center justify-center p-1.5 rounded text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
+    );
+
+    return (
+      <div className="space-y-4">
+        <TowerRunHeader
+          accentStyle={isEndedRun ? (isVictory ? 'emerald' : 'danger') : 'rainbow'}
+          eyebrow={
+            isEndedRun && activeRun ? (
+              <span className={isVictory ? 'text-emerald-400' : 'text-red-400'}>
+                {isVictory ? 'VITÓRIA NA TORRE' : `FIM DE ESCALADA · ANDAR ${activeRun.currentFloor}`}{' '}
+                · {activeRun.floorsCleared}/{totalFloors} andares · {activeRun.formatLabel}
+              </span>
+            ) : (
+              <span className="text-[#38C8E8]">
+                TORRE ROGUELIKE DIÁRIA · RANDOM SELETIVO &amp; EVOLUÇÃO
+              </span>
+            )
+          }
+          title={
+            isEndedRun
+              ? isVictory
+                ? 'Torre Roguelike Conquistada!'
+                : 'Resumo da Escalada & Nova Tentativa'
+              : 'Suba a Torre do Dia evoluindo sua equipe do zero'
+          }
+          subtitle={
+            isEndedRun
+              ? 'Veja seu mapa final e equipe anterior na aba Time, ou inicie uma nova subida.'
+              : 'Escolha 4 de 6 Pokémon Base sorteados para sua conta. Chefes e rotas renovam todos os dias.'
+          }
+          progressPercent={
+            isEndedRun && activeRun
+              ? Math.round((activeRun.floorsCleared / Math.max(1, totalFloors)) * 100)
+              : undefined
+          }
+          rightSlot={
+            <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
+              <Trophy className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+              <span className="text-[#8793A1]">Recorde</span>
+              <span className="font-bold text-[#38C8E8] tabular-nums">
+                {bestFloor}/{totalFloors}
+              </span>
+            </div>
+          }
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
+          <TowerTabRail
+            tabs={landingTabs}
+            activeTab={landingViewTab}
+            onSelectTab={(tabId) => {
+              if (tabId === 'combate' || (tabId === 'time' && hasEndedParty)) {
+                setActiveHubTab(tabId);
+              }
+            }}
+            resolvedCount={isEndedRun ? 5 : 0}
+            totalSteps={5}
+            isRewardPhase={false}
+          />
+
+          {landingViewTab === 'time' && hasEndedParty && activeRun ? (
+            <main className="gls-panel p-4 sm:p-5 min-w-0">
+              <TowerPartySummaryGrid
+                party={activeRun.party}
+                format={activeRun.format}
+                columns={3}
+                headerTitle="Equipe da Escalada Anterior"
+                headerSubtitle="Resumo competitivo completo (nível, natureza, EVs, IVs, atributos finais, item, habilidade e golpes)."
+              />
+            </main>
+          ) : hasEndedMap && activeRun ? (
+            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start min-w-0">
+              <TowerRouteMap
+                mapNodes={activeRun.mapNodes || []}
+                currentFloor={activeRun.currentFloor}
+                totalFloors={activeRun.totalFloors}
+                floorsCleared={activeRun.floorsCleared}
+                isVictory={isVictory}
+                isDefeated={!isVictory}
+                compactOnMobile={false}
+                variant="detailed"
+              />
+              {newRunPanel}
+            </main>
+          ) : (
+            <main className="min-w-0">{newRunPanel}</main>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -850,147 +886,194 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       });
     };
 
+    const draftTabs: TowerTabDefinition[] = [
+      {
+        id: 'time',
+        label: 'Time',
+        subtitle: `Draft ${selectedStarterIds.length}/${starterTarget}`,
+        status: isComplete ? 'done' : 'pending',
+      },
+      {
+        id: 'loja',
+        label: 'Loja',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'moves',
+        label: 'Golpes',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'abilities',
+        label: 'Habilidades',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'items',
+        label: 'Itens',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'combate',
+        label: 'Combate',
+        subtitle: 'Andar 01',
+        status: 'locked',
+        badgeText: `${selectedStarterIds.length}/${starterTarget}`,
+      },
+    ];
+
     return (
-      <section className="gls-panel overflow-hidden">
-        <div className="h-[2px] w-full" style={{ background: 'var(--gls-rainbow)' }} />
+      <div className="space-y-4">
+        <TowerRunHeader
+          accentStyle="rainbow"
+          eyebrow={
+            <>
+              <span className="text-[#38C8E8]">
+                ANDAR 01/{activeRun.totalFloors} · {activeRun.formatLabel} · DRAFT INICIAL (
+                {selectedStarterIds.length}/{starterTarget})
+              </span>
+              {activeRun.towerMode === 'augments' && (
+                <>
+                  <span className="text-[#6E7C8C]" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="text-amber-300">MODO AUGMENTS</span>
+                </>
+              )}
+              {(activeRun.dateLabel || weekly) && (
+                <>
+                  <span className="text-[#6E7C8C]" aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    className={
+                      activeRun.isToday === false ? 'text-amber-300' : 'text-[#8793A1]'
+                    }
+                  >
+                    {activeRun.isToday === false
+                      ? `Save de ${activeRun.dateLabel}`
+                      : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel})`}
+                  </span>
+                </>
+              )}
+            </>
+          }
+          title={`Escolha ${starterTarget} de ${poolSize} Pokémon Base para iniciar`}
+          subtitle={
+            activeRun.towerMode === 'augments'
+              ? `Pool sorteado aleatoriamente para a sua conta. Após confirmar seus ${starterTarget} iniciais, você escolherá seu 1º Augment antes da batalha do Andar 1.`
+              : `Pool sorteado aleatoriamente para a sua conta. Seus ${starterTarget} escolhidos começam no Andar 1 (4v4) e você escolhe se quer evoluí-los após vencer andares.`
+          }
+          progressPercent={Math.round((selectedStarterIds.length / Math.max(1, starterTarget)) * 100)}
+          savesCount={savesCount}
+          maxSaves={maxSaves}
+          mutatingRun={mutatingRun}
+          confirmReset={confirmReset}
+          onSetConfirmReset={setConfirmReset}
+          onPauseRun={onPauseRun}
+          onAbandonRun={onAbandonRun}
+        />
 
-        <div className="p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#28313C] pb-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-[0.08em] text-[#38C8E8]">
-                <span>
-                  {activeRun.towerMode === 'augments' ? 'Torre Augments' : 'Torre Roguelike'} ·{' '}
-                  {activeRun.formatLabel} · Draft Inicial ({selectedStarterIds.length}/
-                  {starterTarget})
+        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
+          <TowerTabRail
+            tabs={draftTabs}
+            activeTab="time"
+            onSelectTab={() => {}}
+            resolvedCount={selectedStarterIds.length}
+            totalSteps={starterTarget}
+            isRewardPhase={false}
+          />
+
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+            {/* Barra de progresso e confirmação do Draft 4 de 6 */}
+            <div className="rounded border border-[#28313C] bg-[#0B0E14] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="font-mono font-bold tabular-nums text-[#38C8E8]">
+                  Selecionados: {selectedStarterIds.length}/{starterTarget}
                 </span>
-                {(activeRun.dateLabel || weekly) && (
-                  <>
-                    <span className="text-[#6E7C8C]" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className={activeRun.isToday === false ? 'text-amber-300' : 'text-[#8793A1]'}>
-                      {activeRun.isToday === false
-                        ? `Save de ${activeRun.dateLabel}`
-                        : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel})`}
-                    </span>
-                  </>
-                )}
+                <span className="text-[#6E7C8C]" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-[#8793A1]">
+                  {isComplete
+                    ? activeRun.towerMode === 'augments'
+                      ? 'Equipe inicial pronta! Confirme para escolher seu 1º Augment no Andar 1.'
+                      : 'Equipe inicial pronta! Confirme para entrar no Andar 1.'
+                    : `Selecione mais ${starterTarget - selectedStarterIds.length} Pokémon.`}
+                </span>
               </div>
-              <h2
-                className="text-xl sm:text-2xl font-bold text-[#F0F2F5]"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-              >
-                Escolha {starterTarget} de {poolSize} Pokémon Base para iniciar
-              </h2>
-              <p className="text-xs text-[#8793A1]">
-                {activeRun.towerMode === 'augments'
-                  ? `Pool sorteado aleatoriamente para a sua conta. Após confirmar seus ${starterTarget} iniciais, você escolherá seu 1º Augment antes da batalha do Andar 1.`
-                  : `Pool sorteado aleatoriamente para a sua conta. Seus ${starterTarget} escolhidos começam no Andar 1 (4v4) e você escolhe se quer evoluí-los após vencer andares.`}
-              </p>
-            </div>
 
-            <div className="flex items-center gap-2 self-start shrink-0">
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={onPauseRun}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
-              >
-                <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>Saves ({savesCount}/{maxSaves})</span>
-              </button>
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={onAbandonRun}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Apagar Save</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Barra de progresso e confirmação do Draft 4 de 6 */}
-          <div className="rounded border border-[#28313C] bg-[#0B0E14] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <span className="font-mono font-bold tabular-nums text-[#38C8E8]">
-                Selecionados: {selectedStarterIds.length}/{starterTarget}
-              </span>
-              <span className="text-[#6E7C8C]" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[#8793A1]">
-                {isComplete
-                  ? activeRun.towerMode === 'augments'
-                    ? 'Equipe inicial pronta! Confirme para escolher seu 1º Augment no Andar 1.'
-                    : 'Equipe inicial pronta! Confirme para entrar no Andar 1.'
-                  : `Selecione mais ${starterTarget - selectedStarterIds.length} Pokémon.`}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {selectedStarterIds.length > 0 && (
+              <div className="flex items-center gap-2 shrink-0">
+                {selectedStarterIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={mutatingRun}
+                    onClick={() => setSelectedStarterIds([])}
+                    className="px-3 py-2 rounded text-xs font-medium text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-[#F0F2F5] cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={mutatingRun}
-                  onClick={() => setSelectedStarterIds([])}
-                  className="px-3 py-2 rounded text-xs font-medium text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-[#F0F2F5] cursor-pointer"
+                  disabled={!isComplete || mutatingRun}
+                  onClick={() => onPickChoice({ choiceIds: selectedStarterIds })}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  Limpar
+                  {mutatingRun ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Confirmando...</span>
+                    </>
+                  ) : activeRun.towerMode === 'augments' ? (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Confirmar {starterTarget} Iniciais e Escolher 1º Augment</span>
+                    </>
+                  ) : (
+                    <>
+                      <Swords className="w-3.5 h-3.5" />
+                      <span>Confirmar {starterTarget} Iniciais e Ir ao Andar 1</span>
+                    </>
+                  )}
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={!isComplete || mutatingRun}
-                onClick={() => onPickChoice({ choiceIds: selectedStarterIds })}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                {mutatingRun ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Confirmando...</span>
-                  </>
-                ) : activeRun.towerMode === 'augments' ? (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Confirmar {starterTarget} Iniciais e Escolher 1º Augment</span>
-                  </>
-                ) : (
-                  <>
-                    <Swords className="w-3.5 h-3.5" />
-                    <span>Confirmar {starterTarget} Iniciais e Ir ao Andar 1</span>
-                  </>
-                )}
-              </button>
+              </div>
             </div>
-          </div>
 
-          {/* Grade 3x2 com os 6 Pokémon Base sorteados */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {activeRun.pendingChoices.map((choice) => {
-              const orderIdx = selectedStarterIds.indexOf(choice.choiceId);
-              const isSelected = orderIdx !== -1;
-              const isLimitReached = !isSelected && selectedStarterIds.length >= starterTarget;
-              return (
-                <RoguelikeChoiceCard
-                  key={choice.choiceId}
-                  choice={choice}
-                  selected={isSelected}
-                  selectionOrder={isSelected ? orderIdx + 1 : null}
-                  disabled={mutatingRun || isLimitReached}
-                  actionLabel={
-                    isSelected
-                      ? `Remover ${choice.preview.species}`
-                      : `Selecionar ${choice.preview.species}`
-                  }
-                  onSelect={() => toggleStarter(choice.choiceId)}
-                />
-              );
-            })}
-          </div>
+            {/* Grade 3x2 com os 6 Pokémon Base sorteados */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {activeRun.pendingChoices.map((choice) => {
+                const orderIdx = selectedStarterIds.indexOf(choice.choiceId);
+                const isSelected = orderIdx !== -1;
+                const isLimitReached = !isSelected && selectedStarterIds.length >= starterTarget;
+                return (
+                  <RoguelikeChoiceCard
+                    key={choice.choiceId}
+                    choice={choice}
+                    selected={isSelected}
+                    selectionOrder={isSelected ? orderIdx + 1 : null}
+                    disabled={mutatingRun || isLimitReached}
+                    actionLabel={
+                      isSelected
+                        ? `Remover ${choice.preview.species}`
+                        : `Selecionar ${choice.preview.species}`
+                    }
+                    onSelect={() => toggleStarter(choice.choiceId)}
+                  />
+                );
+              })}
+            </div>
+          </main>
         </div>
-      </section>
+      </div>
     );
   }
 
@@ -998,1307 +1081,165 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   // FASE 1.5: ESCOLHA DE AUGMENT COM CARTAS TÁTICAS (ANDARES 1, 5 E 10)
   // ==========================================================
   if (activeRun.phase === 'augment_draft' && activeRun.pendingAugmentDraft) {
+    const draft = activeRun.pendingAugmentDraft;
+    const progressPct = Math.round((activeRun.floorsCleared / activeRun.totalFloors) * 100);
+    const maxInvAug = activeRun.maxInventorySlots ?? 6;
+    const invFullAug = (activeRun.itemInventory?.length ?? 0) >= maxInvAug;
+
+    const augmentTabs: TowerTabDefinition[] = [
+      {
+        id: 'time',
+        label: 'Time',
+        subtitle: `${activeRun.party.length}/6 Pokémon`,
+        status: 'info',
+      },
+      {
+        id: 'loja',
+        label: 'Loja',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'moves',
+        label: 'Golpes',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'abilities',
+        label: 'Habilidades',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'items',
+        label: 'Itens',
+        subtitle: 'Após vencer',
+        status: 'locked',
+        badgeText: 'Pós-luta',
+      },
+      {
+        id: 'combate',
+        label: 'Combate',
+        subtitle: `Augment #${draft.pickIndex}/${draft.totalPicks}`,
+        status: 'ready',
+      },
+    ];
+    const augmentViewTab: TowerHubTabId = activeHubTab === 'time' ? 'time' : 'combate';
+
     return (
-      <TowerAugmentDraftView
-        run={activeRun}
-        draft={activeRun.pendingAugmentDraft}
-        savesCount={savesCount}
-        maxSaves={maxSaves}
-        mutatingRun={mutatingRun}
-        onPickAugment={onPickAugment}
-        onRerollSlot={onRerollAugmentSlot}
-        onPauseRun={onPauseRun}
-        onAbandonRun={onAbandonRun}
-      />
+      <div className="space-y-4">
+        <TowerRunHeader
+          accentStyle="rainbow"
+          eyebrow={
+            <>
+              <span className="text-[#38C8E8]">
+                ANDAR {String(activeRun.currentFloor).padStart(2, '0')}/{activeRun.totalFloors} ·{' '}
+                {activeRun.formatLabel} · MODO AUGMENTS
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
+                <Coins className="w-3.5 h-3.5" />
+                <span>{activeRun.coins ?? 0} moedas</span>
+              </span>
+            </>
+          }
+          title={`Escolha de Augment #${draft.pickIndex}/${draft.totalPicks}`}
+          subtitle="Selecione 1 das 3 cartas abaixo ou revise sua equipe na aba Time antes de seguir."
+          progressPercent={progressPct}
+          savesCount={savesCount}
+          maxSaves={maxSaves}
+          mutatingRun={mutatingRun}
+          confirmReset={confirmReset}
+          onSetConfirmReset={setConfirmReset}
+          onPauseRun={onPauseRun}
+          onAbandonRun={onAbandonRun}
+          footer={
+            <ActiveAugmentsStrip
+              augments={activeRun.activeAugments || []}
+              currentFloor={activeRun.currentFloor}
+            />
+          }
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
+          <TowerTabRail
+            tabs={augmentTabs}
+            activeTab={augmentViewTab}
+            onSelectTab={(tabId) => {
+              if (tabId === 'time' || tabId === 'combate') {
+                setActiveHubTab(tabId);
+              }
+            }}
+            resolvedCount={5}
+            totalSteps={5}
+            isRewardPhase={false}
+          />
+
+          {augmentViewTab === 'time' ? (
+            <main className="gls-panel p-4 sm:p-5 min-w-0">
+              <TowerPartySummaryGrid
+                party={activeRun.party}
+                format={activeRun.format}
+                columns={3}
+                enableItemSwap={activeRun.party.length >= 2}
+                enableInventoryActions={Boolean(onManageInventory)}
+                inventoryFull={invFullAug}
+                mutatingRun={mutatingRun}
+                onSwapItems={onSwapPartyItems}
+                onStoreItem={
+                  onManageInventory
+                    ? (partyIndex) => onManageInventory({ action: 'store', partyIndex })
+                    : undefined
+                }
+                headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
+                headerSubtitle="Inspecione atributos e troque itens gratuitamente antes de escolher seu Augment."
+              />
+            </main>
+          ) : (
+            <main className="min-w-0">
+              <TowerAugmentDraftView
+                run={activeRun}
+                draft={draft}
+                savesCount={savesCount}
+                maxSaves={maxSaves}
+                mutatingRun={mutatingRun}
+                onPickAugment={onPickAugment}
+                onRerollSlot={onRerollAugmentSlot}
+                onPauseRun={onPauseRun}
+                onAbandonRun={onAbandonRun}
+                hideHeaderActions
+              />
+            </main>
+          )}
+        </div>
+      </div>
     );
   }
 
   // ==========================================================
-  // FASE 2: RECOMPENSA PÓS-VITÓRIA (EVOLUÇÕES RAMIFICADAS + LOJA + DRAFT DE +1 POKÉMON)
+  // FASE 2: RECOMPENSA PÓS-VITÓRIA (ABAS À ESQUERDA + 1 DE CADA POR VITÓRIA)
   // ==========================================================
   if (activeRun.phase === 'reward_draft') {
-    const isAugmentsMode = activeRun.towerMode === 'augments';
-    const mods = activeRun.augmentModifiers;
-    const isRecruitBlocked = Boolean(mods?.recruitBlocked);
-    const forceFinalFloor = mods?.forceFinalEvolutionFloor ?? 7;
-    const isNextFloorAugmentMilestone =
-      isAugmentsMode && (activeRun.currentFloor === 5 || activeRun.currentFloor === 10);
-    const isPartyFull = activeRun.party.length >= 6;
-    const hasPendingRecruitment = activeRun.pendingChoices.length > 0 && !isRecruitBlocked;
-    const selectedChoice = activeRun.pendingChoices.find(
-      (c) => c.choiceId === pendingSwapChoiceId
-    );
-    const pendingBranches = activeRun.pendingBranchEvolutions || [];
-    const hasPendingBranch = pendingBranches.length > 0;
-    const canProceedToNextFloor = !hasPendingRecruitment || isPartyFull || isRecruitBlocked;
-    const coins = activeRun.coins ?? 0;
-    const lastCoinsEarned = activeRun.lastCoinsEarned ?? 0;
-    const shop = activeRun.shop;
-    const safeShopPartyIdx = Math.max(
-      0,
-      Math.min(Math.max(0, activeRun.party.length - 1), shopPartyIndex)
-    );
-    const shopMember = activeRun.party[safeShopPartyIdx] || null;
-    const shopMoveOptions = shop?.moveOptionsByPartyIndex?.[safeShopPartyIdx] || [];
-    const shopAbilityOptions = shop?.abilityOptionsByPartyIndex?.[safeShopPartyIdx] || [];
-    const itemCost = shop?.costs?.itemSwap ?? 70;
-    const moveCost = shop?.costs?.moveSwap ?? 90;
-    const abilityCost = shop?.costs?.abilitySwap ?? 80;
-    const baseItemCost = shop?.costs?.baseItemSwap ?? itemCost;
-    const baseMoveCost = shop?.costs?.baseMoveSwap ?? moveCost;
-    const baseAbilityCost = shop?.costs?.baseAbilitySwap ?? abilityCost;
-    const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
-    const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
-    const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
-    const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
-    const freeShopRerolls = shop?.freeShopRerollsRemaining ?? 0;
-    const freeRecruitRerolls = mods?.freeRecruitRerollsRemaining ?? 0;
-
-    const chosenDivision = activeRun.chosenShopDivision ?? shop?.chosenDivision ?? null;
-    const routeFreeRewardClaimed = Boolean(
-      activeRun.routeFreeRewardClaimed ?? shop?.routeFreeRewardClaimed
-    );
-    const bonusDivision = activeRun.bonusShopDivision ?? shop?.bonusDivision ?? null;
-    const isChosenFreeAvailable = Boolean(
-      chosenDivision &&
-        !routeFreeRewardClaimed &&
-        !(chosenDivision === 'items' && isItemShopBlocked)
-    );
-    const resolvedActiveDivision: PvEShopDivision | null =
-      activeShopDivision &&
-      ((activeShopDivision === chosenDivision && isChosenFreeAvailable) ||
-        (activeShopDivision === bonusDivision &&
-          !(bonusDivision === 'items' && isItemShopBlocked)))
-        ? activeShopDivision
-        : isChosenFreeAvailable
-          ? chosenDivision
-          : bonusDivision && !(bonusDivision === 'items' && isItemShopBlocked)
-            ? bonusDivision
-            : chosenDivision;
-
-    const effectiveShopTab: 'item' | 'move' | 'ability' | null =
-      resolvedActiveDivision === 'items'
-        ? 'item'
-        : resolvedActiveDivision === 'moves'
-          ? 'move'
-          : resolvedActiveDivision === 'abilities'
-            ? 'ability'
-            : null;
-
-    const isFreeRouteMode = Boolean(
-      resolvedActiveDivision &&
-        resolvedActiveDivision === chosenDivision &&
-        isChosenFreeAvailable
-    );
-    const effectiveItemCost = isFreeRouteMode && effectiveShopTab === 'item' ? 0 : itemCost;
-    const effectiveMoveCost = isFreeRouteMode && effectiveShopTab === 'move' ? 0 : moveCost;
-    const effectiveAbilityCost =
-      isFreeRouteMode && effectiveShopTab === 'ability' ? 0 : abilityCost;
-
-    const divisionLabelMap: Record<PvEShopDivision, string> = {
-      items: 'Loja de Itens',
-      moves: 'Dojo de Golpes',
-      abilities: 'Laboratório de Habilidades',
-    };
-
-    const teammateItemsInDoubles = new Set(
-      activeRun.party
-        .filter((_, i) => i !== safeShopPartyIdx)
-        .map((m) => m.item)
-        .filter((it): it is string => Boolean(it))
-    );
-
-    const buildFreeClaimSuffix = () =>
-      bonusDivision
-        ? ` Recompensa grátis resgatada! ${divisionLabelMap[bonusDivision]} está aberta como Loja Bônus para suas moedas.`
-        : ' Recompensa grátis resgatada!';
-
-    const handleBuyItem = async () => {
-      if (!shopMember || !selectedShopItem) return;
-      setShopNotice(null);
-      setShopError(null);
-      const wasFree = isFreeRouteMode;
-      const res = await onBuyShop({
-        kind: 'item',
-        partyIndex: safeShopPartyIdx,
-        itemName: selectedShopItem,
-      });
-      if (res.ok) {
-        setShopNotice(
-          `Item de ${shopMember.species} trocado para ${selectedShopItem}!${wasFree ? buildFreeClaimSuffix() : ''}`
-        );
-        setSelectedShopItem('');
-      } else {
-        setShopError(res.error || 'Não foi possível equipar o item.');
-      }
-    };
-
-    const handleBuyMove = async () => {
-      if (!shopMember || !selectedNewMove) return;
-      setShopNotice(null);
-      setShopError(null);
-      const oldMove = shopMember.moves[selectedMoveSlot] || 'golpe';
-      const wasFree = isFreeRouteMode;
-      const res = await onBuyShop({
-        kind: 'move',
-        partyIndex: safeShopPartyIdx,
-        moveSlotIndex: selectedMoveSlot,
-        moveName: selectedNewMove,
-      });
-      if (res.ok) {
-        setShopNotice(
-          `${shopMember.species} trocou ${oldMove} por ${selectedNewMove}!${wasFree ? buildFreeClaimSuffix() : ''}`
-        );
-        setSelectedNewMove('');
-      } else {
-        setShopError(res.error || 'Não foi possível aprender o golpe.');
-      }
-    };
-
-    const handleBuyAbility = async () => {
-      if (!shopMember || !selectedNewAbility) return;
-      setShopNotice(null);
-      setShopError(null);
-      const wasFree = isFreeRouteMode;
-      const res = await onBuyShop({
-        kind: 'ability',
-        partyIndex: safeShopPartyIdx,
-        abilityName: selectedNewAbility,
-      });
-      if (res.ok) {
-        setShopNotice(
-          `Habilidade de ${shopMember.species} trocada para ${selectedNewAbility}!${wasFree ? buildFreeClaimSuffix() : ''}`
-        );
-        setSelectedNewAbility('');
-      } else {
-        setShopError(res.error || 'Não foi possível trocar a habilidade.');
-      }
-    };
-
-    const handleBuyMegaStone = async (stoneName: string, targetPartyIdx: number) => {
-      const targetMon = activeRun.party[targetPartyIdx];
-      if (!targetMon || !stoneName) return;
-      setShopNotice(null);
-      setShopError(null);
-      const res = await onBuyShop({
-        kind: 'mega',
-        partyIndex: targetPartyIdx,
-        itemName: stoneName,
-      });
-      if (res.ok) {
-        setShopNotice(
-          `${stoneName} equipada em ${targetMon.species}! Mega Evolução pronta para entrar em ação na batalha.`
-        );
-      } else {
-        setShopError(res.error || 'Não foi possível comprar a Mega Pedra.');
-      }
-    };
-
-    const handleRerollShop = async () => {
-      setShopNotice(null);
-      setShopError(null);
-      const res = await onRerollShop();
-      if (res.ok) {
-        setSelectedShopItem('');
-        setShopNotice('Vitrine de itens atualizada gratuitamente!');
-      } else {
-        setShopError(res.error || 'Não foi possível atualizar a vitrine.');
-      }
-    };
-
-    const handleRerollRecruit = async () => {
-      setPendingSwapChoiceId(null);
-      await onRerollRecruit();
-    };
-
-    const proceedButtonLabel = isNextFloorAugmentMilestone
-      ? `Escolher Augment do Andar ${activeRun.currentFloor}`
-      : `Avançar para o Andar ${activeRun.currentFloor}`;
-
     return (
-      <section className="gls-panel overflow-hidden">
-        <div className="h-[2px] w-full" style={{ background: 'var(--gls-rainbow)' }} />
-
-        <div className="p-5 sm:p-6 space-y-6">
-          {/* Cabeçalho da tela de recompensa com saldo de moedas */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#28313C] pb-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-emerald-400">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  ANDAR {activeRun.floorsCleared} VENCIDO · PRÓXIMO: ANDAR {activeRun.currentFloor}/
-                  {activeRun.totalFloors}
-                </span>
-                {isAugmentsMode && <span className="text-amber-300">· MODO AUGMENTS</span>}
-                {activeRun.currentFloor >= 7 && (
-                  <span className="text-[#38C8E8]">· INIMIGOS 100% EVOLUÍDOS</span>
-                )}
-                {activeRun.isToday === false && activeRun.dateLabel && (
-                  <span className="text-amber-300">· SAVE DE {activeRun.dateLabel}</span>
-                )}
-              </div>
-              <h2
-                className="text-xl sm:text-2xl font-bold text-[#F0F2F5]"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-              >
-                Preparação entre Batalhas · Loja &amp; Recrutamento
-              </h2>
-              <p className="text-xs text-[#8793A1]">
-                {hasPendingBranch
-                  ? 'Evoluções opcionais disponíveis abaixo: você pode evoluir cada Pokémon elegível ou mantê-lo na forma atual antes de avançar.'
-                  : isRecruitBlocked
-                    ? `Recrutamento bloqueado por ${mods?.recruitBlockedBy || 'Augment de Risco'}. Use a Loja da Torre e avance quando estiver pronto.`
-                    : !hasPendingRecruitment
-                      ? 'Recrutamento concluído! Aproveite a Loja da Torre para ajustar itens, golpes ou habilidades e clique em avançar quando estiver pronto.'
-                      : isPartyFull
-                        ? 'Recrute um reforço (opcional) e use a Loja da Torre à vontade — você só avança para o próximo andar quando clicar em continuar.'
-                        : `Escolha 1 das ${activeRun.pendingChoices.length} opções para expandir sua equipe (${activeRun.party.length} → ${activeRun.party.length + 1}/6) e use a Loja da Torre antes de avançar.`}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={onPauseRun}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
-              >
-                <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>Saves ({savesCount}/{maxSaves})</span>
-              </button>
-
-              <div className="px-3 py-2 rounded border border-amber-500/40 bg-amber-500/10 flex items-center gap-2">
-                <Coins className="w-4 h-4 text-amber-300 shrink-0" />
-                <div className="leading-tight">
-                  <div className="font-mono text-sm font-bold tabular-nums text-amber-200">
-                    {coins} moedas
-                  </div>
-                  {lastCoinsEarned > 0 && (
-                    <div className="font-mono text-[10px] text-emerald-300 tabular-nums">
-                      +{lastCoinsEarned} pela vitória
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {canProceedToNextFloor && (
-                <button
-                  type="button"
-                  disabled={mutatingRun}
-                  onClick={() => {
-                    setPendingSwapChoiceId(null);
-                    onPickChoice({ proceed: true });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <span>{proceedButtonLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* HUD de Augments ativos durante a preparação */}
-          {isAugmentsMode && (
-            <div className="border-b border-[#1D2430] pb-4">
-              <ActiveAugmentsStrip
-                augments={activeRun.activeAugments || []}
-                currentFloor={activeRun.currentFloor}
-              />
-            </div>
-          )}
-
-          {/* Banner de evoluções ocorridas nesta vitória */}
-          {activeRun.lastEvolutions.length > 0 && (
-            <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
-                <Sparkles className="w-4 h-4 text-emerald-400" />
-                <span>Evolução concluída:</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[#F0F2F5]">
-                {activeRun.lastEvolutions.map((evo, i) => (
-                  <span key={`${evo.lineId}-${evo.toSpecies}-${i}`}>
-                    {evo.fromSpecies} →{' '}
-                    <strong className="text-emerald-300">{evo.toSpecies}</strong>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* SELETOR DE EVOLUÇÃO OPCIONAL (LINEAR OU RAMIFICADA) */}
-          {hasPendingBranch && (
-            <div className="rounded border border-[#38C8E8]/55 bg-[#0E1621] p-4 sm:p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.08em] text-[#38C8E8]">
-                    <GitBranch className="w-3.5 h-3.5" />
-                    <span>Evolução Opcional Disponível</span>
-                  </div>
-                  <h3 className="text-base font-bold text-[#F0F2F5]">
-                    Escolha se deseja evoluir sua equipe
-                  </h3>
-                  <p className="text-xs text-[#8793A1]">
-                    Evoluir é totalmente opcional (seus golpes atuais são preservados). Você pode
-                    manter a forma atual para segurar itens como Eviolite ou evoluir agora:
-                  </p>
-                </div>
-              </div>
-
-              <div
-                className={`grid grid-cols-1 gap-3 ${
-                  pendingBranches.length > 1 ? 'md:grid-cols-2' : ''
-                }`}
-              >
-                {pendingBranches.map((branch) => {
-                  const isMultiBranch = branch.options.length > 1;
-                  const isWideBranch = branch.options.length > 2;
-                  const isMultiMon = pendingBranches.length > 1 && !isWideBranch;
-                  return (
-                    <div
-                      key={`${branch.lineId}-${branch.partyIndex}`}
-                      className={`border border-[#28313C] rounded bg-[#0B0E14] p-3 flex flex-col gap-2.5 h-full ${
-                        isWideBranch && pendingBranches.length > 1 ? 'md:col-span-2' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0 text-sm font-semibold text-[#F0F2F5]">
-                          <SpriteBox
-                            dexNum={branch.fromDexNum}
-                            species={branch.fromSpecies}
-                            spriteId={branch.fromSpriteId}
-                            size="sm"
-                          />
-                          <span className="truncate">
-                            {isMultiBranch
-                              ? `${branch.fromSpecies} (escolha)`
-                              : `${branch.fromSpecies} → ${branch.options[0]?.preview.species}`}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={mutatingRun}
-                          onClick={() =>
-                            onChooseBranchEvolution({
-                              partyIndex: branch.partyIndex,
-                              branchId: '__skip__',
-                              skip: true,
-                            })
-                          }
-                          className="shrink-0 px-2.5 py-1 rounded text-[11px] font-medium bg-[#141A24] border border-[#2F3A48] text-[#C8D2DE] hover:text-[#F0F2F5] hover:border-[#4A586B] transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          Manter
-                        </button>
-                      </div>
-
-                      <div
-                        className={`grid grid-cols-1 gap-2 flex-1 ${
-                          isWideBranch
-                            ? 'sm:grid-cols-2 lg:grid-cols-3'
-                            : isMultiBranch
-                              ? isMultiMon
-                                ? 'sm:grid-cols-2'
-                                : 'md:grid-cols-2'
-                              : isMultiMon
-                                ? ''
-                                : 'md:max-w-md'
-                        }`}
-                      >
-                        {branch.options.map((opt) => (
-                          <div
-                            key={opt.branchId}
-                            className="border border-[#28313C] hover:border-[#38C8E8]/70 rounded bg-[#111722] p-2.5 flex flex-col justify-between gap-2.5 transition-colors h-full"
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2.5">
-                                <SpriteBox
-                                  dexNum={opt.preview.dexNum}
-                                  species={opt.preview.species}
-                                  spriteId={opt.preview.spriteId}
-                                  size={isMultiMon ? 'sm' : 'md'}
-                                />
-                                <div className="min-w-0 flex-1 space-y-0.5">
-                                  <div className="text-xs sm:text-sm font-bold text-[#F0F2F5] truncate">
-                                    {opt.preview.species}
-                                  </div>
-                                  <div className="text-[10px] sm:text-[11px] font-mono text-[#38C8E8] truncate">
-                                    {opt.preview.types.join(' / ')}
-                                  </div>
-                                  <div className="flex items-center gap-1 text-[10px] text-[#8793A1] font-mono min-w-0">
-                                    <span className="truncate">{opt.preview.ability}</span>
-                                    <span>·</span>
-                                    {opt.preview.item && (
-                                      <ItemSprite
-                                        name={opt.preview.item}
-                                        className="w-3.5 h-3.5 object-contain shrink-0"
-                                        loading="lazy"
-                                      />
-                                    )}
-                                    <span className="truncate">{opt.preview.item || 'Sem item'}</span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-1">
-                                {opt.preview.moves.map((mv) => (
-                                  <div
-                                    key={mv}
-                                    className="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#222B36] text-[10px] font-mono text-[#D7DFE8] truncate"
-                                  >
-                                    {mv}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={mutatingRun}
-                              onClick={() =>
-                                onChooseBranchEvolution({
-                                  partyIndex: branch.partyIndex,
-                                  branchId: opt.branchId,
-                                })
-                              }
-                              className="w-full py-1.5 px-2.5 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              Evoluir para {opt.preview.species}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* LOJA DA TORRE (INTEGRADA ENTRE VITÓRIAS) */}
-          {shop?.available && activeRun.party.length > 0 && (
-            <div className="border border-[#28313C] rounded bg-[#0D1219] p-4 sm:p-5 space-y-4">
-              <div className="space-y-4 border-b border-[#1E2633] pb-4">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.08em] text-amber-300">
-                    <ShoppingBag className="w-4 h-4" />
-                    <span>Recompensa da Rota &amp; Loja Bônus Sorteada</span>
-                  </div>
-                  <p className="text-xs text-[#8793A1]">
-                    {chosenDivision
-                      ? 'Resgate 1 melhoria grátis da rota vencida e use suas moedas como bônus na loja sorteada deste andar.'
-                      : 'Escolha 1 divisão para sua recompensa grátis e descubra qual Loja Bônus foi sorteada para suas moedas.'}
-                  </p>
-                </div>
-
-                <TowerShopFork
-                  chosenDivision={chosenDivision}
-                  routeFreeRewardClaimed={routeFreeRewardClaimed}
-                  bonusDivision={bonusDivision}
-                  activeDivision={resolvedActiveDivision}
-                  itemCost={itemCost}
-                  moveCost={moveCost}
-                  abilityCost={abilityCost}
-                  baseItemCost={baseItemCost}
-                  baseMoveCost={baseMoveCost}
-                  baseAbilityCost={baseAbilityCost}
-                  itemShopBlocked={isItemShopBlocked}
-                  itemShopBlockedBy={shop?.itemShopBlockedBy}
-                  mutatingRun={mutatingRun}
-                  onSelectActiveDivision={(div) => {
-                    setActiveShopDivision(div);
-                    setSelectedShopItem('');
-                    setSelectedNewMove('');
-                    setSelectedNewAbility('');
-                    setShopNotice(null);
-                  }}
-                  onChooseDivision={onChooseShopDivision}
-                />
-              </div>
-
-              {resolvedActiveDivision && (
-                <div
-                  className={`rounded border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
-                    isFreeRouteMode
-                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                      : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 font-medium">
-                    {isFreeRouteMode ? (
-                      <Gift className="w-4 h-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <Coins className="w-4 h-4 text-amber-300 shrink-0" />
-                    )}
-                    <span>
-                      {isFreeRouteMode
-                        ? `Recompensa Grátis da Rota · ${divisionLabelMap[resolvedActiveDivision]} (1 uso sem gastar moedas)`
-                        : `Loja Bônus Sorteada · ${divisionLabelMap[resolvedActiveDivision]} (compras extras com suas moedas)`}
-                    </span>
-                  </div>
-                  <span className="font-mono text-[11px] opacity-90">
-                    {isFreeRouteMode ? 'Custo: 0 moedas' : `Saldo: ${coins} moedas`}
-                  </span>
-                </div>
-              )}
-
-              {shopNotice && (
-                <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{shopNotice}</span>
-                </div>
-              )}
-
-              {shopError && (
-                <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                  <span>{shopError}</span>
-                </div>
-              )}
-
-              {/* EVENTO ESPECIAL DA LOJA DE MOEDAS: MERCADO MEGA */}
-              {megaEvent && (
-                <div className="rounded border border-fuchsia-400/45 bg-fuchsia-500/[0.06] p-3.5 sm:p-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-fuchsia-400/20 pb-3">
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-[0.08em] text-fuchsia-300">
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>{megaEvent.title}</span>
-                        {megaEvent.isMilestoneSpecial && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200">
-                            Marco Garantido
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#C3CCD6]">{megaEvent.subtitle}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1.5 text-xs font-mono flex items-center gap-1.5">
-                        <Coins className="w-3.5 h-3.5 text-amber-300" />
-                        {megaCost < baseMegaCost && (
-                          <span className="line-through text-[#6E7C8C]">{baseMegaCost}</span>
-                        )}
-                        <span className="font-bold text-amber-300">{megaCost} moedas</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {isItemShopBlocked ? (
-                    <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
-                      <span>
-                        Compra de Mega Pedras bloqueada pelo Augment{' '}
-                        {shop?.itemShopBlockedBy || 'de Risco'} nesta escalada.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                      {megaEvent.items.map((stone) => {
-                        const matchingIndices = stone.matchingPartyIndices || [];
-                        const targetIdx =
-                          matchingIndices.length > 0
-                            ? matchingIndices.includes(safeShopPartyIdx)
-                              ? safeShopPartyIdx
-                              : matchingIndices[0]
-                            : -1;
-                        const targetMon = targetIdx >= 0 ? activeRun.party[targetIdx] : null;
-                        const isReadyNow =
-                          targetIdx >= 0 && (stone.readyPartyIndices || []).includes(targetIdx);
-                        const isAlreadyHeld = Boolean(targetMon && targetMon.item === stone.name);
-                        const isUsedByOther = activeRun.party.some(
-                          (m, idx) => idx !== targetIdx && m.item === stone.name
-                        );
-                        const canAfford = coins >= megaCost;
-                        const canBuy =
-                          Boolean(targetMon) &&
-                          !isAlreadyHeld &&
-                          !isUsedByOther &&
-                          canAfford &&
-                          !mutatingRun;
-
-                        return (
-                          <div
-                            key={stone.name}
-                            className={`rounded border p-3 flex flex-col justify-between gap-3 transition-colors ${
-                              targetMon
-                                ? 'border-fuchsia-400/40 bg-[#0B0E14]'
-                                : 'border-[#242E3B] bg-[#090C11]/85 opacity-80'
-                            }`}
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2.5">
-                                <SpriteBox
-                                  dexNum={stone.megaDexNum}
-                                  species={stone.megaFormSpecies}
-                                  spriteId={stone.megaSpriteId}
-                                  size="sm"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5">
-                                    <ItemSprite
-                                      name={stone.name}
-                                      className="w-4 h-4 object-contain shrink-0"
-                                      loading="lazy"
-                                    />
-                                    <span className="text-xs font-bold text-[#F0F2F5] truncate">
-                                      {stone.name}
-                                    </span>
-                                  </div>
-                                  <div className="text-[11px] font-medium text-fuchsia-300 truncate">
-                                    {stone.megaFormSpecies}
-                                  </div>
-                                  <div className="text-[10px] font-mono text-[#8793A1] truncate">
-                                    {stone.megaTypes.join(' / ')}
-                                    {stone.megaAbility ? ` · ${stone.megaAbility}` : ''}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="text-[11px] leading-snug">
-                                {isAlreadyHeld && targetMon ? (
-                                  <span className="text-emerald-300 font-medium">
-                                    Já equipada em {targetMon.species}
-                                  </span>
-                                ) : targetMon && isReadyNow ? (
-                                  <span className="text-fuchsia-200 font-medium">
-                                    Pronta para Mega Evoluir {targetMon.species}
-                                  </span>
-                                ) : targetMon ? (
-                                  <span className="text-amber-300">
-                                    Compatível com {targetMon.species} (ativa ao evoluir para{' '}
-                                    {stone.megaTargetSpecies})
-                                  </span>
-                                ) : (
-                                  <span className="text-[#8793A1]">
-                                    Requer {stone.megaTargetSpecies} (ou pré-evolução) na equipe
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={!canBuy}
-                              onClick={() => {
-                                if (targetIdx >= 0) {
-                                  void handleBuyMegaStone(stone.name, targetIdx);
-                                }
-                              }}
-                              className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
-                                isAlreadyHeld
-                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 cursor-default'
-                                  : canBuy
-                                    ? 'bg-fuchsia-400 text-[#080A0E] hover:bg-fuchsia-300 cursor-pointer'
-                                    : 'bg-[#141A24] text-[#6E7C8C] border border-[#242E3B] cursor-not-allowed'
-                              }`}
-                            >
-                              {isAlreadyHeld ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Equipada</span>
-                                </>
-                              ) : targetMon ? (
-                                <>
-                                  <Coins className="w-3.5 h-3.5" />
-                                  <span>
-                                    {canAfford
-                                      ? `Equipar em ${targetMon.species} (-${megaCost})`
-                                      : `Faltam ${megaCost - coins} moedas`}
-                                  </span>
-                                </>
-                              ) : (
-                                <span>Sem Pokémon compatível</span>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Passo 1 da Loja: escolher Pokémon alvo (apenas após escolher a divisão da bifurcação) */}
-              {effectiveShopTab && (
-              <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                  1. Selecione o Pokémon da equipe
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 sm:gap-2">
-                  {activeRun.party.map((mon, idx) => {
-                    const isSelected = idx === safeShopPartyIdx;
-                    return (
-                      <button
-                        key={`${mon.lineId}-shop-${idx}`}
-                        type="button"
-                        onClick={() => {
-                          setShopPartyIndex(idx);
-                          setSelectedShopItem('');
-                          setSelectedNewMove('');
-                          setSelectedNewAbility('');
-                          setSelectedMoveSlot(0);
-                          setShopNotice(null);
-                        }}
-                        className={`rounded border px-2 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'border-amber-400/70 bg-[#171E29]'
-                            : 'border-[#222B36] bg-[#0B0E14] hover:border-[#3E4C5E]'
-                        }`}
-                      >
-                        <SpriteBox
-                          dexNum={mon.dexNum}
-                          species={mon.species}
-                          spriteId={mon.spriteId}
-                          size="sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#F0F2F5] truncate">
-                            {mon.species}
-                          </div>
-                          <div className="flex items-center gap-1 text-[10px] font-mono text-[#8793A1] min-w-0">
-                            {mon.item && (
-                              <ItemSprite
-                                name={mon.item}
-                                className="w-3.5 h-3.5 object-contain shrink-0"
-                                loading="lazy"
-                              />
-                            )}
-                            <span className="truncate">{mon.item || 'Sem item'}</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              )}
-
-              {/* Passo 2 da Loja: Conteúdo da Divisão Escolhida */}
-              {shopMember && effectiveShopTab === 'item' && (
-                isItemShopBlocked ? (
-                  <div className="rounded border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-2.5 text-xs text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <div className="font-semibold text-[#F0F2F5]">
-                        Loja de Itens bloqueada pelo Augment {shop?.itemShopBlockedBy || 'de Risco'}
-                      </div>
-                      <p className="text-amber-200/85">
-                        Você não pode comprar itens nesta escalada. Siga para o recrutamento abaixo
-                        e, nos próximos andares, priorize rotas do Dojo de Golpes ou do Laboratório
-                        de Habilidades.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1] flex flex-wrap items-center gap-1.5">
-                          <span>
-                            2. Escolha o novo item para{' '}
-                            <span className="text-[#F0F2F5]">{shopMember.species}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-mono text-amber-300">
-                            <span>(atual:</span>
-                            {shopMember.item && (
-                              <ItemSprite
-                                name={shopMember.item}
-                                className="w-3.5 h-3.5 object-contain shrink-0"
-                                loading="lazy"
-                              />
-                            )}
-                            <span>{shopMember.item || 'Sem item'})</span>
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#6E7C8C]">
-                          Estoque aleatório deste andar · {shop.items.length} itens competitivos
-                          sorteados
-                          {isFreeRouteMode ? (
-                            <span className="text-emerald-300 font-mono ml-1.5">
-                              · 1× GRÁTIS (Recompensa da Rota)
-                            </span>
-                          ) : itemCost < baseItemCost ? (
-                            <span className="text-emerald-300 font-mono ml-1.5">
-                              · {itemCost === 0 ? 'GRÁTIS (Augment)' : `Desconto ativo (de ${baseItemCost} por ${itemCost})`}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {freeShopRerolls > 0 && (
-                          <button
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() => void handleRerollShop()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold text-[#38C8E8] bg-[#0B0E14] border border-[#38C8E8]/45 hover:border-[#38C8E8] transition-colors cursor-pointer disabled:opacity-45"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Atualizar vitrine ({freeShopRerolls} grátis)</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={mutatingRun || !selectedShopItem || coins < effectiveItemCost}
-                          onClick={() => void handleBuyItem()}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                            isFreeRouteMode
-                              ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
-                              : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
-                          }`}
-                        >
-                          {isFreeRouteMode ? (
-                            <Gift className="w-3.5 h-3.5" />
-                          ) : (
-                            <Coins className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {selectedShopItem
-                              ? effectiveItemCost === 0
-                                ? `Equipar ${selectedShopItem} (Grátis)`
-                                : `Equipar ${selectedShopItem} (-${effectiveItemCost})`
-                              : effectiveItemCost === 0
-                                ? 'Selecione um item (Grátis)'
-                                : `Selecione um item (${effectiveItemCost} moedas)`}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
-                    {shop.items.map((it) => {
-                      const isCurrent = shopMember.item === it.name;
-                      const blockedByFinal = Boolean(it.requiresNotFullyEvolved && shopMember.isFinalStage);
-                      const blockedByDoublesClause = teammateItemsInDoubles.has(it.name);
-                      const disabled = isCurrent || blockedByFinal || blockedByDoublesClause;
-                      const isSelected = selectedShopItem === it.name;
-
-                      return (
-                        <button
-                          key={it.name}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => setSelectedShopItem(it.name)}
-                          className={`rounded border px-3 py-2 text-left transition-colors flex items-start gap-2.5 ${
-                            disabled
-                              ? 'border-[#1E2633] bg-[#090C11] opacity-45 cursor-not-allowed'
-                              : isSelected
-                                ? 'border-amber-400 bg-amber-500/12 cursor-pointer'
-                                : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
-                          }`}
-                        >
-                          <div className="w-8 h-8 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center shrink-0 mt-0.5">
-                            <ItemSprite
-                              name={it.name}
-                              className="w-6 h-6 object-contain"
-                              loading="lazy"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                                {it.name}
-                              </span>
-                              <span className="font-mono text-[10px] text-[#8793A1] shrink-0">
-                                {isCurrent
-                                  ? 'Atual'
-                                  : blockedByDoublesClause
-                                    ? 'Em uso'
-                                    : blockedByFinal
-                                      ? 'Só pré-evo'
-                                      : it.category}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-[#8793A1] mt-0.5 line-clamp-2">
-                              {it.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                )
-              )}
-
-              {shopMember && effectiveShopTab === 'move' && (
-                <div className="space-y-3">
-                  {/* Escolher qual dos 4 golpes atuais substituir */}
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                      2. Qual golpe de <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
-                      você quer substituir?
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {shopMember.moves.map((mv, slotIdx) => (
-                        <button
-                          key={`${mv}-${slotIdx}`}
-                          type="button"
-                          onClick={() => setSelectedMoveSlot(slotIdx)}
-                          className={`px-3 py-2 rounded border text-xs font-mono text-left transition-colors cursor-pointer ${
-                            selectedMoveSlot === slotIdx
-                              ? 'border-[#38C8E8] bg-[#13202E] text-[#F0F2F5]'
-                              : 'border-[#242E3B] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3E4C5E]'
-                          }`}
-                        >
-                          <div className="text-[10px] text-[#8793A1]">Slot #{slotIdx + 1}</div>
-                          <div className="truncate font-semibold">{mv}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Escolher o novo golpe válido do learnset */}
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                        3. Escolha o novo golpe legal para aprender
-                      </div>
-                      <button
-                        type="button"
-                        disabled={mutatingRun || !selectedNewMove || coins < effectiveMoveCost}
-                        onClick={() => void handleBuyMove()}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                          isFreeRouteMode
-                            ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
-                            : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
-                        }`}
-                      >
-                        {isFreeRouteMode ? (
-                          <Gift className="w-3.5 h-3.5" />
-                        ) : (
-                          <Coins className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {selectedNewMove
-                            ? effectiveMoveCost === 0
-                              ? `Aprender ${selectedNewMove} (Grátis)`
-                              : `Aprender ${selectedNewMove} (-${effectiveMoveCost})`
-                            : effectiveMoveCost === 0
-                              ? 'Selecione um golpe (Grátis)'
-                              : `Selecione um golpe (${effectiveMoveCost} moedas)`}
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
-                      {shopMoveOptions.map((mv) => {
-                        const isSelected = selectedNewMove === mv.name;
-                        const catLabel =
-                          mv.category === 'Physical'
-                            ? 'Fís'
-                            : mv.category === 'Special'
-                              ? 'Esp'
-                              : 'Status';
-                        return (
-                          <button
-                            key={mv.name}
-                            type="button"
-                            onClick={() => setSelectedNewMove(mv.name)}
-                            className={`rounded border px-3 py-2 text-left transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'border-amber-400 bg-amber-500/12'
-                                : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                                {mv.name}
-                              </span>
-                              <span className="font-mono text-[10px] text-[#38C8E8] shrink-0">
-                                {mv.type} · {catLabel}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#8793A1] mt-0.5 tabular-nums">
-                              <span>BP: {mv.basePower > 0 ? mv.basePower : '—'}</span>
-                              <span>Prec: {mv.accuracy}%</span>
-                              {mv.priority !== 0 && (
-                                <span className="text-emerald-300">
-                                  Prio {mv.priority > 0 ? `+${mv.priority}` : mv.priority}
-                                </span>
-                              )}
-                              {mv.isEvolutionMove && (
-                                <span className="px-1 py-0.2 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
-                                  Novo na evolução
-                                </span>
-                              )}
-                            </div>
-                            {mv.shortDesc && (
-                              <p className="text-[10px] text-[#6E7C8C] mt-0.5 line-clamp-1">
-                                {mv.shortDesc}
-                              </p>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {shopMember && effectiveShopTab === 'ability' && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                        2. Escolha a nova habilidade para{' '}
-                        <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
-                        <span className="font-mono text-amber-300">
-                          (atual: {shopMember.ability || '—'})
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#6E7C8C]">
-                        {shopAbilityOptions.length <= 1
-                          ? `${shopMember.species} possui apenas uma habilidade possível.`
-                          : 'Todas as habilidades legais desta espécie (incluindo Habilidade Oculta).'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={mutatingRun || !selectedNewAbility || coins < effectiveAbilityCost}
-                      onClick={() => void handleBuyAbility()}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        isFreeRouteMode
-                          ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
-                          : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
-                      }`}
-                    >
-                      {isFreeRouteMode ? (
-                        <Gift className="w-3.5 h-3.5" />
-                      ) : (
-                        <Coins className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {selectedNewAbility
-                          ? effectiveAbilityCost === 0
-                            ? `Aplicar ${selectedNewAbility} (Grátis)`
-                            : `Aplicar ${selectedNewAbility} (-${effectiveAbilityCost})`
-                          : effectiveAbilityCost === 0
-                            ? 'Selecione uma habilidade (Grátis)'
-                            : `Selecione uma habilidade (${effectiveAbilityCost} moedas)`}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {shopAbilityOptions.map((ab) => {
-                      const isCurrent = shopMember.ability === ab.name;
-                      const isSelected = selectedNewAbility === ab.name;
-                      return (
-                        <button
-                          key={ab.name}
-                          type="button"
-                          disabled={isCurrent}
-                          onClick={() => setSelectedNewAbility(ab.name)}
-                          className={`rounded border px-3 py-2.5 text-left transition-colors ${
-                            isCurrent
-                              ? 'border-[#1E2633] bg-[#090C11] opacity-55 cursor-not-allowed'
-                              : isSelected
-                                ? 'border-amber-400 bg-amber-500/12 cursor-pointer'
-                                : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                              {ab.name}
-                            </span>
-                            <span
-                              className={`font-mono text-[10px] shrink-0 ${
-                                isCurrent
-                                  ? 'text-emerald-300'
-                                  : ab.isHidden
-                                    ? 'text-amber-300'
-                                    : 'text-[#8793A1]'
-                              }`}
-                            >
-                              {isCurrent ? 'Atual' : ab.isHidden ? 'Oculta (HA)' : 'Padrão'}
-                            </span>
-                          </div>
-                          {ab.shortDesc && (
-                            <p className="text-[10px] text-[#8793A1] mt-1 line-clamp-2">
-                              {ab.shortDesc}
-                            </p>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* RECRUTAMENTO: opções de random seletivo (ou aviso de bloqueio/conclusão) */}
-          {isRecruitBlocked ? (
-            <div className="rounded border border-amber-500/40 bg-amber-500/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-[#F0F2F5]">
-                    Recrutamento bloqueado por {mods?.recruitBlockedBy || 'Augment de Risco'}
-                  </div>
-                  <p className="text-amber-200/85">
-                    Sua equipe atual segue fortalecida para o próximo andar. Ajuste o que quiser na
-                    Loja acima e avance quando estiver pronto.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={() => onPickChoice({ proceed: true })}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{proceedButtonLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : hasPendingRecruitment ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-                  Recrute +1 Pokémon ({activeRun.pendingChoices.length} opções) para o Andar{' '}
-                  {activeRun.currentFloor}{' '}
-                  <span className="normal-case font-normal text-[#6E7C8C]">
-                    (a Loja continua aberta após recrutar)
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {freeRecruitRerolls > 0 && (
-                    <button
-                      type="button"
-                      disabled={mutatingRun}
-                      onClick={() => void handleRerollRecruit()}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold text-[#38C8E8] bg-[#0B0E14] border border-[#38C8E8]/45 hover:border-[#38C8E8] transition-colors cursor-pointer disabled:opacity-45"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Trocar opções ({freeRecruitRerolls} grátis)</span>
-                    </button>
-                  )}
-                  {activeRun.currentFloor >= forceFinalFloor && (
-                    <span className="text-[11px] font-mono text-[#38C8E8]">
-                      Recrutas em estágio final
-                    </span>
-                  )}
-                  {isPartyFull && (
-                    <button
-                      type="button"
-                      disabled={mutatingRun}
-                      onClick={() => {
-                        setPendingSwapChoiceId(null);
-                        onPickChoice({ skip: true });
-                      }}
-                      className="text-[11px] font-medium text-[#8793A1] hover:text-[#F0F2F5] underline underline-offset-2 cursor-pointer disabled:opacity-45"
-                    >
-                      Dispensar reforços e manter equipe
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div
-                className={`grid grid-cols-1 gap-3.5 ${
-                  activeRun.pendingChoices.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'
-                }`}
-              >
-                {activeRun.pendingChoices.map((choice) => (
-                  <RoguelikeChoiceCard
-                    key={choice.choiceId}
-                    choice={choice}
-                    selected={pendingSwapChoiceId === choice.choiceId}
-                    disabled={mutatingRun}
-                    actionLabel={
-                      isPartyFull
-                        ? pendingSwapChoiceId === choice.choiceId
-                          ? 'Selecionado — escolha quem sai abaixo'
-                          : `Substituir por ${choice.preview.species}`
-                        : `Adicionar ${choice.preview.species}`
-                    }
-                    onSelect={() => {
-                      if (isPartyFull) {
-                        setPendingSwapChoiceId(choice.choiceId);
-                      } else {
-                        onPickChoice({ choiceId: choice.choiceId });
-                      }
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="rounded border border-emerald-500/35 bg-emerald-500/8 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-xs">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-[#F0F2F5]">
-                    Recrutamento deste andar concluído!
-                  </div>
-                  <p className="text-[#8793A1]">
-                    A Loja da Torre continua aberta acima — ajuste itens, golpes ou habilidades da
-                    sua equipe e avance quando estiver pronto.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={() => onPickChoice({ proceed: true })}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{proceedButtonLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Seletor de slot para troca quando equipe já está cheia (6/6) */}
-          {isPartyFull && selectedChoice && (
-            <div className="border border-[#38C8E8]/45 rounded bg-[#0F1620] p-4 space-y-3">
-              <div className="text-xs font-semibold text-[#F0F2F5]">
-                Trocar qual Pokémon da equipe por{' '}
-                <span className="text-[#38C8E8]">{selectedChoice.preview.species}</span>?
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {activeRun.party.map((mon, idx) => (
-                  <button
-                    key={`${mon.lineId}-${idx}`}
-                    type="button"
-                    disabled={mutatingRun}
-                    onClick={() => {
-                      const chosenId = selectedChoice.choiceId;
-                      setPendingSwapChoiceId(null);
-                      onPickChoice({ choiceId: chosenId, replaceIndex: idx });
-                    }}
-                    className="border border-[#28313C] hover:border-red-400/70 bg-[#0B0E14] rounded px-2.5 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer"
-                  >
-                    <SpriteBox
-                      dexNum={mon.dexNum}
-                      species={mon.species}
-                      spriteId={mon.spriteId}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[#F0F2F5] truncate">
-                        {mon.species}
-                      </div>
-                      <div className="text-[10px] font-mono text-red-300">Substituir</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Resumo da equipe atual */}
-          <div className="border-t border-[#28313C] pt-4">
-            <TowerPartySummaryGrid
-              party={activeRun.party}
-              format={activeRun.format}
-              columns={3}
-              headerTitle={`Sua Equipe Atual (${activeRun.party.length}/6)`}
-              headerSubtitle="Dados competitivos completos para planejar evoluções, compras e recrutamentos."
-            />
-          </div>
-        </div>
-      </section>
+      <TowerRewardHub
+        run={activeRun}
+        savesCount={savesCount}
+        maxSaves={maxSaves}
+        mutatingRun={mutatingRun}
+        onPauseRun={onPauseRun}
+        onPickChoice={onPickChoice}
+        onChooseBranchEvolution={onChooseBranchEvolution}
+        onRerollShop={onRerollShop}
+        onRerollRecruit={onRerollRecruit}
+        onBuyShop={onBuyShop}
+        onSkipRewardStep={onSkipRewardStep}
+        onSwapPartyItems={onSwapPartyItems}
+        onManageInventory={onManageInventory}
+      />
     );
   }
 
@@ -2318,126 +1259,125 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const selectedShopDivision: PvEShopDivision | null =
     activeRun.selectedShopDivision ?? selectedEnemyOption?.rewardShopDivision ?? null;
 
+  const readyTabs: TowerTabDefinition[] = [
+    {
+      id: 'time',
+      label: 'Time',
+      subtitle: `${activeRun.party.length}/6 Pokémon`,
+      status: 'info',
+    },
+    {
+      id: 'loja',
+      label: 'Loja',
+      subtitle: 'Após vencer',
+      status: 'locked',
+      badgeText: 'Pós-luta',
+    },
+    {
+      id: 'moves',
+      label: 'Golpes',
+      subtitle: 'Após vencer',
+      status: 'locked',
+      badgeText: 'Pós-luta',
+    },
+    {
+      id: 'abilities',
+      label: 'Habilidades',
+      subtitle: 'Após vencer',
+      status: 'locked',
+      badgeText: 'Pós-luta',
+    },
+    {
+      id: 'items',
+      label: 'Itens',
+      subtitle: 'Após vencer',
+      status: 'locked',
+      badgeText: 'Pós-luta',
+    },
+    {
+      id: 'combate',
+      label: 'Combate',
+      subtitle: `Andar ${String(activeRun.currentFloor).padStart(2, '0')}`,
+      status: 'ready',
+    },
+  ];
+  const readyViewTab: TowerHubTabId = activeHubTab === 'time' ? 'time' : 'combate';
+  const maxInventorySlotsReady = activeRun.maxInventorySlots ?? 6;
+  const inventoryFullReady = (activeRun.itemInventory?.length ?? 0) >= maxInventorySlotsReady;
+
   return (
     <div className="space-y-4">
-      {/* Barra superior da Run Roguelike */}
-      <section className="gls-panel p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#38C8E8]">
-              <span>
-                ANDAR {String(activeRun.currentFloor).padStart(2, '0')}/{activeRun.totalFloors}
-                {' · '}Faltam {remainingFloors}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{activeRun.formatLabel}</span>
-              {isAugmentsMode && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-amber-300">MODO AUGMENTS</span>
-                </>
-              )}
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
-                <Coins className="w-3.5 h-3.5" />
-                <span>{activeRun.coins ?? 0} moedas</span>
-              </span>
-            </div>
-            <div className="text-xs text-[#8793A1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>
-                {(() => {
-                  const sectorName =
-                    boss?.sectorName ||
-                    mapNodes.find((n) => n.floor === activeRun.currentFloor)?.sectorName ||
-                    '';
-                  return sectorName
-                    ? `${sectorName} · ${activeRun.floorsCleared} vitórias nesta run`
-                    : `${activeRun.floorsCleared} vitórias nesta run`;
-                })()}
-              </span>
-              {(activeRun.dateLabel || weekly) && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={`font-mono ${
-                      activeRun.isToday === false ? 'text-amber-300' : 'text-[#6E7C8C]'
-                    }`}
-                  >
-                    {activeRun.isToday === false
-                      ? `Save de ${activeRun.dateLabel} · ${activeRun.themeName || ''}`
-                      : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel}) · ${activeRun.themeName || weekly?.themeName || ''}`}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={mutatingRun || starting}
-              onClick={onPauseRun}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
-            >
-              <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-              <span>Saves ({savesCount}/{maxSaves})</span>
-            </button>
-
-            {confirmReset ? (
+      <TowerRunHeader
+        accentStyle="rainbow"
+        eyebrow={
+          <>
+            <span className="text-[#38C8E8]">
+              ANDAR {String(activeRun.currentFloor).padStart(2, '0')}/{activeRun.totalFloors}
+              {' · '}Faltam {remainingFloors}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="text-[#38C8E8]">{activeRun.formatLabel}</span>
+            {isAugmentsMode && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
-                >
-                  Manter Save
-                </button>
-                <button
-                  type="button"
-                  disabled={mutatingRun}
-                  onClick={() => {
-                    setConfirmReset(false);
-                    onAbandonRun();
-                  }}
-                  className="px-2.5 py-1.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer"
-                >
-                  Confirmar Exclusão
-                </button>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-300">MODO AUGMENTS</span>
               </>
-            ) : (
-              <button
-                type="button"
-                disabled={mutatingRun || starting}
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Apagar Save</span>
-              </button>
             )}
-          </div>
-        </div>
-
-        {/* Barra de progresso dos 15 andares */}
-        <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
-          <div
-            className="h-full bg-[#38C8E8] transition-all"
-            style={{ width: `${Math.max(4, progressPercent)}%` }}
-          />
-        </div>
-
-        {/* HUD de Augments ativos na fase Ready */}
-        {isAugmentsMode && (
-          <div className="pt-2 border-t border-[#1D2430]">
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
+              <Coins className="w-3.5 h-3.5" />
+              <span>{activeRun.coins ?? 0} moedas</span>
+            </span>
+          </>
+        }
+        subtitle={
+          <>
+            <span>
+              {(() => {
+                const sectorName =
+                  boss?.sectorName ||
+                  mapNodes.find((n) => n.floor === activeRun.currentFloor)?.sectorName ||
+                  '';
+                return sectorName
+                  ? `${sectorName} · ${activeRun.floorsCleared} vitórias nesta run`
+                  : `${activeRun.floorsCleared} vitórias nesta run`;
+              })()}
+            </span>
+            {(activeRun.dateLabel || weekly) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  className={`font-mono ${
+                    activeRun.isToday === false ? 'text-amber-300' : 'text-[#6E7C8C]'
+                  }`}
+                >
+                  {activeRun.isToday === false
+                    ? `Save de ${activeRun.dateLabel} · ${activeRun.themeName || ''}`
+                    : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel}) · ${activeRun.themeName || weekly?.themeName || ''}`}
+                </span>
+              </>
+            )}
+          </>
+        }
+        progressPercent={progressPercent}
+        savesCount={savesCount}
+        maxSaves={maxSaves}
+        mutatingRun={mutatingRun}
+        starting={starting}
+        confirmReset={confirmReset}
+        onSetConfirmReset={setConfirmReset}
+        onPauseRun={onPauseRun}
+        onAbandonRun={onAbandonRun}
+        footer={
+          isAugmentsMode ? (
             <ActiveAugmentsStrip
               augments={activeRun.activeAugments || []}
               currentFloor={activeRun.currentFloor}
             />
-          </div>
-        )}
-      </section>
+          ) : undefined
+        }
+      />
 
-      {/* Aviso do último Augment aplicado */}
       {isAugmentsMode && activeRun.lastAugmentNotice && (
         <div className="rounded border border-[#38C8E8]/35 bg-[#0E1822] px-4 py-3 flex items-center gap-2.5 text-xs text-[#D7DFE8]">
           <Sparkles className="w-4 h-4 text-[#38C8E8] shrink-0" />
@@ -2445,7 +1385,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         </div>
       )}
 
-      {/* Evolução opcional disponível na tela de preparação (ex: disparada por Augment) */}
       {hasReadyPendingBranch && (
         <section className="gls-panel border border-[#38C8E8]/55 p-4 sm:p-5 space-y-4">
           <div className="space-y-1">
@@ -2565,48 +1504,74 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Coluna lateral: Mapa Vertical com Batalhas e Momentos de Loja */}
-        <div className="lg:col-span-3">
-          <TowerRouteMap
-            mapNodes={mapNodes}
-            currentFloor={activeRun.currentFloor}
-            totalFloors={activeRun.totalFloors}
-            floorsCleared={activeRun.floorsCleared}
-            enemyOptions={enemyOptions}
-            selectedDivision={selectedShopDivision}
-            onSelectTier={onSelectEnemy}
-            interactive
-          />
-        </div>
+      {/* Abas verticais à ESQUERDA + Aba de Combate em foco com grafo detalhado */}
+      <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
+        <TowerTabRail
+          tabs={readyTabs}
+          activeTab={readyViewTab}
+          onSelectTab={(tabId) => {
+            if (tabId === 'time' || tabId === 'combate') {
+              setActiveHubTab(tabId);
+            }
+          }}
+          resolvedCount={5}
+          totalSteps={5}
+          isRewardPhase={false}
+        />
 
-        {/* Coluna principal: Escolha de 3 inimigos + Equipe do Jogador */}
-        <div className="lg:col-span-9 space-y-4">
-          <TowerEnemyPicker
-            floor={activeRun.currentFloor}
-            totalFloors={activeRun.totalFloors}
-            format={activeRun.format}
-            partySize={activeRun.party.length}
-            options={enemyOptions}
-            selectedTier={activeRun.selectedEnemyTier ?? null}
-            itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
-            itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
-            onSelectTier={onSelectEnemy}
-            onStartBattle={onStartBattle}
-            starting={starting}
-            mutatingRun={mutatingRun}
-          />
-
-          <section className="gls-panel p-4 sm:p-5">
+        {readyViewTab === 'time' ? (
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
             <TowerPartySummaryGrid
               party={activeRun.party}
               format={activeRun.format}
-              columns={2}
+              columns={3}
+              enableItemSwap={activeRun.party.length >= 2}
+              enableInventoryActions={Boolean(onManageInventory)}
+              inventoryFull={inventoryFullReady}
+              mutatingRun={mutatingRun}
+              onSwapItems={onSwapPartyItems}
+              onStoreItem={
+                onManageInventory
+                  ? (partyIndex) => onManageInventory({ action: 'store', partyIndex })
+                  : undefined
+              }
               headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-              headerSubtitle="Evoluções são opcionais após vitórias · Species & Item Clause ativos."
+              headerSubtitle="Inspecione atributos, troque itens gratuitamente ou volte para a aba Combate."
             />
-          </section>
-        </div>
+          </main>
+        ) : (
+          <main
+            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start min-w-0"
+            data-testid="tower-focused-combat-view"
+          >
+            <TowerRouteMap
+              mapNodes={mapNodes}
+              currentFloor={activeRun.currentFloor}
+              totalFloors={activeRun.totalFloors}
+              floorsCleared={activeRun.floorsCleared}
+              enemyOptions={enemyOptions}
+              selectedDivision={selectedShopDivision}
+              onSelectTier={onSelectEnemy}
+              interactive
+              variant="detailed"
+            />
+
+            <TowerEnemyPicker
+              floor={activeRun.currentFloor}
+              totalFloors={activeRun.totalFloors}
+              format={activeRun.format}
+              partySize={activeRun.party.length}
+              options={enemyOptions}
+              selectedTier={activeRun.selectedEnemyTier ?? null}
+              itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
+              itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
+              onSelectTier={onSelectEnemy}
+              onStartBattle={onStartBattle}
+              starting={starting}
+              mutatingRun={mutatingRun}
+            />
+          </main>
+        )}
       </div>
     </div>
   );

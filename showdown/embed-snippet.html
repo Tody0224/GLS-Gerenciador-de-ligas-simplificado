@@ -941,8 +941,10 @@
               continue;
             }
 
-            if (line.startsWith('|win|')) {
-              const winnerName = line.split('|')[2]?.trim() || '';
+            if (line.startsWith('|win|') || line.startsWith('|tie|')) {
+              const winnerName = line.startsWith('|win|')
+                ? line.split('|')[2]?.trim() || ''
+                : '';
               const roomKey = activeBattleRoomId || `game-${gameNumber}`;
               if (!finishedRooms.has(roomKey)) {
                 finishedRooms.add(roomKey);

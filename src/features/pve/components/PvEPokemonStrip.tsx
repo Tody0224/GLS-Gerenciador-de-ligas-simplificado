@@ -35,12 +35,24 @@ export const PvEPokemonStrip: React.FC<PvEPokemonStripProps> = ({
         const candidates = getPvESpriteCandidates(mon.dexNum, mon.spriteId, mon.species);
         const step = spriteStepByKey[key] ?? 0;
         const spriteUrl = candidates[step] ?? null;
+        const isMega = Boolean(mon.isMegaHolder);
         return (
           <div
             key={key}
-            className="border border-[#28313C] bg-[#0B0E14] rounded px-2.5 py-2 flex items-center gap-2 min-w-0"
+            className={`border bg-[#0B0E14] rounded px-2.5 py-2 flex items-center gap-2 min-w-0 ${
+              isMega ? 'border-fuchsia-500/45' : 'border-[#28313C]'
+            }`}
+            title={
+              isMega && mon.megaFormSpecies
+                ? `${mon.species} · ${mon.item} → ${mon.megaFormSpecies}`
+                : undefined
+            }
           >
-            <div className="w-11 h-11 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden p-0.5">
+            <div
+              className={`w-11 h-11 shrink-0 rounded bg-[#141A24] border flex items-center justify-center overflow-hidden p-0.5 ${
+                isMega ? 'border-fuchsia-500/40' : 'border-[#222B36]'
+              }`}
+            >
               {spriteUrl ? (
                 <img
                   src={spriteUrl}
@@ -62,12 +74,26 @@ export const PvEPokemonStrip: React.FC<PvEPokemonStripProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[#F0F2F5] truncate" title={mon.species}>
-                {mon.species}
+              <div className="flex items-center justify-between gap-1.5 min-w-0">
+                <div className="text-xs font-semibold text-[#F0F2F5] truncate" title={mon.species}>
+                  {mon.species}
+                </div>
+                {isMega && (
+                  <span
+                    className="text-[9px] font-mono font-bold uppercase tracking-[0.04em] text-fuchsia-300 shrink-0"
+                    title={mon.megaFormSpecies ? `Mega Evolui → ${mon.megaFormSpecies}` : 'Mega Pedra'}
+                  >
+                    MEGA
+                  </span>
+                )}
               </div>
               {detailed ? (
                 <>
-                  <div className="text-[11px] text-[#8793A1] flex items-center gap-1 min-w-0">
+                  <div
+                    className={`text-[11px] flex items-center gap-1 min-w-0 ${
+                      isMega ? 'text-fuchsia-200' : 'text-[#8793A1]'
+                    }`}
+                  >
                     {mon.item && (
                       <ItemSprite
                         name={mon.item}

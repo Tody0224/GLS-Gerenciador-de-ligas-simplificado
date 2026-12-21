@@ -38,7 +38,7 @@ function st(
   });
 }
 
-export function buildExtraRoguelikeLinesBatch3({ makeStage }) {
+export function buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage }) {
   const S = (...args) => st(makeStage, ...args);
 
   return [
@@ -422,6 +422,54 @@ export function buildExtraRoguelikeLinesBatch3({ makeStage }) {
         S('Dugtrio-Alola', 'Tangling Hair', 'Jolly', EV_PHYS_FAST, 'Focus Sash', 'Focus Sash',
           ['Earthquake', 'Iron Head', 'Stone Edge', 'Sucker Punch'],
           ['Stomping Tantrum', 'Iron Head', 'Rock Slide', 'Sucker Punch']),
+      ],
+    },
+
+    // ================= SIGNATURE ITEM LINES =================
+    {
+      lineId: 'cubone',
+      role: 'physical',
+      stages: [
+        S('Cubone', 'Rock Head', 'Adamant', EV_PHYS_BULKY, 'Eviolite', 'Eviolite',
+          ['Earthquake', 'Knock Off', 'Rock Slide', 'Stealth Rock'],
+          ['Stomping Tantrum', 'Knock Off', 'Rock Slide', 'Icy Wind']),
+        makeBranchedStage('marowak', {
+          marowak: S('Marowak', 'Rock Head', 'Adamant', EV_PHYS_BULKY, 'Thick Club', 'Thick Club',
+            ['Earthquake', 'Knock Off', 'Rock Slide', 'Double-Edge'],
+            ['Stomping Tantrum', 'Knock Off', 'Rock Slide', 'Ice Beam']),
+          'marowak-alola': S('Marowak-Alola', 'Rock Head', 'Adamant', EV_PHYS_BULKY, 'Thick Club', 'Thick Club',
+            ['Flare Blitz', 'Poltergeist', 'Earthquake', 'Swords Dance'],
+            ['Flare Blitz', 'Poltergeist', 'Stomping Tantrum', 'Will-O-Wisp']),
+        }),
+      ],
+    },
+    {
+      lineId: 'farfetchd-galar',
+      role: 'physical',
+      stages: [
+        S("Farfetch'd-Galar", 'Scrappy', 'Adamant', EV_PHYS_FAST, 'Eviolite', 'Eviolite',
+          ['Close Combat', 'Knock Off', 'Brave Bird', 'Night Slash'],
+          ['Close Combat', 'Knock Off', 'Brave Bird', 'Brick Break']),
+        S("Sirfetch'd", 'Scrappy', 'Adamant', EV_PHYS_BULKY, 'Leek', 'Leek',
+          ['Close Combat', 'Leaf Blade', 'Knock Off', 'First Impression'],
+          ['Close Combat', 'Leaf Blade', 'Knock Off', 'Brave Bird']),
+      ],
+    },
+    {
+      lineId: 'clamperl',
+      role: 'special',
+      stages: [
+        S('Clamperl', 'Shell Armor', 'Modest', EV_SPEC_BULKY, 'Deep Sea Tooth', 'Deep Sea Tooth',
+          ['Surf', 'Ice Beam', 'Shell Smash', 'Substitute'],
+          ['Muddy Water', 'Ice Beam', 'Icy Wind', 'Shell Smash']),
+        makeBranchedStage('gorebyss', {
+          huntail: S('Huntail', 'Swift Swim', 'Adamant', EV_PHYS_FAST, 'White Herb', 'Sitrus Berry',
+            ['Shell Smash', 'Waterfall', 'Ice Fang', 'Crunch'],
+            ['Waterfall', 'Ice Fang', 'Crunch', 'Sucker Punch']),
+          gorebyss: S('Gorebyss', 'Swift Swim', 'Modest', EV_SPEC_FAST, 'White Herb', 'Focus Sash',
+            ['Shell Smash', 'Hydro Pump', 'Ice Beam', 'Shadow Ball'],
+            ['Surf', 'Ice Beam', 'Shadow Ball', 'Icy Wind']),
+        }),
       ],
     },
   ];

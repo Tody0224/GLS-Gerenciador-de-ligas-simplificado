@@ -2036,11 +2036,14 @@ const SAFE_UNIQUE_ITEMS = [
   'Shuca Berry',
 ];
 
+export const TOWER_ITEMLESS_SENTINEL = '__none__';
+
 export const TOWER_SHOP_COSTS = {
   itemSwap: 70,
   moveSwap: 90,
   abilitySwap: 80,
   megaStone: 140,
+  signatureItem: 95,
 };
 
 export const TOWER_SHOP_ITEMS = [
@@ -2142,7 +2145,160 @@ const MEGA_STONE_BY_ID = new Map(TOWER_MEGA_STONES.map((st) => [Dex.toID(st.name
 
 export function getTowerMegaStoneByName(stoneName) {
   if (!stoneName) return null;
-  return MEGA_STONE_BY_ID.get(Dex.toID(stoneName)) || null;
+  const cached = MEGA_STONE_BY_ID.get(Dex.toID(stoneName));
+  if (cached) return cached;
+  const item = Dex.items.get(stoneName);
+  if (!item?.exists || !item.megaStone || typeof item.megaStone !== 'object') return null;
+  const entries = Object.entries(item.megaStone);
+  if (entries.length === 0) return null;
+  const [baseSpecies, megaFormSpecies] = entries[0];
+  const spMega = Dex.species.get(megaFormSpecies);
+  if (!spMega?.exists) return null;
+  return {
+    name: item.name,
+    category: 'Mega Pedra',
+    isMegaStone: true,
+    megaTargetSpecies: baseSpecies,
+    megaFormSpecies: spMega.name,
+    megaTypes: Array.isArray(spMega.types) ? spMega.types : ['Normal'],
+    megaAbility: spMega.abilities?.[0] || 'Mega',
+    megaDexNum: spMega.num || 0,
+    megaSpriteId:
+      spMega.spriteid || spMega.name.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+    description: `Permite Mega Evoluir ${baseSpecies} → ${spMega.name} (${spMega.abilities?.[0] || 'Mega'}) em batalha.`,
+  };
+}
+
+export function findBossMegaStoneForSpecies(speciesName) {
+  if (!speciesName) return null;
+  const targetId = Dex.toID(speciesName);
+  const direct = TOWER_MEGA_STONES.find((st) => Dex.toID(st.megaTargetSpecies) === targetId);
+  if (direct) return direct;
+  for (const item of Dex.items.all()) {
+    if (!item?.exists || !item.megaStone || typeof item.megaStone !== 'object') continue;
+    for (const [baseSp, megaFormSp] of Object.entries(item.megaStone)) {
+      if (Dex.toID(baseSp) === targetId) {
+        const spMega = Dex.species.get(megaFormSp);
+        if (!spMega?.exists) continue;
+        return {
+          name: item.name,
+          category: 'Mega Pedra',
+          isMegaStone: true,
+          megaTargetSpecies: baseSp,
+          megaFormSpecies: spMega.name,
+          megaTypes: Array.isArray(spMega.types) ? spMega.types : ['Normal'],
+          megaAbility: spMega.abilities?.[0] || 'Mega',
+          megaDexNum: spMega.num || 0,
+          megaSpriteId:
+            spMega.spriteid || spMega.name.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+          description: `Permite Mega Evoluir ${baseSp} → ${spMega.name}.`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+export const TOWER_SIGNATURE_ITEMS = [
+  {
+    name: 'Light Ball',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Pikachu'],
+    description: 'Item assinatura de Pikachu: dobra Ataque e Ataque Especial em batalha.',
+  },
+  {
+    name: 'Thick Club',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Cubone', 'Marowak', 'Marowak-Alola'],
+    description: 'Item assinatura da linha Cubone/Marowak: dobra o Ataque físico.',
+  },
+  {
+    name: 'Leek',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ["Farfetch'd", "Farfetch'd-Galar", "Sirfetch'd"],
+    description: "Item assinatura de Farfetch'd e Sirfetch'd: +2 estágios de acerto crítico.",
+  },
+  {
+    name: 'Lucky Punch',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Chansey'],
+    description: 'Item assinatura de Chansey: +2 estágios de acerto crítico.',
+  },
+  {
+    name: 'Deep Sea Tooth',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Clamperl'],
+    description: 'Item assinatura de Clamperl: dobra o Ataque Especial.',
+  },
+  {
+    name: 'Deep Sea Scale',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Clamperl'],
+    description: 'Item assinatura de Clamperl: dobra a Defesa Especial.',
+  },
+  {
+    name: 'Toxic Orb',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Shroomish', 'Breloom', 'Gliscor'],
+    description: 'Orbe assinatura de Poison Heal: ativa envenenamento para sustentar HP e imunidade a outros status.',
+  },
+  {
+    name: 'Flame Orb',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Timburr', 'Gurdurr', 'Conkeldurr', 'Teddiursa', 'Ursaring', 'Ursaluna', 'Makuhita', 'Hariyama', 'Milotic', 'Flareon', 'Drifblim', 'Luxray'],
+    description: 'Orbe assinatura de Guts / Marvel Scale / Flare Boost: ativa boost ofensivo ou defensivo no usuário.',
+  },
+];
+
+const SIGNATURE_ITEM_BY_ID = new Map(TOWER_SIGNATURE_ITEMS.map((it) => [Dex.toID(it.name), it]));
+
+export function getTowerSignatureItemByName(itemName) {
+  if (!itemName) return null;
+  return SIGNATURE_ITEM_BY_ID.get(Dex.toID(itemName)) || null;
+}
+
+export function isSignatureItemCompatibleWithMember(member, itemName, format = 'singles') {
+  const sig = getTowerSignatureItemByName(itemName);
+  if (!sig || !member) {
+    return { compatible: false, readyNow: false, signatureItem: null, matchedSpecies: null };
+  }
+  const { currentSpecies, possibleSpecies } = getMemberPossibleTargetSpecies(member, format);
+  const targetIds = new Set(sig.targetSpecies.map((s) => Dex.toID(s)));
+  const readyNow = Boolean(currentSpecies && targetIds.has(Dex.toID(currentSpecies)));
+  let matchedSpecies = readyNow ? currentSpecies : null;
+  let compatible = readyNow;
+  if (!compatible) {
+    for (const spName of possibleSpecies) {
+      if (targetIds.has(Dex.toID(spName))) {
+        compatible = true;
+        matchedSpecies = spName;
+        break;
+      }
+    }
+  }
+  return {
+    compatible,
+    readyNow,
+    signatureItem: sig,
+    matchedSpecies,
+    targetSpecies: sig.targetSpecies,
+  };
 }
 
 function getMemberPossibleTargetSpecies(member, format = 'singles') {
@@ -2194,12 +2350,42 @@ export function rollTowerMegaEventForFloor({
   floorsCleared = 0,
   format = 'singles',
   party = [],
+  inventoryItems = [],
   count = 3,
   forceActive = false,
 } = {}) {
   const cleared = Math.max(0, Number(floorsCleared) || 0);
   const floor = Math.max(1, Number(floorNumber) || 1);
-  if (!forceActive && cleared < 2 && floor < 3) {
+
+  const ownedItemIds = new Set();
+  for (const m of party || []) {
+    const built = getBuildForMember(m, format);
+    if (built?.item) ownedItemIds.add(Dex.toID(built.item));
+  }
+  for (const invItem of inventoryItems || []) {
+    if (invItem) ownedItemIds.add(Dex.toID(invItem));
+  }
+
+  const partyMatchingSignatureItems = [];
+  const seenSigNames = new Set();
+  for (const sig of TOWER_SIGNATURE_ITEMS) {
+    if (ownedItemIds.has(Dex.toID(sig.name))) continue;
+    const matchMember = (party || []).find(
+      (m) => isSignatureItemCompatibleWithMember(m, sig.name, format).compatible
+    );
+    if (matchMember && !seenSigNames.has(sig.name)) {
+      seenSigNames.add(sig.name);
+      const compat = isSignatureItemCompatibleWithMember(matchMember, sig.name, format);
+      partyMatchingSignatureItems.push({
+        ...sig,
+        isMegaStone: false,
+        signatureTargetSpecies: sig.targetSpecies,
+        signatureMatchSpecies: compat.matchedSpecies || sig.targetSpecies[0],
+      });
+    }
+  }
+
+  if (!forceActive && cleared < 2 && floor < 3 && partyMatchingSignatureItems.length === 0) {
     return {
       active: false,
       title: 'Mercado Mega',
@@ -2208,30 +2394,27 @@ export function rollTowerMegaEventForFloor({
     };
   }
 
-  const heldIds = new Set();
   const partyMatchingStones = [];
   const seenPartyStoneNames = new Set();
 
-  for (const m of party || []) {
-    const built = getBuildForMember(m, format);
-    if (built?.item) heldIds.add(Dex.toID(built.item));
-  }
-
   for (const stone of TOWER_MEGA_STONES) {
-    if (heldIds.has(Dex.toID(stone.name))) continue;
+    if (ownedItemIds.has(Dex.toID(stone.name))) continue;
     const hasMatch = (party || []).some(
       (m) => isMegaStoneCompatibleWithMember(m, stone.name, format).compatible
     );
     if (hasMatch && !seenPartyStoneNames.has(stone.name)) {
       seenPartyStoneNames.add(stone.name);
-      partyMatchingStones.push(stone);
+      partyMatchingStones.push({ ...stone, isSignatureItem: false });
     }
   }
 
   const isMilestoneShop = cleared === 5 || cleared === 10;
   const triggerRng = createSeededRng(hashSeed(`mega-event-trigger:${seedKey}:f${floor}:c${cleared}`));
-  const triggerChance = partyMatchingStones.length > 0 ? 0.45 : 0.3;
-  const active = Boolean(forceActive || isMilestoneShop || triggerRng() < triggerChance);
+  const triggerChance =
+    partyMatchingStones.length > 0 || partyMatchingSignatureItems.length > 0 ? 0.55 : 0.3;
+  const active = Boolean(
+    forceActive || isMilestoneShop || triggerRng() < triggerChance
+  );
 
   if (!active) {
     return {
@@ -2252,37 +2435,60 @@ export function rollTowerMegaEventForFloor({
     return copy;
   };
 
+  const hasSignatureSlot = partyMatchingSignatureItems.length > 0 && count >= 2;
+  const megaSlotsTarget = hasSignatureSlot ? Math.max(1, count - 1) : count;
+
   const picked = [];
   const usedNames = new Set();
   const usedTargetSpecies = new Set();
 
   // Prioriza Mega Pedras compatíveis com a equipe atual do jogador (incluindo pré-evoluções)
   for (const st of shuffle(partyMatchingStones)) {
-    if (picked.length >= count) break;
+    if (picked.length >= megaSlotsTarget) break;
     if (usedNames.has(st.name)) continue;
     picked.push(st);
     usedNames.add(st.name);
     usedTargetSpecies.add(st.megaTargetSpecies);
   }
 
-  // Completa a vitrine com outras Mega Pedras icônicas do catálogo
+  // Completa os slots de Mega Pedra com opções do catálogo
   const remainingPool = shuffle(
-    TOWER_MEGA_STONES.filter((st) => !usedNames.has(st.name) && !heldIds.has(Dex.toID(st.name)))
+    TOWER_MEGA_STONES.filter((st) => !usedNames.has(st.name) && !ownedItemIds.has(Dex.toID(st.name)))
   );
   for (const st of remainingPool) {
-    if (picked.length >= count) break;
-    if (usedTargetSpecies.has(st.megaTargetSpecies) && remainingPool.length > count) continue;
-    picked.push(st);
+    if (picked.length >= megaSlotsTarget) break;
+    if (usedTargetSpecies.has(st.megaTargetSpecies) && remainingPool.length > megaSlotsTarget) continue;
+    picked.push({ ...st, isSignatureItem: false });
     usedNames.add(st.name);
     usedTargetSpecies.add(st.megaTargetSpecies);
   }
+
+  // Se houver item assinatura compatível com algum Pokémon do time, substitui 1 slot da loja de Mega por ele
+  if (hasSignatureSlot) {
+    const shuffledSigs = shuffle(partyMatchingSignatureItems);
+    const sigPick = shuffledSigs.find((it) => !usedNames.has(it.name));
+    if (sigPick) {
+      picked.push(sigPick);
+      usedNames.add(sigPick.name);
+    }
+  }
+
+  while (picked.length < count) {
+    const extraMega = remainingPool.find((st) => !usedNames.has(st.name));
+    if (!extraMega) break;
+    picked.push({ ...extraMega, isSignatureItem: false });
+    usedNames.add(extraMega.name);
+  }
+
+  const hasSigInResult = picked.some((it) => it.isSignatureItem);
 
   return {
     active: true,
     isMilestoneSpecial: isMilestoneShop,
     title: isMilestoneShop ? 'Evento Especial de Marco · Mercado Mega' : 'Evento Especial · Mercado Mega',
-    subtitle:
-      partyMatchingStones.length > 0
+    subtitle: hasSigInResult
+      ? 'Mega Pedras e um Item Assinatura compatível com a sua equipe apareceram neste andar!'
+      : partyMatchingStones.length > 0
         ? 'Mega Pedras raras apareceram na loja de moedas — compatíveis com Pokémon da sua equipe!'
         : 'Mega Pedras raras apareceram na loja de moedas neste andar! Recrute ou evolua o Pokémon compatível para Mega Evoluir em batalha.',
     items: picked,
@@ -2453,6 +2659,98 @@ export function rollBonusShopDivision(seedKey = '', excludeDivision = null, item
   const pool = distinct.length > 0 ? distinct : allowed.length > 0 ? allowed : ['moves'];
   const idx = hashSeed(`bonus-shop-div:${seedKey}`) % pool.length;
   return pool[idx] || pool[0];
+}
+
+export const TOWER_PATH_MODIFIERS = [
+  {
+    id: 'standard_path',
+    gainLabel: '',
+    limitationLabel: '',
+    effects: {},
+  },
+];
+
+const TOWER_ROUTE_BRANCH_PATTERNS = [
+  [[0, 1], [0, 2], [1, 2]],
+  [[0, 2], [0, 1], [1, 2]],
+  [[1, 2], [0, 2], [0, 1]],
+  [[0, 1], [1, 2], [0, 2]],
+];
+
+export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
+  const floors = Math.max(1, Number(totalFloors) || 15);
+  const assignmentsByFloor = new Map();
+  for (let f = 1; f <= floors; f++) {
+    assignmentsByFloor.set(f, getFloorShopDivisionAssignments(seedKey, f));
+  }
+
+  const graph = [];
+  for (let f = 1; f <= floors; f++) {
+    const assignments = assignmentsByFloor.get(f) || [];
+    const nextAssignments = f < floors ? assignmentsByFloor.get(f + 1) || [] : [];
+    const patIdx =
+      hashSeed(`route-branch-pattern:${seedKey}:f${f}`) % TOWER_ROUTE_BRANCH_PATTERNS.length;
+    const pattern = TOWER_ROUTE_BRANCH_PATTERNS[patIdx] || TOWER_ROUTE_BRANCH_PATTERNS[0];
+    const modRng = createSeededRng(hashSeed(`route-mods:${seedKey}:f${f}`));
+
+    // Sorteia 3 modificadores distintos para os 3 caminhos do andar (sem bloquear Itens na rota de Itens)
+    const usedModIds = new Set();
+    const laneNodes = assignments.map((assign, laneIdx) => {
+      const eligibleMods = TOWER_PATH_MODIFIERS.filter(
+        (m) =>
+          !usedModIds.has(m.id) &&
+          (!Array.isArray(m.disallowForDivisions) || !m.disallowForDivisions.includes(assign.division))
+      );
+      const pool = eligibleMods.length > 0 ? eligibleMods : TOWER_PATH_MODIFIERS;
+      const pickedMod = pool[Math.floor(modRng() * pool.length)] || pool[0];
+      usedModIds.add(pickedMod.id);
+
+      const nextLanes = f < floors ? (pattern[laneIdx] || [0, 1]).slice() : [];
+      const nextDivisions = nextLanes
+        .map((nIdx) => nextAssignments[nIdx]?.division)
+        .filter(Boolean);
+
+      return {
+        floor: f,
+        laneIndex: laneIdx,
+        division: assign.division,
+        label: assign.label,
+        shortLabel: assign.shortLabel,
+        tier: assign.tier,
+        modifierId: pickedMod.id,
+        gainLabel: pickedMod.gainLabel,
+        limitationLabel: pickedMod.limitationLabel,
+        modifiers: { ...pickedMod.effects },
+        nextLanes,
+        nextDivisions,
+      };
+    });
+
+    graph.push({
+      floor: f,
+      lanes: laneNodes,
+    });
+  }
+
+  return graph;
+}
+
+export function getRouteNodeForFloor(routeGraph = [], floorNumber = 1, divisionOrTier = {}) {
+  const floorRow = (routeGraph || []).find((row) => Number(row.floor) === Number(floorNumber));
+  if (!floorRow || !Array.isArray(floorRow.lanes)) return null;
+  if (typeof divisionOrTier?.laneIndex === 'number') {
+    const byLane = floorRow.lanes[divisionOrTier.laneIndex];
+    if (byLane) return byLane;
+  }
+  if (divisionOrTier?.division) {
+    const byDiv = floorRow.lanes.find((l) => l.division === divisionOrTier.division);
+    if (byDiv) return byDiv;
+  }
+  if (divisionOrTier?.tier) {
+    const byTier = floorRow.lanes.find((l) => l.tier === divisionOrTier.tier);
+    if (byTier) return byTier;
+  }
+  return floorRow.lanes[0] || null;
 }
 
 export function getTowerCoinsRewardForTier(floorNumber, isMilestone = false, tier = 'normal') {
@@ -2737,7 +3035,8 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
   const baseBuild = sets[setIdx] || sets[0];
   const isFinal = stageIdx >= line.stages.length - 1;
 
-  let item = member.customItem || baseBuild.item;
+  const isItemless = member.customItem === TOWER_ITEMLESS_SENTINEL;
+  let item = isItemless ? null : (member.customItem || baseBuild.item);
   if (item === 'Eviolite' && isFinal) {
     item = baseBuild.item === 'Eviolite' ? 'Sitrus Berry' : baseBuild.item;
   }
@@ -2748,7 +3047,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
   }
 
   if (options.forbidProtect || member.forbidProtect) {
-    moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item);
+    moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '');
   }
 
   // Assault Vest não permite golpes de Status — troca automaticamente para item seguro se houver conflito
@@ -3054,6 +3353,10 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
   const assignedItems = new Map();
 
   for (const entry of deduped) {
+    if (entry.member.customItem === TOWER_ITEMLESS_SENTINEL) {
+      assignedItems.set(entry.index, null);
+      continue;
+    }
     if (!entry.member.customItem) continue;
     const itemId = Dex.toID(entry.resolved.item);
     if (itemId && !usedItemIds.has(itemId)) {
@@ -3078,7 +3381,7 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
     member: entry.member,
     resolved: {
       ...entry.resolved,
-      item: assignedItems.get(entry.index) || entry.resolved.item,
+      item: assignedItems.has(entry.index) ? assignedItems.get(entry.index) : entry.resolved.item,
     },
   }));
 }
@@ -3248,7 +3551,9 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     spriteId: sp && sp.exists && sp.spriteid ? sp.spriteid : stage.species.toLowerCase().replace(/[^a-z0-9-]/g, ''),
     dexNum: sp && sp.exists ? sp.num : 0,
     types: sp && sp.exists && sp.types ? sp.types : ['Normal'],
-    item: options.overrideItem || resolved.item,
+    item: Object.prototype.hasOwnProperty.call(options, 'overrideItem')
+      ? options.overrideItem
+      : resolved.item,
     ability: resolved.ability,
     teraType: null,
     nature: effectiveNature,
@@ -3347,7 +3652,7 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
     const { stage } = resolved;
 
     const lines = [
-      `${stage.species} @ ${resolved.item}`,
+      resolved.item ? `${stage.species} @ ${resolved.item}` : stage.species,
       `Ability: ${resolved.ability}`,
     ];
     if (explicitLevelBase !== null) {
@@ -3657,6 +3962,7 @@ export function buildRoguelikeBossForFloor({
   explicitLevelBase = null,
   teamLevelBonus = 0,
   tier = 'normal',
+  allowMega = false,
 }) {
   const effectiveTier =
     tier === 'milestone'
@@ -3859,6 +4165,87 @@ export function buildRoguelikeBossForFloor({
     }
   }
 
+  // Mega Evoluções na Torre são EXCLUSIVAS de Chefes de Marco (allowMega: true)
+  let megaAce = null;
+  if (!allowMega) {
+    pickedMembers = pickedMembers.map((m) => {
+      if (m.customItem && getTowerMegaStoneByName(m.customItem)) {
+        return { ...m, customItem: null };
+      }
+      return m;
+    });
+  } else {
+    const findFinalMegaCandidate = (members) => {
+      for (let idx = 0; idx < members.length; idx++) {
+        const m = members[idx];
+        const line = getEvolutionLine(m.lineId);
+        if (!line) continue;
+        const maxIdx = line.stages.length - 1;
+        if ((Number(m.stageIndex) || 0) < maxIdx) continue;
+        const built = getBuildForMember(m, format, { forbidProtect: true });
+        if (!built) continue;
+        const stone = findBossMegaStoneForSpecies(built.stage.species);
+        if (stone) return { idx, stone, species: built.stage.species };
+      }
+      return null;
+    };
+
+    let candidate = findFinalMegaCandidate(pickedMembers);
+    if (!candidate) {
+      const megaLines = fullEnemyPool.filter((l) => {
+        if (usedLineIds.has(l.lineId) || usedDexKeys.has(getLineDexKey(l))) return false;
+        const maxIdx = l.stages.length - 1;
+        const branches = getStageBranches(l, maxIdx);
+        if (branches.length > 0) {
+          return branches.some((b) => Boolean(findBossMegaStoneForSpecies(b.stage.species)));
+        }
+        return Boolean(findBossMegaStoneForSpecies(l.stages[maxIdx]?.species));
+      });
+      if (megaLines.length > 0) {
+        const pickedMegaLine = megaLines[Math.floor(rng() * megaLines.length)];
+        const maxIdx = pickedMegaLine.stages.length - 1;
+        const branches = getStageBranches(pickedMegaLine, maxIdx);
+        let branchId = null;
+        if (branches.length > 0) {
+          const megaBranch = branches.find((b) => Boolean(findBossMegaStoneForSpecies(b.stage.species)));
+          branchId = megaBranch ? megaBranch.branchId : branches[0].branchId;
+        }
+        const replaceIdx = Math.max(
+          0,
+          pickedMembers.findIndex((m) => {
+            const l = getEvolutionLine(m.lineId);
+            return l && (Number(m.stageIndex) || 0) >= l.stages.length - 1;
+          })
+        );
+        pickedMembers = pickedMembers.map((m, idx) =>
+          idx === replaceIdx
+            ? {
+                lineId: pickedMegaLine.lineId,
+                stageIndex: maxIdx,
+                branchId,
+                setIndex: Math.floor(rng() * 2),
+                battlesWon: 0,
+                forbidProtect: true,
+              }
+            : m
+        );
+        candidate = findFinalMegaCandidate(pickedMembers);
+      }
+    }
+
+    if (candidate) {
+      pickedMembers = pickedMembers.map((m, idx) =>
+        idx === candidate.idx ? { ...m, customItem: candidate.stone.name } : m
+      );
+      megaAce = {
+        species: candidate.species,
+        stoneName: candidate.stone.name,
+        megaStone: candidate.stone.name,
+        megaFormSpecies: candidate.stone.megaFormSpecies,
+      };
+    }
+  }
+
   const effectiveTeamLevelBonus =
     explicitLevelBase !== null && floorNumber >= 6
       ? teamLevelBonus + tierConfig.levelDelta
@@ -3872,7 +4259,12 @@ export function buildRoguelikeBossForFloor({
     explicitLevelBase,
     teamLevelBonus: effectiveTeamLevelBonus,
   });
-  const summary = computeEnemyTeamSummary(pickedMembers, format, 6);
+  const baseSummary = computeEnemyTeamSummary(pickedMembers, format, 6);
+  const summary = {
+    ...baseSummary,
+    hasMegaAce: Boolean(megaAce),
+    megaAce,
+  };
 
   return {
     tier: effectiveTier,
@@ -3883,6 +4275,8 @@ export function buildRoguelikeBossForFloor({
     difficultyNote: tierConfig.difficultyNote,
     teamSize: pickedMembers.length,
     members: pickedMembers,
+    hasMegaAce: Boolean(megaAce),
+    megaAce,
     pokePasteText,
     preview,
     summary,

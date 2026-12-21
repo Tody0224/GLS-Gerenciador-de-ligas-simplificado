@@ -284,6 +284,7 @@ function createSideState() {
       tailwind: 0,
     },
     teraUsed: false,
+    megaUsed: false,
   };
 }
 
@@ -689,6 +690,22 @@ export class PvEBattleStateTracker {
         if (mon) {
           mon.teraTypeActive = parts[3] || '';
           this.getSide(slot.sideId).teraUsed = true;
+        }
+      } else if (cmd === '-mega') {
+        const slot = this.parseSlot(parts[2]);
+        if (!slot) continue;
+        const side = this.getSide(slot.sideId);
+        side.megaUsed = true;
+        const mon = this.getActiveMon(slot.sideId, slot.slotIdx);
+        if (mon) {
+          const megaSp = Dex.species.get(parts[3] || mon.species);
+          if (megaSp && megaSp.exists) {
+            mon.species = megaSp.name;
+            side.pokemon.set(toId(megaSp.name), mon);
+          }
+          if (parts[4]) {
+            mon.revealedItem = parts[4].trim();
+          }
         }
       } else if (cmd === '-ability') {
         const slot = this.parseSlot(parts[2]);
@@ -1399,20 +1416,40 @@ export class CompetitiveBattleAI {
     aiSideConditions,
     foeSideConditions,
     useTera = false,
+    useMega = false,
     isDoubles = false,
     allyMon = null,
     allyProtects = false,
   }) {
+    let effectiveAiMon = aiMon;
+    if (useMega && aiMon) {
+      const megaItem = Dex.items.get(toId(aiMon.item));
+      const megaFormName =
+        megaItem?.megaStone?.[aiMon.species] ||
+        (megaItem?.megaStone && typeof megaItem.megaStone === 'object'
+          ? Object.values(megaItem.megaStone)[0]
+          : null);
+      const megaSp = megaFormName ? Dex.species.get(megaFormName) : null;
+      if (megaSp && megaSp.exists) {
+        effectiveAiMon = {
+          ...aiMon,
+          species: megaSp.name,
+          ability: megaSp.abilities?.[0] || aiMon.ability,
+          stats: estimateSpeciesStats(megaSp.name, aiMon.level || 50),
+        };
+      }
+    }
+
     const moveId = toId(moveEntry.id || moveEntry.move);
     const move = Dex.moves.get(moveId);
-    const teraType = useTera ? aiMon.teraType : null;
+    const teraType = useTera ? effectiveAiMon.teraType : null;
     const foeStats = targetFoe ? estimateSpeciesStats(targetFoe.species, targetFoe.level) : null;
-    const aiSpeed = getEffectiveSpeed(aiMon, aiMon.stats, aiSideConditions, this.tracker);
+    const aiSpeed = getEffectiveSpeed(effectiveAiMon, effectiveAiMon.stats, aiSideConditions, this.tracker);
     const foeSpeed = targetFoe
       ? getEffectiveSpeed(targetFoe, foeStats, foeSideConditions, this.tracker)
       : 100;
 
-    let score = 0;
+    let score = useMega ? 24 : 0;
     const isStatusMove = Boolean(move && move.exists && move.category === 'Status');
     const meta = {
       type: 'move',
@@ -1420,6 +1457,7 @@ export class CompetitiveBattleAI {
       moveId,
       targetSlot: targetFoeSlot,
       useTera,
+      useMega,
       damageFrac: 0,
       koProb: 0,
       isProtect: PROTECT_MOVES.has(moveId),
@@ -1432,11 +1470,13 @@ export class CompetitiveBattleAI {
       hitsAlly: false,
     };
 
-    const attackerAbility = getKnownAbilityId(aiMon);
+    const activeActor = effectiveAiMon;
+
+    const attackerAbility = getKnownAbilityId(activeActor);
     const ignoresDefenderAbility = MOLD_BREAKER_ABILITIES.has(attackerAbility);
 
     // Fake Out only works on active turn 0
-    if (moveId === 'fakeout' && aiMon.activeTurns > 0) {
+    if (moveId === 'fakeout' && activeActor.activeTurns > 0) {
       return { score: -900, meta };
     }
 
@@ -1450,26 +1490,26 @@ export class CompetitiveBattleAI {
 
     // Protect evaluation
     if (PROTECT_MOVES.has(moveId)) {
-      if (aiMon.consecutiveProtects >= 1) return { score: -260, meta };
+      if (activeActor.consecutiveProtects >= 1) return { score: -260, meta };
       let maxThreat = 0;
       for (const { mon: foe } of foeMons) {
-        const inc = estimateBestFoeDamageFrac(foe, aiMon, aiMon.stats, aiSideConditions, this.tracker);
+        const inc = estimateBestFoeDamageFrac(foe, activeActor, activeActor.stats, aiSideConditions, this.tracker);
         if (inc.frac > maxThreat) maxThreat = inc.frac;
       }
       if (isDoubles) {
         // Protect em Doubles: útil sob ameaça real ou para evitar friendly-fire (ajustado no par)
-        score = maxThreat * 55 - 16;
+        score += maxThreat * 55 - 16;
       } else {
         // Em Singles, Protect só compensa com ganho concreto (Leftovers, stall de Toxic/Burn, Speed Boost)
         const hasResidualGain =
-          (toId(aiMon.item) === 'leftovers' && aiMon.hpFrac < 0.85) ||
+          (toId(activeActor.item) === 'leftovers' && activeActor.hpFrac < 0.85) ||
           attackerAbility === 'speedboost' ||
-          (attackerAbility === 'poisonheal' && (aiMon.status === 'psn' || aiMon.status === 'tox')) ||
+          (attackerAbility === 'poisonheal' && (activeActor.status === 'psn' || activeActor.status === 'tox')) ||
           foeMons.some(({ mon }) => mon.status === 'tox' || mon.status === 'brn');
-        score = hasResidualGain ? 18 + (aiMon.hpFrac < 0.6 ? 12 : 0) : -48;
+        score += hasResidualGain ? 18 + (activeActor.hpFrac < 0.6 ? 12 : 0) : -48;
       }
       if (isDoubles) {
-        if (toId(aiMon.item) === 'leftovers' && aiMon.hpFrac < 0.85) score += 10;
+        if (toId(activeActor.item) === 'leftovers' && activeActor.hpFrac < 0.85) score += 10;
         if (foeMons.some(({ mon }) => mon.status === 'tox' || mon.status === 'brn')) score += 12;
       }
       return { score, meta };
@@ -1495,8 +1535,8 @@ export class CompetitiveBattleAI {
           const fStats = estimateSpeciesStats(foe.species, foe.level);
           const est = estimateExpectedDamageFrac({
             moveId,
-            attacker: aiMon,
-            attackerStats: aiMon.stats,
+            attacker: activeActor,
+            attackerStats: activeActor.stats,
             defender: foe,
             defenderStats: fStats,
             defenderSideConditions: foeSideConditions,
@@ -1533,8 +1573,8 @@ export class CompetitiveBattleAI {
           if (allyAbil !== 'telepathy') {
             const allyEst = estimateExpectedDamageFrac({
               moveId,
-              attacker: aiMon,
-              attackerStats: aiMon.stats,
+              attacker: activeActor,
+              attackerStats: activeActor.stats,
               defender: allyMon,
               defenderStats: allyMon.stats,
               defenderSideConditions: aiSideConditions,
@@ -1570,8 +1610,8 @@ export class CompetitiveBattleAI {
 
         const est = estimateExpectedDamageFrac({
           moveId,
-          attacker: aiMon,
-          attackerStats: aiMon.stats,
+          attacker: activeActor,
+          attackerStats: activeActor.stats,
           defender: targetFoe,
           defenderStats: foeStats,
           defenderSideConditions: foeSideConditions,
@@ -1600,7 +1640,7 @@ export class CompetitiveBattleAI {
         }
 
         // Fake Out turn-1 disruption bonus (respeita Inner Focus / Shield Dust / Covert Cloak / Ghost)
-        if (moveId === 'fakeout' && aiMon.activeTurns === 0 && est.eff > 0) {
+        if (moveId === 'fakeout' && activeActor.activeTurns === 0 && est.eff > 0) {
           const targetAbil = getKnownAbilityId(targetFoe);
           const targetItem = !targetFoe.itemConsumed ? toId(targetFoe.revealedItem) : '';
           const flinchBlocked =
@@ -1633,7 +1673,7 @@ export class CompetitiveBattleAI {
       }
 
       // Recoil / self-drop mild discipline when not securing a KO
-      if (move.recoil && meta.koProb < 0.6 && aiMon.hpFrac < 0.45) {
+      if (move.recoil && meta.koProb < 0.6 && activeActor.hpFrac < 0.45) {
         score -= 16;
       }
       if (move.self?.boosts && meta.koProb < 0.5 && (move.self.boosts.spa || 0) <= -2) {
@@ -1642,7 +1682,7 @@ export class CompetitiveBattleAI {
     } else if (move && move.exists) {
       // Status / Utility moves
       const incoming = targetFoe
-        ? estimateBestFoeDamageFrac(targetFoe, aiMon, aiMon.stats, aiSideConditions, this.tracker)
+        ? estimateBestFoeDamageFrac(targetFoe, activeActor, activeActor.stats, aiSideConditions, this.tracker)
         : { frac: 0, koProb: 0 };
       const targetAbil = targetFoe ? getKnownAbilityId(targetFoe) : '';
       const targetTypes = targetFoe ? getEffectiveTypes(targetFoe) : [];
@@ -1864,10 +1904,11 @@ export class CompetitiveBattleAI {
     const aiSideConditions = this.tracker.getSide(this.side).conditions;
     const foeSideConditions = this.tracker.getSide(this.foeSide).conditions;
     const canTera = Boolean(activeSlot.canTerastallize) && !this.tracker.getSide(this.side).teraUsed;
+    const canMega = Boolean(activeSlot.canMegaEvo) && !this.tracker.getSide(this.side).megaUsed;
 
     const candidates = [];
 
-    // Legal moves (normal + Tera)
+    // Legal moves (normal + Tera + Mega)
     const moves = activeSlot.moves || [];
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
@@ -1884,6 +1925,7 @@ export class CompetitiveBattleAI {
         aiSideConditions,
         foeSideConditions,
         useTera: false,
+        useMega: false,
         isDoubles: false,
       });
 
@@ -1911,6 +1953,24 @@ export class CompetitiveBattleAI {
 
       candidates.push({ command: `move ${i + 1}`, score: adjustedScore });
 
+      if (canMega) {
+        const megaEval = this.evaluateMoveAction({
+          slotIndex: 0,
+          moveEntry: m,
+          moveIndex: i + 1,
+          aiMon,
+          targetFoe,
+          targetFoeSlot: 1,
+          foeMons,
+          aiSideConditions,
+          foeSideConditions,
+          useTera: false,
+          useMega: true,
+          isDoubles: false,
+        });
+        candidates.push({ command: `move ${i + 1} mega`, score: megaEval.score });
+      }
+
       if (canTera && Date.now() - startTime < this.profile.maxThinkMs) {
         const teraEval = this.evaluateMoveAction({
           slotIndex: 0,
@@ -1923,6 +1983,7 @@ export class CompetitiveBattleAI {
           aiSideConditions,
           foeSideConditions,
           useTera: true,
+          useMega: false,
           isDoubles: false,
         });
         candidates.push({ command: `move ${i + 1} terastallize`, score: teraEval.score });
@@ -1963,6 +2024,7 @@ export class CompetitiveBattleAI {
     aiSideConditions,
     foeSideConditions,
     canTera,
+    canMega = false,
   }) {
     const out = [];
     if (!activeSlot || !aiMon || aiMon.fainted) {
@@ -1998,6 +2060,7 @@ export class CompetitiveBattleAI {
             aiSideConditions,
             foeSideConditions,
             useTera: false,
+            useMega: false,
             isDoubles: true,
             allyMon,
           });
@@ -2006,6 +2069,28 @@ export class CompetitiveBattleAI {
             score: ev.score,
             meta: { ...ev.meta, isHelpingHand: moveId === 'helpinghand' },
           });
+          if (canMega) {
+            const megaEv = this.evaluateMoveAction({
+              slotIndex,
+              moveEntry: m,
+              moveIndex: i + 1,
+              aiMon,
+              targetFoe: foeMons[0]?.mon || null,
+              targetFoeSlot: allyTarget,
+              foeMons,
+              aiSideConditions,
+              foeSideConditions,
+              useTera: false,
+              useMega: true,
+              isDoubles: true,
+              allyMon,
+            });
+            out.push({
+              command: `move ${i + 1} ${allyTarget} mega`,
+              score: megaEv.score,
+              meta: { ...megaEv.meta, isHelpingHand: moveId === 'helpinghand' },
+            });
+          }
         }
         continue;
       }
@@ -2024,6 +2109,7 @@ export class CompetitiveBattleAI {
             aiSideConditions,
             foeSideConditions,
             useTera: false,
+            useMega: false,
             isDoubles: true,
             allyMon,
           });
@@ -2032,6 +2118,29 @@ export class CompetitiveBattleAI {
             score: ev.score,
             meta: { ...ev.meta, targetFoeIdx: fIdx },
           });
+
+          if (canMega) {
+            const megaEv = this.evaluateMoveAction({
+              slotIndex,
+              moveEntry: m,
+              moveIndex: i + 1,
+              aiMon,
+              targetFoe: foe,
+              targetFoeSlot: targetNum,
+              foeMons,
+              aiSideConditions,
+              foeSideConditions,
+              useTera: false,
+              useMega: true,
+              isDoubles: true,
+              allyMon,
+            });
+            out.push({
+              command: `move ${i + 1} ${targetNum} mega`,
+              score: megaEv.score,
+              meta: { ...megaEv.meta, targetFoeIdx: fIdx },
+            });
+          }
 
           if (canTera) {
             const teraEv = this.evaluateMoveAction({
@@ -2045,6 +2154,7 @@ export class CompetitiveBattleAI {
               aiSideConditions,
               foeSideConditions,
               useTera: true,
+              useMega: false,
               isDoubles: true,
               allyMon,
             });
@@ -2067,6 +2177,7 @@ export class CompetitiveBattleAI {
           aiSideConditions,
           foeSideConditions,
           useTera: false,
+          useMega: false,
           isDoubles: true,
           allyMon,
         });
@@ -2075,6 +2186,29 @@ export class CompetitiveBattleAI {
           score: ev.score,
           meta: ev.meta,
         });
+
+        if (canMega) {
+          const megaEv = this.evaluateMoveAction({
+            slotIndex,
+            moveEntry: m,
+            moveIndex: i + 1,
+            aiMon,
+            targetFoe: foeMons[0]?.mon || null,
+            targetFoeSlot: null,
+            foeMons,
+            aiSideConditions,
+            foeSideConditions,
+            useTera: false,
+            useMega: true,
+            isDoubles: true,
+            allyMon,
+          });
+          out.push({
+            command: `move ${i + 1} mega`,
+            score: megaEv.score,
+            meta: megaEv.meta,
+          });
+        }
 
         if (canTera && move && move.category !== 'Status') {
           const teraEv = this.evaluateMoveAction({
@@ -2088,6 +2222,7 @@ export class CompetitiveBattleAI {
             aiSideConditions,
             foeSideConditions,
             useTera: true,
+            useMega: false,
             isDoubles: true,
             allyMon,
           });
@@ -2107,7 +2242,7 @@ export class CompetitiveBattleAI {
         out.push({
           command: `switch ${bench.slotNum}`,
           score: swScore,
-          meta: { type: 'switch', switchSlot: bench.slotNum, useTera: false },
+          meta: { type: 'switch', switchSlot: bench.slotNum, useTera: false, useMega: false },
         });
       }
     }
@@ -2132,6 +2267,7 @@ export class CompetitiveBattleAI {
     const aiSideConditions = this.tracker.getSide(this.side).conditions;
     const foeSideConditions = this.tracker.getSide(this.foeSide).conditions;
     const teraAvailable = !this.tracker.getSide(this.side).teraUsed;
+    const megaAvailable = !this.tracker.getSide(this.side).megaUsed;
 
     const candsA = this.buildDoublesSlotCandidates({
       slotIndex: 0,
@@ -2143,6 +2279,7 @@ export class CompetitiveBattleAI {
       aiSideConditions,
       foeSideConditions,
       canTera: teraAvailable && Boolean(slotA?.canTerastallize),
+      canMega: megaAvailable && Boolean(slotA?.canMegaEvo),
     });
 
     const candsB = this.buildDoublesSlotCandidates({
@@ -2155,6 +2292,7 @@ export class CompetitiveBattleAI {
       aiSideConditions,
       foeSideConditions,
       canTera: teraAvailable && Boolean(slotB?.canTerastallize),
+      canMega: megaAvailable && Boolean(slotB?.canMegaEvo),
     });
 
     const pairs = [];
@@ -2165,6 +2303,8 @@ export class CompetitiveBattleAI {
 
         // Illegal joint combinations
         if (a.meta.useTera && b.meta.useTera) continue;
+        if (a.meta.useMega && b.meta.useMega) continue;
+        if ((a.meta.useMega && a.meta.useTera) || (b.meta.useMega && b.meta.useTera)) continue;
         if (a.meta.type === 'switch' && b.meta.type === 'switch' && a.meta.switchSlot === b.meta.switchSlot) {
           continue;
         }

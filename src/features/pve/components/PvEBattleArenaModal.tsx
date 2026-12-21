@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Coins,
   Flame,
+  Gift,
+  GitBranch,
+  Loader2,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -14,13 +18,68 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { PvEActiveSession, PvEResultSummary } from '../../../domain/models/pve';
+import {
+  PvEActiveSession,
+  PvEResultSummary,
+  PvERoguelikeRun,
+  PvEShopDivision,
+} from '../../../domain/models/pve';
+import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GlsGeoLoader } from '../../../components/gls';
+import { ItemSprite } from '../../../components/pokemon/ItemSprite';
+import { TypeBadge } from '../../../components/pokemon/TypeBadge';
+
+const DIVISION_LABELS: Record<PvEShopDivision, string> = {
+  items: 'Loja de Itens',
+  moves: 'Dojo de Golpes',
+  abilities: 'Laboratório de Habilidades',
+};
+
+const PostBattleSprite: React.FC<{
+  dexNum: number;
+  species: string;
+  spriteId?: string;
+}> = ({ dexNum, species, spriteId }) => {
+  const candidates = useMemo(
+    () => getPvESpriteCandidates(dexNum, spriteId, species),
+    [dexNum, spriteId, species]
+  );
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    setStep(0);
+  }, [dexNum, spriteId, species]);
+
+  const url = candidates[step] ?? null;
+
+  return (
+    <div className="w-12 h-12 shrink-0 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center overflow-hidden p-0.5">
+      {url ? (
+        <img
+          src={url}
+          alt={species}
+          loading="lazy"
+          className="w-full h-full object-contain"
+          onError={() => setStep((prev) => prev + 1)}
+        />
+      ) : (
+        <span className="font-mono text-xs font-semibold text-[#8793A1]">
+          {species.slice(0, 3).toUpperCase()}
+        </span>
+      )}
+    </div>
+  );
+};
 
 interface PvEBattleArenaModalProps {
   session: PvEActiveSession;
   authToken?: string;
+  towerRun?: PvERoguelikeRun | null;
+  mutatingTowerRun?: boolean;
+  onPickTowerChoice?: (params: {
+    choiceId?: string;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
   onClose: (forfeitIfActive: boolean) => void;
   onRetry: () => void;
   onBattleCompleted: () => void;
@@ -29,6 +88,9 @@ interface PvEBattleArenaModalProps {
 export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   session,
   authToken,
+  towerRun = null,
+  mutatingTowerRun = false,
+  onPickTowerChoice,
   onClose,
   onRetry,
   onBattleCompleted,
@@ -38,17 +100,56 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   const [isExpanded, setIsExpanded] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [resultSummary, setResultSummary] = useState<PvEResultSummary | null>(null);
-  const [showSummaryOverlay, setShowSummaryOverlay] = useState(false);
+  const [postBattleStage, setPostBattleStage] = useState<'arena' | 'closing_arena' | 'summary'>(
+    'arena'
+  );
+  const [pickingChoiceId, setPickingChoiceId] = useState<string | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const battleCompletedRef = useRef(false);
+  const winSeenRef = useRef(false);
   const winAnimDoneRef = useRef(false);
+  const revealTriggeredRef = useRef(false);
   const pendingResultRef = useRef<PvEResultSummary | null>(null);
   const graceTimerRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+  const closeTransitionTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onBattleCompletedRef = useRef(onBattleCompleted);
+  const pollStatusRef = useRef<(() => Promise<void>) | null>(null);
+
+  const SHOWDOWN_END_SETTLE_MS = 450;
+  const WIN_SEEN_FALLBACK_MS = 7500;
+  const POLL_ONLY_FALLBACK_MS = 5500;
+  const ARENA_CLOSE_BEFORE_CARD_MS = 240;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    onBattleCompletedRef.current = onBattleCompleted;
+  }, [onBattleCompleted]);
+
+  const clearEndTimers = () => {
+    if (graceTimerRef.current !== null) {
+      window.clearTimeout(graceTimerRef.current);
+      graceTimerRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    if (closeTransitionTimerRef.current !== null) {
+      window.clearTimeout(closeTransitionTimerRef.current);
+      closeTransitionTimerRef.current = null;
+    }
+  };
 
   useEscapeKey(true, () => {
     if (resultSummary) {
-      onClose(false);
+      onCloseRef.current(false);
     } else {
       setConfirmExitOpen((prev) => !prev);
     }
@@ -58,20 +159,18 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     setIsLoadingFrame(true);
     setConfirmExitOpen(false);
     setResultSummary(null);
-    setShowSummaryOverlay(false);
+    setPostBattleStage('arena');
+    setPickingChoiceId(null);
+    setPickError(null);
     battleCompletedRef.current = false;
+    winSeenRef.current = false;
     winAnimDoneRef.current = false;
+    revealTriggeredRef.current = false;
     pendingResultRef.current = null;
-    if (graceTimerRef.current !== null) {
-      window.clearTimeout(graceTimerRef.current);
-      graceTimerRef.current = null;
-    }
+    clearEndTimers();
 
     return () => {
-      if (graceTimerRef.current !== null) {
-        window.clearTimeout(graceTimerRef.current);
-        graceTimerRef.current = null;
-      }
+      clearEndTimers();
     };
   }, [session.sessionId]);
 
@@ -83,9 +182,43 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   }, [isExpanded]);
 
   const revealSummary = (summary: PvEResultSummary) => {
+    if (revealTriggeredRef.current) return;
+    revealTriggeredRef.current = true;
+    if (graceTimerRef.current !== null) {
+      window.clearTimeout(graceTimerRef.current);
+      graceTimerRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    pendingResultRef.current = null;
+
+    // Atualiza o overview enquanto a janela do Showdown fecha para os cards já abrirem prontos
+    onBattleCompletedRef.current();
     setResultSummary(summary);
-    setShowSummaryOverlay(true);
-    onBattleCompleted();
+    setConfirmExitOpen(false);
+    // Fecha/desmonta completamente a janela do Showdown antes de exibir o card
+    setPostBattleStage('closing_arena');
+
+    closeTransitionTimerRef.current = window.setTimeout(() => {
+      closeTransitionTimerRef.current = null;
+      setPostBattleStage('summary');
+    }, ARENA_CLOSE_BEFORE_CARD_MS);
+  };
+
+  const scheduleFallbackReveal = (delayMs: number) => {
+    if (revealTriggeredRef.current) return;
+    if (graceTimerRef.current !== null) {
+      window.clearTimeout(graceTimerRef.current);
+      graceTimerRef.current = null;
+    }
+    graceTimerRef.current = window.setTimeout(() => {
+      graceTimerRef.current = null;
+      const queued = pendingResultRef.current;
+      if (!queued) return;
+      revealSummary(queued);
+    }, delayMs);
   };
 
   useEffect(() => {
@@ -93,25 +226,41 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
       if (!event.data || typeof event.data !== 'object') return;
       if (event.data.type === 'SHOWDOWN_BATTLE_STARTED') {
         setIsLoadingFrame(false);
+      } else if (event.data.type === 'SHOWDOWN_BATTLE_WIN_SEEN') {
+        // Iframe confirmou |win|/|tie| e ainda está animando o fim da batalha:
+        // estende o fallback acima do maxDelayMs (6500ms) para nunca cortar o final.
+        winSeenRef.current = true;
+        if (pendingResultRef.current && !winAnimDoneRef.current && !revealTriggeredRef.current) {
+          scheduleFallbackReveal(WIN_SEEN_FALLBACK_MS);
+        }
       } else if (event.data.type === 'SHOWDOWN_BATTLE_END') {
+        winSeenRef.current = true;
         winAnimDoneRef.current = true;
-        if (pendingResultRef.current) {
-          if (graceTimerRef.current !== null) {
-            window.clearTimeout(graceTimerRef.current);
-            graceTimerRef.current = null;
+        if (graceTimerRef.current !== null) {
+          window.clearTimeout(graceTimerRef.current);
+          graceTimerRef.current = null;
+        }
+        if (pendingResultRef.current && !revealTriggeredRef.current) {
+          if (settleTimerRef.current !== null) {
+            window.clearTimeout(settleTimerRef.current);
           }
-          const summary = pendingResultRef.current;
-          pendingResultRef.current = null;
-          revealSummary(summary);
+          settleTimerRef.current = window.setTimeout(() => {
+            settleTimerRef.current = null;
+            const summary = pendingResultRef.current;
+            if (summary) revealSummary(summary);
+          }, SHOWDOWN_END_SETTLE_MS);
+        } else if (!revealTriggeredRef.current) {
+          // Caso a animação termine antes do próximo tick de polling, consulta imediatamente
+          void pollStatusRef.current?.();
         }
       } else if (event.data.type === 'GLS_CLOSE_ARENA') {
-        onClose(!battleCompletedRef.current);
+        onCloseRef.current(!battleCompletedRef.current);
       }
     };
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,16 +282,20 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           battleCompletedRef.current = true;
           const summary = data.resultSummary as PvEResultSummary;
           if (winAnimDoneRef.current) {
-            revealSummary(summary);
+            pendingResultRef.current = summary;
+            if (settleTimerRef.current !== null) {
+              window.clearTimeout(settleTimerRef.current);
+            }
+            settleTimerRef.current = window.setTimeout(() => {
+              settleTimerRef.current = null;
+              if (cancelled || !pendingResultRef.current) return;
+              revealSummary(pendingResultRef.current);
+            }, SHOWDOWN_END_SETTLE_MS);
           } else {
             pendingResultRef.current = summary;
-            graceTimerRef.current = window.setTimeout(() => {
-              graceTimerRef.current = null;
-              if (cancelled || !pendingResultRef.current) return;
-              const queued = pendingResultRef.current;
-              pendingResultRef.current = null;
-              revealSummary(queued);
-            }, 2600);
+            scheduleFallbackReveal(
+              winSeenRef.current ? WIN_SEEN_FALLBACK_MS : POLL_ONLY_FALLBACK_MS
+            );
           }
         }
       } catch {
@@ -150,9 +303,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
       }
     };
 
+    pollStatusRef.current = pollStatus;
     const interval = window.setInterval(pollStatus, 1800);
     return () => {
       cancelled = true;
+      pollStatusRef.current = null;
       window.clearInterval(interval);
     };
   }, [session.sessionId, authToken]);
@@ -175,6 +330,361 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
       setConfirmExitOpen(true);
     }
   };
+
+  if (postBattleStage !== 'arena') {
+    const isTowerVictory = Boolean(
+      resultSummary &&
+        resultSummary.mode === 'tower' &&
+        resultSummary.playerWon &&
+        resultSummary.tower?.clearedNow &&
+        !resultSummary.tower?.towerCompleted
+    );
+    const towerChoices =
+      isTowerVictory && towerRun?.phase === 'reward_draft'
+        ? towerRun.pendingChoices || []
+        : [];
+    const isRecruitBlocked = Boolean(towerRun?.augmentModifiers?.recruitBlocked);
+    const hasChoiceCards = towerChoices.length > 0 && !isRecruitBlocked;
+    const canQuickPickChoice = Boolean(
+      hasChoiceCards && onPickTowerChoice && towerRun && towerRun.party.length < 6
+    );
+    const isPartyFull = Boolean(towerRun && towerRun.party.length >= 6);
+    const chosenDivision =
+      towerRun?.chosenShopDivision ?? towerRun?.shop?.chosenDivision ?? null;
+    const pendingBranchCount = towerRun?.pendingBranchEvolutions?.length ?? 0;
+
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          resultSummary?.playerWon ? 'Vitória confirmada' : 'Resultado da batalha PvE'
+        }
+        data-testid={
+          postBattleStage === 'summary' ? 'pve-post-battle-summary' : 'pve-arena-closing'
+        }
+      >
+        {postBattleStage === 'summary' && resultSummary && (
+          <div
+            className={`w-full my-auto bg-[#11151B] border border-[#28313C] rounded overflow-hidden shadow-2xl ${
+              hasChoiceCards ? 'max-w-3xl' : 'max-w-lg'
+            }`}
+          >
+            <div
+              className="h-[2px] w-full"
+              style={{
+                background: resultSummary.playerWon ? 'var(--gls-rainbow)' : '#EF4444',
+              }}
+            />
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    {resultSummary.playerWon ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-red-400 shrink-0" />
+                    )}
+                    <h3
+                      className="text-xl font-bold text-[#F0F2F5]"
+                      style={{ fontFamily: 'Space Grotesk, sans-serif' }}
+                    >
+                      {resultSummary.playerWon ? 'Vitória Confirmada' : 'Derrota na Arena'}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#8793A1]">
+                    {resultSummary.title} ·{' '}
+                    <span className="font-mono tabular-nums">
+                      {resultSummary.turns} turnos
+                    </span>{' '}
+                    ·{' '}
+                    <span className="font-mono tabular-nums">
+                      {resultSummary.playerRemaining} Pokémon restantes
+                    </span>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onCloseRef.current(false)}
+                  aria-label="Fechar resumo da batalha"
+                  className="p-1.5 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] border border-transparent hover:border-[#28313C] transition-colors shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Evoluções Roguelike ocorridas após a vitória */}
+              {resultSummary.mode === 'tower' &&
+                resultSummary.tower?.evolutions &&
+                resultSummary.tower.evolutions.length > 0 && (
+                  <div className="border border-emerald-500/35 rounded bg-emerald-500/8 p-3.5 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                      <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <span>Evoluções na sua equipe!</span>
+                    </div>
+                    <div className="space-y-1 text-xs font-mono text-[#F0F2F5]">
+                      {resultSummary.tower.evolutions.map((evo) => (
+                        <div key={`${evo.lineId}-${evo.toSpecies}`}>
+                          {evo.fromSpecies} →{' '}
+                          <span className="text-emerald-300 font-bold">{evo.toSpecies}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {/* Atualizações de Streak / Torre */}
+              {resultSummary.mode === 'daily' && (
+                <div className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-400">
+                  <Flame className="w-4 h-4" />
+                  <span>
+                    Streak diário: {resultSummary.streak.currentStreak}d
+                    {resultSummary.streak.incremented ? ' (+1 hoje!)' : ''}
+                    {' · '}máx {resultSummary.streak.bestStreak}d
+                  </span>
+                </div>
+              )}
+
+              {resultSummary.mode === 'tower' && resultSummary.tower?.towerCompleted && (
+                <div className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-400">
+                  <Trophy className="w-4 h-4" />
+                  <span>Torre Roguelike conquistada por completo!</span>
+                </div>
+              )}
+
+              {resultSummary.mode === 'tower' && !resultSummary.playerWon && (
+                <div className="text-xs text-red-300">
+                  Sua escalada terminou no Andar {resultSummary.tower?.floorNumber ?? 1}.
+                  Inicie uma nova run na Torre Roguelike!
+                </div>
+              )}
+
+              {/* Recompensas claras da vitória na Torre */}
+              {isTowerVictory && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 flex items-center gap-2.5">
+                    <Coins className="w-4 h-4 text-amber-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-amber-200/80">
+                        Recompensa
+                      </div>
+                      <div className="text-xs font-bold font-mono text-amber-200 tabular-nums">
+                        +{towerRun?.lastCoinsEarned ?? 0} moedas
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 flex items-center gap-2.5">
+                    <Gift className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-emerald-200/80">
+                        Loja da Rota
+                      </div>
+                      <div className="text-xs font-bold text-emerald-200 truncate">
+                        {chosenDivision
+                          ? `1× ${DIVISION_LABELS[chosenDivision]} grátis`
+                          : 'Loja liberada'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-[#38C8E8]/35 bg-[#38C8E8]/10 px-3 py-2.5 flex items-center gap-2.5">
+                    {pendingBranchCount > 0 ? (
+                      <GitBranch className="w-4 h-4 text-[#38C8E8] shrink-0" />
+                    ) : (
+                      <Trophy className="w-4 h-4 text-[#38C8E8] shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#9DDDF0]">
+                        {pendingBranchCount > 0 ? 'Evolução Opcional' : 'Recrutamento'}
+                      </div>
+                      <div className="text-xs font-bold text-[#F0F2F5] truncate">
+                        {pendingBranchCount > 0
+                          ? `${pendingBranchCount} Pokémon ${
+                              pendingBranchCount > 1 ? 'prontos' : 'pronto'
+                            }`
+                          : isRecruitBlocked
+                            ? 'Bloqueado por Augment'
+                            : isPartyFull
+                              ? 'Troca opcional (6/6)'
+                              : `Escolha 1 entre ${towerChoices.length || 3} opções`}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3 Cards de Escolha imediatamente após fechar a janela do Showdown */}
+              {hasChoiceCards && (
+                <div className="space-y-2.5 pt-1" data-testid="post-battle-3-choices">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-[0.06em] text-[#38C8E8]">
+                      {isPartyFull
+                        ? `Prévia das ${towerChoices.length} opções de reforço (equipe 6/6)`
+                        : `Escolha 1 entre ${towerChoices.length} opções de Pokémon`}
+                    </div>
+                    <span className="text-[11px] text-[#8793A1]">
+                      {canQuickPickChoice
+                        ? 'Clique para recrutar agora e seguir para a Loja'
+                        : 'Clique abaixo para abrir a tela de troca e Loja'}
+                    </span>
+                  </div>
+
+                  {pickError && (
+                    <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                      {pickError}
+                    </div>
+                  )}
+
+                  <div
+                    className={`grid grid-cols-1 gap-2.5 ${
+                      towerChoices.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'
+                    }`}
+                  >
+                    {towerChoices.map((choice) => {
+                      const mon = choice.preview;
+                      const isPickingThis = pickingChoiceId === choice.choiceId;
+                      return (
+                        <div
+                          key={choice.choiceId}
+                          className="rounded border border-[#28313C] hover:border-[#38C8E8]/70 bg-[#0B0E14] p-3 flex flex-col justify-between gap-2.5 transition-colors"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start gap-2.5">
+                              <PostBattleSprite
+                                dexNum={mon.dexNum}
+                                species={mon.species}
+                                spriteId={mon.spriteId}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="text-sm font-bold text-[#F0F2F5] truncate">
+                                  {mon.species}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {mon.types.map((t) => (
+                                    <TypeBadge key={t} type={t} size="sm" />
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#A9B5C2] border-t border-[#1D2430] pt-1.5">
+                              <span className="flex items-center gap-1 min-w-0 truncate">
+                                {mon.item && (
+                                  <ItemSprite
+                                    name={mon.item}
+                                    className="w-3.5 h-3.5 object-contain shrink-0"
+                                    loading="lazy"
+                                  />
+                                )}
+                                <span className="truncate">{mon.item || 'Sem item'}</span>
+                              </span>
+                              <span className="truncate text-[#38C8E8]">{mon.ability}</span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-1">
+                              {mon.moves.map((mv) => (
+                                <div
+                                  key={mv}
+                                  className="px-1.5 py-0.5 rounded bg-[#141A24] border border-[#222B36] text-[10px] font-mono text-[#D7DFE8] truncate"
+                                  title={mv}
+                                >
+                                  {mv}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {canQuickPickChoice && (
+                            <button
+                              type="button"
+                              disabled={mutatingTowerRun || pickingChoiceId !== null}
+                              onClick={async () => {
+                                if (!onPickTowerChoice) return;
+                                setPickError(null);
+                                setPickingChoiceId(choice.choiceId);
+                                const res = await onPickTowerChoice({
+                                  choiceId: choice.choiceId,
+                                });
+                                setPickingChoiceId(null);
+                                if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
+                                  setPickError(
+                                    res.error || 'Não foi possível recrutar este Pokémon.'
+                                  );
+                                  return;
+                                }
+                                onCloseRef.current(false);
+                              }}
+                              className="w-full py-2 px-2.5 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              {isPickingThis ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Recrutando...</span>
+                                </>
+                              ) : (
+                                <span>Escolher {mon.species}</span>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Ações finais */}
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#28313C]">
+                {resultSummary.mode === 'daily' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onCloseRef.current(false)}
+                      className="px-3.5 py-2 rounded text-xs font-semibold text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8] cursor-pointer"
+                    >
+                      Voltar ao Hub PvE
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Jogar Novamente</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onCloseRef.current(false)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                      canQuickPickChoice
+                        ? 'bg-[#1A2029] text-[#F0F2F5] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8]'
+                        : 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0]'
+                    }`}
+                  >
+                    <span>
+                      {resultSummary.tower?.needsRewardDraft
+                        ? canQuickPickChoice
+                          ? 'Ver Loja, Evoluções e Equipe antes'
+                          : isPartyFull
+                            ? 'Ir para Escolhas, Loja & Equipe'
+                            : 'Abrir Escolhas & Loja da Torre'
+                        : 'Voltar para a Torre'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -290,134 +800,6 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                   >
                     Desistir e Sair
                   </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Resumo Pós-Batalha (Streak Diário / Evoluções & Recompensa Roguelike) */}
-          {showSummaryOverlay && resultSummary && (
-            <div
-              className="absolute inset-0 z-30 bg-[#080A0E]/90 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-              data-testid="pve-post-battle-summary"
-            >
-              <div className="w-full max-w-lg bg-[#11151B] border border-[#28313C] rounded overflow-hidden">
-                <div
-                  className="h-[2px] w-full"
-                  style={{
-                    background: resultSummary.playerWon ? 'var(--gls-rainbow)' : '#EF4444',
-                  }}
-                />
-                <div className="p-5 sm:p-6 space-y-5">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      {resultSummary.playerWon ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                      ) : (
-                        <XCircle className="w-5 h-5 text-red-400" />
-                      )}
-                      <h3
-                        className="text-xl font-bold text-[#F0F2F5]"
-                        style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-                      >
-                        {resultSummary.playerWon ? 'Vitória Confirmada' : 'Derrota na Arena'}
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[#8793A1]">
-                      {resultSummary.title} ·{' '}
-                      <span className="font-mono tabular-nums">
-                        {resultSummary.turns} turnos
-                      </span>{' '}
-                      ·{' '}
-                      <span className="font-mono tabular-nums">
-                        {resultSummary.playerRemaining} Pokémon restantes
-                      </span>
-                    </p>
-                  </div>
-
-                  {/* Evoluções Roguelike ocorridas após a vitória */}
-                  {resultSummary.mode === 'tower' &&
-                    resultSummary.tower?.evolutions &&
-                    resultSummary.tower.evolutions.length > 0 && (
-                      <div className="border border-emerald-500/35 rounded bg-emerald-500/8 p-3.5 space-y-2">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                          <Sparkles className="w-4 h-4 text-emerald-400" />
-                          <span>Evoluções na sua equipe!</span>
-                        </div>
-                        <div className="space-y-1 text-xs font-mono text-[#F0F2F5]">
-                          {resultSummary.tower.evolutions.map((evo) => (
-                            <div key={`${evo.lineId}-${evo.toSpecies}`}>
-                              {evo.fromSpecies} → <span className="text-emerald-300 font-bold">{evo.toSpecies}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                  {/* Atualizações de Streak / Torre */}
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    {resultSummary.mode === 'daily' && (
-                      <div className="inline-flex items-center gap-1.5 font-mono text-emerald-400">
-                        <Flame className="w-4 h-4" />
-                        <span>
-                          Streak diário: {resultSummary.streak.currentStreak}d
-                          {resultSummary.streak.incremented ? ' (+1 hoje!)' : ''}
-                          {' · '}máx {resultSummary.streak.bestStreak}d
-                        </span>
-                      </div>
-                    )}
-                    {resultSummary.mode === 'tower' && resultSummary.tower?.clearedNow && (
-                      <div className="inline-flex items-center gap-1.5 font-mono text-emerald-400">
-                        <Trophy className="w-4 h-4" />
-                        <span>
-                          {resultSummary.tower.towerCompleted
-                            ? 'Torre Roguelike conquistada por completo!'
-                            : `Andar ${resultSummary.tower.floorNumber} vencido · 1 novo Pokémon disponível!`}
-                        </span>
-                      </div>
-                    )}
-                    {resultSummary.mode === 'tower' && !resultSummary.playerWon && (
-                      <div className="text-red-300">
-                        Sua escalada terminou no Andar {resultSummary.tower?.floorNumber ?? 1}. Inicie uma nova run na Torre Roguelike!
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Ações finais */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#28313C]">
-                    {resultSummary.mode === 'daily' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onClose(false)}
-                          className="px-3.5 py-2 rounded text-xs font-semibold text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8] cursor-pointer"
-                        >
-                          Voltar ao Hub PvE
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onRetry}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Jogar Novamente</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onClose(false)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer"
-                      >
-                        <span>
-                          {resultSummary.tower?.needsRewardDraft
-                            ? 'Escolher Novo Pokémon'
-                            : 'Voltar para a Torre'}
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
             </div>

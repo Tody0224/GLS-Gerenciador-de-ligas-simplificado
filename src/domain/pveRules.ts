@@ -1,5 +1,7 @@
 import { CompetitiveTeam, TeamMember } from './models/team';
-import { PvEDifficulty, PvEFormat } from './models/pve';
+import { PvEDifficulty, PvEFormat, PvERoguelikeMemberPreview } from './models/pve';
+import { normalizeItemSlug } from './constants/competitiveItems';
+import { MEGA_FORM_STONE_BY_SPECIES } from './constants/megaStones';
 
 export interface PvETeamEligibility {
   eligible: boolean;
@@ -154,4 +156,140 @@ export function getDifficultyAccentClass(difficulty: PvEDifficulty): string {
 
 export function formatScoreNumber(score: number): string {
   return Math.max(0, Math.round(score || 0)).toLocaleString('pt-BR');
+}
+
+const MEGA_STONE_SLUGS = new Set(Object.values(MEGA_FORM_STONE_BY_SPECIES));
+
+const MEGA_TARGET_SPECIES_BY_STONE: Record<string, string[]> = (() => {
+  const map: Record<string, string[]> = {};
+  for (const [megaSpecies, stoneSlug] of Object.entries(MEGA_FORM_STONE_BY_SPECIES)) {
+    const baseName = megaSpecies.replace(/-mega(-[xy]|-z)?$/, '');
+    if (!map[stoneSlug]) map[stoneSlug] = [];
+    map[stoneSlug].push(baseName);
+  }
+  return map;
+})();
+
+const STRICT_SIGNATURE_SPECIES_BY_ITEM: Record<string, string[]> = {
+  'light-ball': ['pikachu'],
+  'thick-club': ['cubone', 'marowak', 'marowak-alola'],
+  leek: ['farfetchd', 'farfetchd-galar', 'sirfetchd'],
+  'lucky-punch': ['chansey'],
+  'deep-sea-tooth': ['clamperl'],
+  'deep-sea-scale': ['clamperl'],
+};
+
+function normalizeSpeciesLookup(species?: string | null): string {
+  return String(species || '')
+    .trim()
+    .toLowerCase()
+    .replace(/['’.:]/g, '')
+    .replace(/\s+/g, '-');
+}
+
+function validateItemForMemberClient(
+  recipient: PvERoguelikeMemberPreview,
+  incomingItem: string
+): string | null {
+  if (!incomingItem) return null;
+  const slug = normalizeItemSlug(incomingItem);
+  if (slug === 'eviolite' && recipient.isFinalStage) {
+    return `Eviolite exige pré-evolução (${recipient.species} já é final)`;
+  }
+  if (
+    slug === 'assault-vest' &&
+    Array.isArray(recipient.movesMeta) &&
+    recipient.movesMeta.some((mv) => mv.category === 'Status')
+  ) {
+    return `${recipient.species} tem golpe de Status (bloqueia Assault Vest)`;
+  }
+
+  const spKey = normalizeSpeciesLookup(recipient.species);
+  const nextSpKey = normalizeSpeciesLookup(recipient.nextEvolutionSpecies);
+
+  if (MEGA_STONE_SLUGS.has(slug)) {
+    const allowedBases = MEGA_TARGET_SPECIES_BY_STONE[slug] || [];
+    const matchesCurrentOrNext =
+      allowedBases.includes(spKey) || (Boolean(nextSpKey) && allowedBases.includes(nextSpKey));
+    if (recipient.isFinalStage && !matchesCurrentOrNext) {
+      return `${incomingItem} é exclusiva da linha Mega correspondente`;
+    }
+  }
+
+  const sigTargets = STRICT_SIGNATURE_SPECIES_BY_ITEM[slug];
+  if (sigTargets) {
+    const matchesSig =
+      sigTargets.includes(spKey) || (Boolean(nextSpKey) && sigTargets.includes(nextSpKey));
+    if (!matchesSig) {
+      return `${incomingItem} é exclusiva de ${sigTargets.join(' / ')}`;
+    }
+  }
+
+  return null;
+}
+
+export interface TowerItemSwapCheck {
+  allowed: boolean;
+  reason?: string;
+}
+
+/**
+ * Valida no cliente se dois Pokémon da Torre podem trocar seus itens atuais entre si.
+ * O servidor também valida com o catálogo completo da Pokédex (incluindo pré-evoluções de Mega).
+ */
+export function checkTowerItemSwapCompatibility(
+  fromMember: PvERoguelikeMemberPreview,
+  toMember: PvERoguelikeMemberPreview
+): TowerItemSwapCheck {
+  const itemA = (fromMember.item || '').trim();
+  const itemB = (toMember.item || '').trim();
+
+  if (!itemA && !itemB) {
+    return { allowed: false, reason: 'Nenhum item equipado' };
+  }
+  if (normalizeItemSlug(itemA) === normalizeItemSlug(itemB)) {
+    return { allowed: false, reason: 'Mesmo item' };
+  }
+
+  const errB = validateItemForMemberClient(toMember, itemA);
+  if (errB) return { allowed: false, reason: errB };
+
+  const errA = validateItemForMemberClient(fromMember, itemB);
+  if (errA) return { allowed: false, reason: errA };
+
+  return { allowed: true };
+}
+
+/**
+ * Valida no cliente se um item da Mochila (6 slots) pode ser equipado em um Pokémon da equipe.
+ */
+export function checkTowerInventoryEquipCompatibility(
+  recipient: PvERoguelikeMemberPreview,
+  itemName: string,
+  party: PvERoguelikeMemberPreview[] = [],
+  recipientIndex = -1
+): TowerItemSwapCheck {
+  const cleaned = (itemName || '').trim();
+  if (!cleaned) {
+    return { allowed: false, reason: 'Item inválido' };
+  }
+  const incomingSlug = normalizeItemSlug(cleaned);
+  if (recipient.item && normalizeItemSlug(recipient.item) === incomingSlug) {
+    return { allowed: false, reason: 'Já equipado' };
+  }
+  const duplicateHolder = party.find(
+    (other, idx) =>
+      idx !== recipientIndex && other.item && normalizeItemSlug(other.item) === incomingSlug
+  );
+  if (duplicateHolder) {
+    return {
+      allowed: false,
+      reason: `Item Clause (${duplicateHolder.species} já usa)`,
+    };
+  }
+  const memberErr = validateItemForMemberClient(recipient, cleaned);
+  if (memberErr) {
+    return { allowed: false, reason: memberErr };
+  }
+  return { allowed: true };
 }

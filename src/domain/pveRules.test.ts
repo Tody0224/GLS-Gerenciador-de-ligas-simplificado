@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkTowerItemSwapCompatibility,
   evaluateTeamForPvEFormat,
   formatDailyDatePtBr,
   formatScoreNumber,
 } from './pveRules';
 import type { CompetitiveTeam, TeamMember } from './models/team';
+import type { PvERoguelikeMemberPreview } from './models/pve';
 
 function makeMember(
   partial: Partial<TeamMember> & { pokemonId: number; speciesName: string; slot?: number }
@@ -73,5 +75,85 @@ describe('pveRules', () => {
   it('formata data pt-BR e pontuação corretamente', () => {
     expect(formatDailyDatePtBr('2026-12-17')).toBe('17/12/2026');
     expect(formatScoreNumber(2140)).toBe('2.140');
+  });
+
+  it('valida troca de itens entre Pokémon da Torre (Eviolite, Assault Vest, Mega Pedras e trocas válidas)', () => {
+    const baseMon: PvERoguelikeMemberPreview = {
+      lineId: 'trapinch',
+      species: 'Trapinch',
+      speciesId: 'trapinch',
+      dexNum: 328,
+      types: ['Ground'],
+      role: 'physical',
+      stageIndex: 0,
+      maxStageIndex: 2,
+      isFinalStage: false,
+      battlesWon: 0,
+      nextEvolutionSpecies: 'Vibrava',
+      battlesUntilEvolution: 2,
+      ability: 'Hyper Cutter',
+      item: 'Eviolite',
+      teraType: 'Ground',
+      moves: ['Earthquake', 'Crunch', 'Rock Slide', 'Quick Attack'],
+      movesMeta: [
+        { name: 'Earthquake', type: 'Ground', category: 'Physical', basePower: 100, accuracy: 100, priority: 0 },
+        { name: 'Crunch', type: 'Dark', category: 'Physical', basePower: 80, accuracy: 100, priority: 0 },
+        { name: 'Rock Slide', type: 'Rock', category: 'Physical', basePower: 75, accuracy: 90, priority: 0 },
+        { name: 'Quick Attack', type: 'Normal', category: 'Physical', basePower: 40, accuracy: 100, priority: 1 },
+      ],
+    };
+    const finalStatusMon: PvERoguelikeMemberPreview = {
+      lineId: 'rotom',
+      species: 'Rotom-Wash',
+      speciesId: 'rotomwash',
+      dexNum: 479,
+      types: ['Electric', 'Water'],
+      role: 'bulky',
+      stageIndex: 0,
+      maxStageIndex: 0,
+      isFinalStage: true,
+      battlesWon: 0,
+      nextEvolutionSpecies: null,
+      battlesUntilEvolution: 0,
+      ability: 'Levitate',
+      item: 'Leftovers',
+      teraType: 'Water',
+      moves: ['Volt Switch', 'Hydro Pump', 'Will-O-Wisp', 'Protect'],
+      movesMeta: [
+        { name: 'Volt Switch', type: 'Electric', category: 'Special', basePower: 70, accuracy: 100, priority: 0 },
+        { name: 'Hydro Pump', type: 'Water', category: 'Special', basePower: 110, accuracy: 80, priority: 0 },
+        { name: 'Will-O-Wisp', type: 'Fire', category: 'Status', basePower: 0, accuracy: 85, priority: 0 },
+        { name: 'Protect', type: 'Normal', category: 'Status', basePower: 0, accuracy: null, priority: 4 },
+      ],
+    };
+    const finalAllAttackMon: PvERoguelikeMemberPreview = {
+      ...finalStatusMon,
+      lineId: 'garchomp',
+      species: 'Garchomp',
+      dexNum: 445,
+      item: 'Assault Vest',
+      moves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Iron Head'],
+      movesMeta: [
+        { name: 'Earthquake', type: 'Ground', category: 'Physical', basePower: 100, accuracy: 100, priority: 0 },
+        { name: 'Dragon Claw', type: 'Dragon', category: 'Physical', basePower: 80, accuracy: 100, priority: 0 },
+        { name: 'Rock Slide', type: 'Rock', category: 'Physical', basePower: 75, accuracy: 90, priority: 0 },
+        { name: 'Iron Head', type: 'Steel', category: 'Physical', basePower: 80, accuracy: 100, priority: 0 },
+      ],
+    };
+
+    expect(checkTowerItemSwapCompatibility(baseMon, finalStatusMon).allowed).toBe(false);
+    expect(checkTowerItemSwapCompatibility(finalAllAttackMon, finalStatusMon).allowed).toBe(false);
+    expect(
+      checkTowerItemSwapCompatibility(
+        { ...baseMon, item: 'Focus Sash' },
+        finalAllAttackMon
+      ).allowed
+    ).toBe(true);
+    expect(
+      checkTowerItemSwapCompatibility(
+        { ...finalAllAttackMon, item: 'Charizardite X' },
+        finalStatusMon
+      ).allowed
+    ).toBe(false);
   });
 });

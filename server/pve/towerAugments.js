@@ -812,6 +812,7 @@ export function computeAugmentModifiers(run) {
     freeAnyShopRemaining,
     freeMoveSwapRemaining,
     freeItemSwapRemaining,
+    freeRecruitRerollsPerFloor,
     freeRecruitRerollsRemaining,
     coinsMultiplier,
     coinsBonusPct,
@@ -961,6 +962,8 @@ export function equipEliteItemsOnParty(party, format = 'singles', maxCount = 3, 
     if (equipped >= maxCount) return member;
     const built = getBuildForMember(member, format);
     if (!built) return member;
+    const heldItemObj = built.item ? Dex.items.get(built.item) : null;
+    if (heldItemObj?.megaStone) return member;
     const hasStatus = built.moves.some((mv) => Dex.moves.get(mv)?.category === 'Status');
 
     const chosen = pool.find((it) => {

@@ -1857,6 +1857,49 @@ export function formatEntryToPokePasteBlock(entry, format, chosenItem, customBui
   return lines.join('\n');
 }
 
+const MEGA_STONES_BY_SPECIES_KEY = (() => {
+  const map = new Map();
+  for (const item of Dex.items.all()) {
+    if (!item?.exists || !item.megaStone || typeof item.megaStone !== 'object') continue;
+    for (const [baseSp, megaForm] of Object.entries(item.megaStone)) {
+      const spMega = Dex.species.get(megaForm);
+      if (!spMega?.exists) continue;
+      const key = Dex.toID(baseSp);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push({
+        stoneName: item.name,
+        megaFormSpecies: spMega.name,
+        atk: Number(spMega.baseStats?.atk || 0),
+        spa: Number(spMega.baseStats?.spa || 0),
+      });
+    }
+  }
+  return map;
+})();
+
+function getMegaStoneOptionsForSpecies(species) {
+  return MEGA_STONES_BY_SPECIES_KEY.get(Dex.toID(species)) || [];
+}
+
+function pickBestMegaStoneForBuild(entry, build, rng) {
+  const options = getMegaStoneOptionsForSpecies(entry.species);
+  if (options.length === 0) return null;
+  if (options.length === 1) return options[0].stoneName;
+  const bias = inferBuildAttackBias({
+    species: entry.species,
+    nature: build?.nature,
+    evs: build?.evs,
+    moves: build?.moves || [],
+  });
+  if (bias === 'physical') {
+    return [...options].sort((a, b) => b.atk - a.atk)[0].stoneName;
+  }
+  if (bias === 'special') {
+    return [...options].sort((a, b) => b.spa - a.spa)[0].stoneName;
+  }
+  return options[Math.floor(rng() * options.length)]?.stoneName || options[0].stoneName;
+}
+
 function getRoleQuotaForFormat(format) {
   if (format === 'doubles') {
     return ['support', 'bulky', 'physical', 'special', 'physical', 'special'];
@@ -1871,18 +1914,26 @@ function pickBalancedSingleTeam({
   excludedSpecies,
   targetPowerSum = 12,
   forbidProtect = false,
+  guaranteeMega = false,
 }) {
   const roleQuota = getRoleQuotaForFormat(format);
   const picked = [];
   const typeCounts = new Map();
   let currentPower = 0;
+  let hasMegaCandidate = false;
 
   for (let slotIdx = 0; slotIdx < roleQuota.length; slotIdx++) {
     const desiredRole = roleQuota[slotIdx];
     const remainingSlots = roleQuota.length - slotIdx;
     const idealSlotPower = (targetPowerSum - currentPower) / remainingSlots;
 
-    const available = pool.filter((p) => !excludedSpecies.has(getBaseSpeciesKey(p.species)));
+    const availableAll = pool.filter((p) => !excludedSpecies.has(getBaseSpeciesKey(p.species)));
+    const needsMegaNow = guaranteeMega && !hasMegaCandidate && remainingSlots === 1;
+    const megaAvailable = needsMegaNow
+      ? availableAll.filter((p) => getMegaStoneOptionsForSpecies(p.species).length > 0)
+      : [];
+    const available = megaAvailable.length > 0 ? megaAvailable : availableAll;
+
     const roleMatches = available.filter((p) => p.role === desiredRole);
     const candidates = roleMatches.length > 0 ? roleMatches : available;
 
@@ -1909,6 +1960,9 @@ function pickBalancedSingleTeam({
     if (!bestCandidate) break;
 
     picked.push(bestCandidate);
+    if (getMegaStoneOptionsForSpecies(bestCandidate.species).length > 0) {
+      hasMegaCandidate = true;
+    }
     excludedSpecies.add(getBaseSpeciesKey(bestCandidate.species));
     currentPower += bestCandidate.power;
     for (const t of getSpeciesTypes(bestCandidate.species)) {
@@ -1916,11 +1970,39 @@ function pickBalancedSingleTeam({
     }
   }
 
-  const usedItems = new Set();
-  const blocks = picked.map((entry) => {
+  const chosenRawBuilds = picked.map((entry) => {
     const variants = getMovesetVariantsForPoolEntry(entry, format);
-    const rawBuild = variants[Math.floor(rng() * variants.length)] || variants[0];
-    const chosenItem = pickUniqueItemForBuild(entry, rawBuild, usedItems);
+    return variants[Math.floor(rng() * variants.length)] || variants[0];
+  });
+
+  // Garante exatamente 1 Mega Pedra compatível no time quando guaranteeMega estiver ativo
+  let megaHolderIdx = -1;
+  let megaStoneName = null;
+  if (guaranteeMega) {
+    const eligibleIndices = picked
+      .map((entry, idx) => (getMegaStoneOptionsForSpecies(entry.species).length > 0 ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (eligibleIndices.length > 0) {
+      megaHolderIdx = eligibleIndices[Math.floor(rng() * eligibleIndices.length)];
+      megaStoneName = pickBestMegaStoneForBuild(
+        picked[megaHolderIdx],
+        chosenRawBuilds[megaHolderIdx],
+        rng
+      );
+    }
+  }
+
+  const usedItems = new Set();
+  if (megaStoneName) {
+    usedItems.add(Dex.toID(megaStoneName));
+  }
+
+  const blocks = picked.map((entry, idx) => {
+    const rawBuild = chosenRawBuilds[idx];
+    const chosenItem =
+      idx === megaHolderIdx && megaStoneName
+        ? megaStoneName
+        : pickUniqueItemForBuild(entry, rawBuild, usedItems);
     const chosenBuild = forbidProtect
       ? {
           ...rawBuild,
@@ -2035,6 +2117,7 @@ export function generateDailyBalancedMatchup({
     excludedSpecies: opponentExcluded,
     targetPowerSum: powerTarget,
     forbidProtect: true,
+    guaranteeMega: true,
   });
 
   const opponentBaseKeys = new Set(
@@ -2070,6 +2153,7 @@ export function generateDailyBalancedMatchup({
         rng: optRng,
         excludedSpecies: excluded,
         targetPowerSum: opponentTeam.totalPower,
+        guaranteeMega: true,
       });
 
       const sig = team.entries

@@ -8,6 +8,7 @@ import {
   PvERoguelikeRun,
   PvEShopDivision,
   PvETowerMode,
+  PvETowerRewardStep,
   PvETowerSaveSummary,
 } from '../domain/models/pve';
 import { useAuthStore } from './useAuthStore';
@@ -33,6 +34,13 @@ export interface BuyTowerShopParams {
   moveSlotIndex?: number;
   moveName?: string;
   abilityName?: string;
+  replaceInventoryIndex?: number;
+}
+
+export interface ManageTowerInventoryParams {
+  action: 'store' | 'equip' | 'discard';
+  inventoryIndex?: number;
+  partyIndex?: number;
 }
 
 export interface ChooseTowerBranchParams {
@@ -66,7 +74,19 @@ interface PvEState {
   chooseTowerBranchEvolution: (
     params: ChooseTowerBranchParams
   ) => Promise<{ ok: boolean; error?: string }>;
-  buyTowerShop: (params: BuyTowerShopParams) => Promise<{ ok: boolean; error?: string }>;
+  buyTowerShop: (
+    params: BuyTowerShopParams
+  ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
+  skipTowerRewardStep: (
+    step: PvETowerRewardStep
+  ) => Promise<{ ok: boolean; error?: string }>;
+  swapTowerPartyItems: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  manageTowerInventory: (
+    params: ManageTowerInventoryParams
+  ) => Promise<{ ok: boolean; error?: string }>;
   selectTowerEnemy: (tier: PvEEnemyTier) => Promise<{ ok: boolean; error?: string }>;
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
   rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
@@ -481,9 +501,162 @@ export const usePvEStore = create<PvEState>((set, get) => ({
         set({ mutatingRun: false, error: null });
         await get().fetchOverview(true);
       }
-      return { ok: true };
+      return { ok: true, storedPreviousItem: data.storedPreviousItem ?? null };
     } catch {
       const msg = 'Falha de rede ao comprar na Loja da Torre.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  skipTowerRewardStep: async (step) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/reward/skip-step', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ step }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível pular esta etapa.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao pular etapa.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  swapTowerPartyItems: async (fromIndex, toIndex) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/party/swap-items', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ fromIndex, toIndex }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível trocar os itens da equipe.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao trocar os itens da equipe.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  manageTowerInventory: async (params) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/inventory', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível gerenciar a Mochila de Itens.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao gerenciar a Mochila de Itens.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

@@ -3489,7 +3489,15 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
     presenceTracker.markOnline(userId);
-    const { kind, partyIndex, itemName, moveSlotIndex, moveName, abilityName } = req.body ?? {};
+    const {
+      kind,
+      partyIndex,
+      itemName,
+      moveSlotIndex,
+      moveName,
+      abilityName,
+      replaceInventoryIndex,
+    } = req.body ?? {};
     const result = await pveManager.buyTowerShop({
       userId,
       kind,
@@ -3498,12 +3506,79 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
       moveSlotIndex,
       moveName,
       abilityName,
+      replaceInventoryIndex,
     });
     return res.json(result);
   } catch (err) {
     return res.status(400).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Não foi possível concluir a compra na loja.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/reward/skip-step', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { step } = req.body ?? {};
+    const result = await pveManager.skipTowerRewardStep({
+      userId,
+      step,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível pular esta etapa.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/party/swap-items', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { fromIndex, toIndex } = req.body ?? {};
+    const result = await pveManager.swapTowerPartyItems({
+      userId,
+      fromIndex,
+      toIndex,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível trocar os itens da equipe.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/inventory', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { action, inventoryIndex, partyIndex } = req.body ?? {};
+    const result = await pveManager.manageTowerInventory({
+      userId,
+      action,
+      inventoryIndex,
+      partyIndex,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível atualizar a Mochila de Itens.',
     });
   }
 });

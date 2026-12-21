@@ -30,6 +30,9 @@ export const PvEPage: React.FC = () => {
   const rerollTowerRecruit = usePvEStore((s) => s.rerollTowerRecruit);
   const chooseTowerBranchEvolution = usePvEStore((s) => s.chooseTowerBranchEvolution);
   const buyTowerShop = usePvEStore((s) => s.buyTowerShop);
+  const skipTowerRewardStep = usePvEStore((s) => s.skipTowerRewardStep);
+  const swapTowerPartyItems = usePvEStore((s) => s.swapTowerPartyItems);
+  const manageTowerInventory = usePvEStore((s) => s.manageTowerInventory);
   const selectTowerEnemy = usePvEStore((s) => s.selectTowerEnemy);
   const chooseTowerShopDivision = usePvEStore((s) => s.chooseTowerShopDivision);
   const loadTowerSave = usePvEStore((s) => s.loadTowerSave);
@@ -254,6 +257,9 @@ export const PvEPage: React.FC = () => {
             onRerollRecruit={() => rerollTowerRecruit()}
             onChooseBranchEvolution={(params) => void chooseTowerBranchEvolution(params)}
             onBuyShop={(params) => buyTowerShop(params)}
+            onSkipRewardStep={(step) => skipTowerRewardStep(step)}
+            onSwapPartyItems={(fromIndex, toIndex) => swapTowerPartyItems(fromIndex, toIndex)}
+            onManageInventory={(params) => manageTowerInventory(params)}
             onSelectEnemy={(tier) => void selectTowerEnemy(tier)}
             onChooseShopDivision={(division) => void chooseTowerShopDivision(division)}
             onLoadSave={(runId) => void loadTowerSave(runId)}
@@ -270,6 +276,9 @@ export const PvEPage: React.FC = () => {
         <PvEBattleArenaModal
           session={activeSession}
           authToken={session?.token}
+          towerRun={overview?.tower.activeRun ?? null}
+          mutatingTowerRun={mutatingRun}
+          onPickTowerChoice={(params) => pickTowerChoice(params)}
           onClose={(forfeit) => void closeArena(forfeit)}
           onRetry={() => void handleRetryActive()}
           onBattleCompleted={() => void fetchOverview(true)}

@@ -66,6 +66,17 @@ export function parseTeamPreviewSummary(pokePasteText) {
       .map((l) => l.replace(/^-\s*/, '').trim())
       .slice(0, 4);
 
+    const itemObj = itemRaw ? Dex.items.get(itemRaw) : null;
+    const megaEntries =
+      itemObj?.exists && itemObj.megaStone && typeof itemObj.megaStone === 'object'
+        ? Object.entries(itemObj.megaStone)
+        : [];
+    const megaMatch =
+      megaEntries.find(
+        ([baseSp]) => Dex.toID(baseSp) === Dex.toID(sp && sp.exists ? sp.name : species)
+      ) || null;
+    const megaFormSpecies = megaMatch ? megaMatch[1] : null;
+
     return {
       species: sp && sp.exists ? sp.name : species,
       speciesId: sp && sp.exists ? sp.id : species.toLowerCase().replace(/[^a-z0-9]/g, ''),
@@ -76,6 +87,8 @@ export function parseTeamPreviewSummary(pokePasteText) {
       ability: abilityLine ? abilityLine.replace(/^Ability:\s*/i, '').trim() : null,
       teraType: null,
       moves,
+      isMegaHolder: Boolean(megaFormSpecies),
+      megaFormSpecies,
     };
   });
 }
@@ -97,7 +110,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Estrategista de Duplas',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Sem Terastallization'],
+    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Doubles VGC',
   },
   {
@@ -112,7 +125,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Analista Competitiva',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Sem Terastallization'],
+    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Singles 6v6',
   },
   {
@@ -127,7 +140,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Mestra Tática',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Sem Terastallization'],
+    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Doubles VGC',
   },
   {
@@ -142,7 +155,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Veterano da Liga',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Sem Terastallization'],
+    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Singles 6v6',
   },
   {
@@ -157,7 +170,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Desafiante de Elite',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Sem Terastallization'],
+    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Doubles VGC',
   },
   {
@@ -172,7 +185,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Desafiante da Fronteira',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Sem Terastallization'],
+    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Singles 6v6',
   },
   {
@@ -187,7 +200,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Comandante da Fronteira',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Sem Terastallization'],
+    rulesSummary: ['Doubles 4v4 (Team Preview de 6)', 'Nível ajustado para 50', 'Species & Item Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Doubles VGC',
   },
   {
@@ -202,7 +215,7 @@ const DAILY_CHALLENGE_TEMPLATES = [
     opponentTitle: 'Mestra da Arena',
     archetype: 'Aleatório Balanceado',
     briefing: '',
-    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Sem Terastallization'],
+    rulesSummary: ['Singles 6v6', 'Species Clause & Sleep Clause', 'Mega Evolução liberada (1 por time)', 'Sem Terastallization'],
     rentalTeamName: 'Rental Aleatório · Singles 6v6',
   },
 ];
