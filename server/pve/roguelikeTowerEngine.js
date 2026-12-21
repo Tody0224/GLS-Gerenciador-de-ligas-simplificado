@@ -6,6 +6,7 @@ import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
   DOUBLES_ONLY_MOVES,
   inferBuildAttackBias,
+  isBadAutoMoveForSpecies,
   isItemCompatibleWithSet,
   isMoveCoherentForAutoSet,
   UNSAFE_AUTO_MOVES,
@@ -2937,7 +2938,7 @@ const CHOICE_OR_VEST_ITEMS = new Set([
   'Choice Scarf',
 ]);
 
-export function replaceProtectMovesForSpecies(speciesName, moves = [], format = 'singles', item = '') {
+export function replaceProtectMovesForSpecies(speciesName, moves = [], format = 'singles', item = '', ability = '') {
   const safeMoves = Array.isArray(moves) ? moves.slice(0, 4) : [];
   const hasProtect = safeMoves.some((mv) => AI_FORBIDDEN_PROTECT_IDS.has(Dex.toID(mv)));
   if (!hasProtect) return safeMoves;
@@ -2959,6 +2960,7 @@ export function replaceProtectMovesForSpecies(speciesName, moves = [], format = 
     if (usedIds.has(moveId) || AI_FORBIDDEN_PROTECT_IDS.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
     if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast' || FORBIDDEN_COMPLEX_AI_MOVES.has(mv.id)) continue;
+    if (isBadAutoMoveForSpecies(mv, { species: speciesName, ability, format })) continue;
     if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
     if (blockStatus && mv.category === 'Status') continue;
 
@@ -3041,26 +3043,26 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     item = baseBuild.item === 'Eviolite' ? 'Sitrus Berry' : baseBuild.item;
   }
 
-  let moves = baseBuild.moves.slice(0, 4);
-  if (Array.isArray(member.customMoves) && member.customMoves.length === 4) {
-    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
-  }
-
-  if (options.forbidProtect || member.forbidProtect) {
-    moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '');
-  }
-
-  // Assault Vest não permite golpes de Status — troca automaticamente para item seguro se houver conflito
-  if (item === 'Assault Vest' && moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')) {
-    item = baseBuild.item !== 'Assault Vest' ? baseBuild.item : 'Sitrus Berry';
-  }
-
   let ability = baseBuild.ability;
   if (member.customAbility && isAbilityLegalForSpecies(stage.species, member.customAbility)) {
     const canonicalAbility = Dex.abilities.get(member.customAbility);
     if (canonicalAbility?.exists) {
       ability = canonicalAbility.name;
     }
+  }
+
+  let moves = baseBuild.moves.slice(0, 4);
+  if (Array.isArray(member.customMoves) && member.customMoves.length === 4) {
+    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
+  }
+
+  if (options.forbidProtect || member.forbidProtect) {
+    moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '', ability);
+  }
+
+  // Assault Vest não permite golpes de Status — troca automaticamente para item seguro se houver conflito
+  if (item === 'Assault Vest' && moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')) {
+    item = baseBuild.item !== 'Assault Vest' ? baseBuild.item : 'Sitrus Berry';
   }
 
   return {
@@ -3137,6 +3139,125 @@ export function sanitizeCustomMovesForStage(speciesName, customMoves, fallbackMo
   return result.slice(0, 4);
 }
 
+let SIGNATURE_MOVE_FAMILIES_CACHE = null;
+
+function getEvolutionFamilyKey(sp) {
+  let curr = sp;
+  const seen = new Set();
+  while (curr && curr.exists && curr.prevo && !seen.has(curr.id)) {
+    seen.add(curr.id);
+    const parent = Dex.species.get(curr.prevo);
+    if (!parent || !parent.exists) break;
+    curr = parent;
+  }
+  const baseName = curr?.baseSpecies || curr?.name || sp?.name || '';
+  return Dex.toID(baseName);
+}
+
+function getSignatureMoveFamiliesMap() {
+  if (SIGNATURE_MOVE_FAMILIES_CACHE) return SIGNATURE_MOVE_FAMILIES_CACHE;
+  const moveFamilies = new Map();
+
+  const registerSpecies = (speciesName) => {
+    const sp = Dex.species.get(speciesName);
+    if (!sp || !sp.exists) return;
+    const famKey = getEvolutionFamilyKey(sp);
+    const ls = Dex.data.Learnsets?.[sp.id]?.learnset;
+    if (!ls) return;
+    for (const moveId of Object.keys(ls)) {
+      if (!moveFamilies.has(moveId)) moveFamilies.set(moveId, new Set());
+      moveFamilies.get(moveId).add(famKey);
+    }
+  };
+
+  for (const line of ROGUELIKE_EVOLUTION_LINES) {
+    const stages = line.stages || [];
+    for (let i = 0; i < stages.length; i++) {
+      const stage = stages[i];
+      if (stage?.species) registerSpecies(stage.species);
+      const branches = getStageBranches(line, i);
+      for (const b of branches) {
+        if (b?.stage?.species) registerSpecies(b.stage.species);
+      }
+    }
+  }
+
+  SIGNATURE_MOVE_FAMILIES_CACHE = moveFamilies;
+  return moveFamilies;
+}
+
+/**
+ * Detecta golpes assinatura exclusivos da linha evolutiva quando o Pokémon atinge
+ * a forma final (priorizando golpes exclusivos do estágio final).
+ */
+export function getSignatureMovesForFinalSpecies(
+  speciesName,
+  prevoSpeciesName = null,
+  existingMoves = [],
+  format = 'singles',
+  limit = 3
+) {
+  const sp = Dex.species.get(speciesName);
+  if (!sp || !sp.exists) return [];
+
+  const learnset = Dex.data.Learnsets?.[sp.id]?.learnset;
+  if (!learnset) return [];
+
+  const moveFamilies = getSignatureMoveFamiliesMap();
+  const knownIds = new Set((existingMoves || []).map((m) => Dex.toID(m)));
+
+  const prevoIds = new Set();
+  const prevoSource = prevoSpeciesName || sp.prevo || null;
+  if (prevoSource) {
+    const prevoSp = Dex.species.get(prevoSource);
+    if (prevoSp && prevoSp.exists) {
+      const prevoLs = getLearnsetMoveIdsForSpecies(prevoSp.name);
+      for (const id of prevoLs) prevoIds.add(id);
+    }
+  }
+
+  const finalExclusive = [];
+  const familyExclusive = [];
+
+  for (const moveId of Object.keys(learnset)) {
+    if (knownIds.has(moveId)) continue;
+    if (moveId === 'terablast') continue;
+    if (FORBIDDEN_COMPLEX_AI_MOVES.has(moveId)) continue;
+
+    const fams = moveFamilies.get(moveId);
+    if (!fams || fams.size !== 1) continue;
+
+    const mv = Dex.moves.get(moveId);
+    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
+    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
+
+    const isFinalOnly = prevoIds.size > 0 && !prevoIds.has(moveId);
+    const entry = {
+      name: mv.name,
+      type: mv.type,
+      category: mv.category,
+      basePower: mv.basePower || 0,
+      accuracy: mv.accuracy === true ? 100 : mv.accuracy || 100,
+      priority: mv.priority || 0,
+      shortDesc: mv.shortDesc || mv.desc || '',
+      isFinalExclusive: isFinalOnly,
+    };
+
+    if (isFinalOnly) {
+      finalExclusive.push(entry);
+    } else {
+      familyExclusive.push(entry);
+    }
+  }
+
+  const sortByPower = (a, b) => (b.basePower || 0) - (a.basePower || 0) || a.name.localeCompare(b.name);
+  finalExclusive.sort(sortByPower);
+  familyExclusive.sort(sortByPower);
+
+  return [...finalExclusive, ...familyExclusive].slice(0, Math.max(1, Number(limit) || 3));
+}
+
 export function getCuratedShopMovesForMember(member, format = 'singles', limit = 30) {
   const resolved = getBuildForMember(member, format);
   if (!resolved) return [];
@@ -3183,6 +3304,7 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
 
     const isRecommendedForStage = recommendedStageMoveIds.has(mv.id);
     if (UNSAFE_AUTO_MOVES.has(mv.id) && !isRecommendedForStage) continue;
+    if (isBadAutoMoveForSpecies(mv, { species: sp.name, ability: resolved.ability, format }) && !isRecommendedForStage) continue;
     const isEvolutionMove = Boolean(prevoMoveIds && prevoMoveIds.size > 0 && !prevoMoveIds.has(mv.id));
 
     let score = 0;
@@ -3897,17 +4019,29 @@ export function advancePartyEvolutions({
         );
       };
 
+      const buildOptionEntry = (branchIdVal) => {
+        const preview = buildOptionPreview(branchIdVal);
+        const isFinal = targetStage >= maxStage;
+        const freeSignatureMoves =
+          isFinal && preview
+            ? getSignatureMovesForFinalSpecies(
+                preview.species,
+                fromStageObj.species,
+                preview.moves || [],
+                format,
+                3
+              ).map((m) => m.name)
+            : [];
+        return {
+          branchId: branchIdVal,
+          preview,
+          freeSignatureMoves,
+        };
+      };
+
       const options = isBranched
-        ? branches.map(({ branchId }) => ({
-            branchId,
-            preview: buildOptionPreview(branchId),
-          }))
-        : [
-            {
-              branchId: member.branchId || '__linear__',
-              preview: buildOptionPreview(member.branchId || '__linear__'),
-            },
-          ];
+        ? branches.map(({ branchId }) => buildOptionEntry(branchId))
+        : [buildOptionEntry(member.branchId || '__linear__')];
 
       pendingBranchEvolutions.push({
         partyIndex,

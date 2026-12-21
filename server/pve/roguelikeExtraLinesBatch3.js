@@ -132,7 +132,7 @@ export function buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage })
       role: 'bulky',
       stages: [
         S('Geodude-Alola', 'Sturdy', 'Adamant', EV_PHYS_BULKY, 'Eviolite', 'Eviolite',
-          ['Double-Edge', 'Rock Slide', 'Earthquake', 'Stealth Rock'],
+          ['Wild Charge', 'Rock Slide', 'Earthquake', 'Stealth Rock'],
           ['Rock Slide', 'Wild Charge', 'Earthquake', 'Thunder Wave']),
         S('Graveler-Alola', 'Sturdy', 'Adamant', EV_PHYS_BULKY, 'Eviolite', 'Eviolite',
           ['Wild Charge', 'Stone Edge', 'Earthquake', 'Stealth Rock'],

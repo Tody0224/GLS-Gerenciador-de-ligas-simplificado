@@ -16,6 +16,8 @@ interface TowerRunHeaderProps {
   onPauseRun?: () => void;
   onAbandonRun?: () => void;
   rightSlot?: React.ReactNode;
+  topRightSlot?: React.ReactNode;
+  alertSlot?: React.ReactNode;
   footer?: React.ReactNode;
 }
 
@@ -34,6 +36,8 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
   onPauseRun,
   onAbandonRun,
   rightSlot,
+  topRightSlot,
+  alertSlot,
   footer,
 }) => {
   const barStyle =
@@ -47,108 +51,131 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
 
   const showSaveButtons =
     typeof savesCount === 'number' && typeof maxSaves === 'number' && Boolean(onPauseRun);
+  const hasRunActions = Boolean(rightSlot || showSaveButtons || onAbandonRun);
+  const hasProgress = typeof progressPercent === 'number';
+
+  const runActionsNode = hasRunActions ? (
+    <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+      {rightSlot}
+      {showSaveButtons && onPauseRun && (
+        <button
+          type="button"
+          disabled={mutatingRun || starting}
+          onClick={onPauseRun}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer disabled:opacity-50"
+        >
+          <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
+          <span>
+            Saves ({savesCount}/{maxSaves})
+          </span>
+        </button>
+      )}
+
+      {onAbandonRun &&
+        (onSetConfirmReset ? (
+          confirmReset ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onSetConfirmReset(false)}
+                className="px-2.5 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
+              >
+                Manter Save
+              </button>
+              <button
+                type="button"
+                disabled={mutatingRun}
+                onClick={() => {
+                  onSetConfirmReset(false);
+                  onAbandonRun();
+                }}
+                className="px-2.5 py-1.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
+              >
+                Confirmar Exclusão
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={mutatingRun || starting}
+              onClick={() => onSetConfirmReset(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Apagar Save</span>
+            </button>
+          )
+        ) : (
+          <button
+            type="button"
+            disabled={mutatingRun || starting}
+            onClick={onAbandonRun}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Apagar Save</span>
+          </button>
+        ))}
+    </div>
+  ) : null;
 
   return (
-    <section className="gls-panel overflow-hidden">
-      <div className="h-[2px] w-full" style={barStyle} />
-      <div className="p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono">
-              {eyebrow}
-            </div>
-            {title && (
-              <h2
-                className="text-lg sm:text-xl font-bold text-[#F0F2F5] tracking-tight"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-              >
-                {title}
-              </h2>
-            )}
-            {subtitle && (
-              <div className="text-xs text-[#8793A1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                {subtitle}
+    <>
+      <header className="gls-panel overflow-hidden">
+        <div className="h-[2px] w-full" style={barStyle} />
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono">
+                {eyebrow}
               </div>
-            )}
-          </div>
-
-          {(rightSlot || showSaveButtons || onAbandonRun) && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
-              {rightSlot}
-              {showSaveButtons && onPauseRun && (
-                <button
-                  type="button"
-                  disabled={mutatingRun || starting}
-                  onClick={onPauseRun}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer disabled:opacity-50"
+              {title && (
+                <h1
+                  className="text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight"
+                  style={{ fontFamily: 'Space Grotesk, sans-serif' }}
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-                  <span>
-                    Saves ({savesCount}/{maxSaves})
-                  </span>
-                </button>
+                  {title}
+                </h1>
               )}
-
-              {onAbandonRun &&
-                (onSetConfirmReset ? (
-                  confirmReset ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onSetConfirmReset(false)}
-                        className="px-2.5 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
-                      >
-                        Manter Save
-                      </button>
-                      <button
-                        type="button"
-                        disabled={mutatingRun}
-                        onClick={() => {
-                          onSetConfirmReset(false);
-                          onAbandonRun();
-                        }}
-                        className="px-2.5 py-1.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
-                      >
-                        Confirmar Exclusão
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={mutatingRun || starting}
-                      onClick={() => onSetConfirmReset(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Apagar Save</span>
-                    </button>
-                  )
-                ) : (
-                  <button
-                    type="button"
-                    disabled={mutatingRun || starting}
-                    onClick={onAbandonRun}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#8793A1] bg-[#0B0E14] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Apagar Save</span>
-                  </button>
-                ))}
+              {subtitle && (
+                <div className="text-xs text-[#8793A1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  {subtitle}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {typeof progressPercent === 'number' && (
-          <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
-            <div
-              className="h-full bg-[#38C8E8] transition-all"
-              style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
-            />
+            {topRightSlot ? topRightSlot : runActionsNode}
           </div>
-        )}
 
-        {footer && <div className="pt-2 border-t border-[#1D2430]">{footer}</div>}
-      </div>
-    </section>
+          {topRightSlot && (hasProgress || hasRunActions) ? (
+            <div className="pt-2.5 border-t border-[#1D2430] flex flex-col sm:flex-row sm:items-center gap-3">
+              {hasProgress ? (
+                <div className="flex-1 min-w-0 h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
+                  <div
+                    className="h-full bg-[#38C8E8] transition-all"
+                    style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
+                  />
+                </div>
+              ) : (
+                <div className="hidden sm:block flex-1" />
+              )}
+              {runActionsNode}
+            </div>
+          ) : (
+            hasProgress && (
+              <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
+                <div
+                  className="h-full bg-[#38C8E8] transition-all"
+                  style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
+                />
+              </div>
+            )
+          )}
+
+          {footer && <div className="pt-2 border-t border-[#1D2430]">{footer}</div>}
+        </div>
+      </header>
+      {alertSlot}
+    </>
   );
 };

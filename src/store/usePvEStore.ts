@@ -49,6 +49,13 @@ export interface ChooseTowerBranchParams {
   skip?: boolean;
 }
 
+export interface ClaimTowerSignatureMoveParams {
+  partyIndex: number;
+  moveName?: string;
+  moveSlotIndex?: number;
+  skip?: boolean;
+}
+
 interface PvEState {
   overview: PvEOverviewResponse | null;
   loading: boolean;
@@ -74,6 +81,9 @@ interface PvEState {
   chooseTowerBranchEvolution: (
     params: ChooseTowerBranchParams
   ) => Promise<{ ok: boolean; error?: string }>;
+  claimTowerSignatureMove: (
+    params: ClaimTowerSignatureMoveParams
+  ) => Promise<{ ok: boolean; error?: string; learnedMove?: string }>;
   buyTowerShop: (
     params: BuyTowerShopParams
   ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
@@ -453,6 +463,57 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       return { ok: true };
     } catch {
       const msg = 'Falha de rede ao escolher evolução ramificada.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  claimTowerSignatureMove: async (params) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/signature-move', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível reivindicar o golpe assinatura.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true, learnedMove: data.learnedMove };
+    } catch {
+      const msg = 'Falha de rede ao reivindicar o golpe assinatura.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

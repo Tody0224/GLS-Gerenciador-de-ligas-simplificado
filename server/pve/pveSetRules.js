@@ -206,6 +206,137 @@ export const UNSAFE_AUTO_MOVES = new Set([
   'teatime',
 ]);
 
+export const ATE_ABILITIES = new Set([
+  'Pixilate',
+  'Aerilate',
+  'Refrigerate',
+  'Galvanize',
+  'Normalize',
+]);
+
+export const RECOIL_IMMUNE_OR_BOOST_ABILITIES = new Set([
+  'Rock Head',
+  'Magic Guard',
+  'Reckless',
+]);
+
+// Golpes fracos, lock-in ou de preenchimento que nunca devem ser escolhidos automaticamente
+// quando existem alternativas competitivas reais no learnset da espécie.
+export const POOR_AUTO_MOVE_IDS = new Set([
+  'takedown',
+  'thrash',
+  'petaldance',
+  'uproar',
+  'megakick',
+  'megapunch',
+  'headbutt',
+  'tackle',
+  'scratch',
+  'pound',
+  'slam',
+  'vicegrip',
+  'bind',
+  'wrap',
+  'strength',
+  'rockclimb',
+  'submission',
+  'swift',
+  'round',
+  'cut',
+  'chipaway',
+  'retaliate',
+  'slash',
+  'stomp',
+  'furycutter',
+  'furyattack',
+  'doublehit',
+  'hyperfang',
+  'feintattack',
+  'hornattack',
+  'razorwind',
+  'crushclaw',
+  'incinerate',
+  'aircutter',
+  'gust',
+  'ember',
+  'watergun',
+  'vinewhip',
+  'peck',
+  'thundershock',
+  'astonish',
+  'confusion',
+  'mudslap',
+  'absorb',
+  'megadrain',
+  'bubblebeam',
+  'aurorabeam',
+  'psybeam',
+  'silverwind',
+  'ominouswind',
+  'ancientpower',
+  'spark',
+  'flamewheel',
+  'rockthrow',
+  'wingattack',
+  'karatechop',
+  'twister',
+  'smog',
+  'acid',
+  'poisonsting',
+  'lick',
+  'echoedvoice',
+]);
+
+/**
+ * Rejeita golpes de baixa qualidade, lock-in ou recuo sem sinergia para escolha automática.
+ * Permite exceções competitivas legítimas (ex.: Double-Edge em Normal/Rock Head/Reckless/-ate,
+ * Outrage em Dragon, Head Smash em Rock/Rock Head/Reckless, Bite/Wing Attack em Technician).
+ */
+export function isBadAutoMoveForSpecies(moveOrId, { species = '', ability = '', format = 'singles' } = {}) {
+  const mv = typeof moveOrId === 'string' ? Dex.moves.get(moveOrId) : moveOrId;
+  if (!mv || !mv.exists) return true;
+
+  const sp = Dex.species.get(species || '');
+  const types = Array.isArray(sp?.types) ? sp.types : [];
+  const ab = String(ability || '').trim();
+  const hasRecoilSynergy = RECOIL_IMMUNE_OR_BOOST_ABILITIES.has(ab);
+  const hasAteSynergy = ATE_ABILITIES.has(ab);
+
+  if (mv.id === 'doubleedge') {
+    return !(types.includes('Normal') || hasRecoilSynergy || hasAteSynergy);
+  }
+  if (mv.id === 'bodyslam' && types.length > 0 && !types.includes('Normal') && !hasAteSynergy) {
+    // Em Singles/Doubles defensivos, Body Slam ainda pode fazer sentido por 30% paralise
+    // apenas em Normal/-ate ou se for STAB; deixamos permitido para suportes/bulky.
+    return false;
+  }
+  if (mv.id === 'outrage') {
+    return !types.includes('Dragon');
+  }
+  if (mv.id === 'ragingfury') {
+    return !types.includes('Fire');
+  }
+  if (mv.id === 'headsmash') {
+    return !(types.includes('Rock') || hasRecoilSynergy);
+  }
+  if (mv.id === 'supercellslam') {
+    return !(types.includes('Electric') || ab === 'Reckless');
+  }
+  if (mv.id === 'bite') {
+    return !(types.includes('Dark') || ab === 'Technician' || ab === 'Strong Jaw');
+  }
+  if (mv.id === 'strugglebug') {
+    return format !== 'doubles';
+  }
+  if ((mv.id === 'doublehit' || mv.id === 'wingattack') && ab === 'Technician') {
+    return false;
+  }
+  if (POOR_AUTO_MOVE_IDS.has(mv.id)) {
+    return true;
+  }
+  return false;
+}
+
 export function isBerryItem(itemName) {
   return BERRY_ITEM_NAMES.has(String(itemName || '').trim());
 }
@@ -251,6 +382,7 @@ export function isMoveCoherentForAutoSet(moveIdOrName, { species, format = 'sing
   const mv = Dex.moves.get(moveIdOrName);
   if (!mv || !mv.exists || mv.isNonstandard) return false;
   if (UNSAFE_AUTO_MOVES.has(mv.id)) return false;
+  if (isBadAutoMoveForSpecies(mv, { species, ability, format })) return false;
   if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) return false;
   if (format === 'singles' && DOUBLES_ONLY_MOVES.has(mv.id)) return false;
 

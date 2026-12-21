@@ -129,12 +129,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   );
 
   return (
-    <section className="gls-panel overflow-hidden">
+    <section className="gls-panel overflow-hidden h-full flex flex-col">
       {isMilestoneFloor && (
-        <div className="h-[2px] w-full" style={{ background: 'var(--gls-rainbow)' }} />
+        <div className="h-[2px] w-full shrink-0" style={{ background: 'var(--gls-rainbow)' }} />
       )}
 
-      <div className="p-4 sm:p-5 space-y-4">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
         <div className="border-b border-[#222B36] pb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2

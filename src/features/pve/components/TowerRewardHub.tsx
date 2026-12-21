@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Backpack,
-  Bookmark,
   Check,
   CheckCircle2,
   Coins,
@@ -15,7 +13,6 @@ import {
   SkipForward,
   Sparkles,
   Swords,
-  Trash2,
   Users,
   Wand2,
 } from 'lucide-react';
@@ -27,25 +24,28 @@ import {
   PvEShopDivision,
   PvETowerRewardStep,
 } from '../../../domain/models/pve';
-import {
-  checkTowerInventoryEquipCompatibility,
-  getPvESpriteCandidates,
-} from '../../../domain/pveRules';
+import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import {
   BuyTowerShopParams,
   ChooseTowerBranchParams,
+  ClaimTowerSignatureMoveParams,
   ManageTowerInventoryParams,
 } from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
+import { TowerRunHeader } from './TowerRunHeader';
+import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
 import { TowerHubTabId, TowerTabDefinition, TowerTabRail } from './TowerTabRail';
+import { TowerVisualItemManager } from './TowerVisualItemManager';
 
 interface TowerRewardHubProps {
   run: PvERoguelikeRun;
   savesCount: number;
   maxSaves: number;
   mutatingRun: boolean;
+  topBarRightSlot?: React.ReactNode;
+  errorBanner?: React.ReactNode;
   onPauseRun: () => void;
   onPickChoice: (params: {
     choiceId?: string;
@@ -55,6 +55,9 @@ interface TowerRewardHubProps {
     proceed?: boolean;
   }) => void;
   onChooseBranchEvolution: (params: ChooseTowerBranchParams) => void;
+  onClaimSignatureMove?: (
+    params: ClaimTowerSignatureMoveParams
+  ) => Promise<{ ok: boolean; error?: string; learnedMove?: string } | void>;
   onRerollShop: () => Promise<{ ok: boolean; error?: string }>;
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onBuyShop: (
@@ -272,9 +275,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   savesCount,
   maxSaves,
   mutatingRun,
+  topBarRightSlot,
+  errorBanner,
   onPauseRun,
   onPickChoice,
   onChooseBranchEvolution,
+  onClaimSignatureMove,
   onRerollShop,
   onRerollRecruit,
   onBuyShop,
@@ -291,7 +297,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const [selectedNewAbility, setSelectedNewAbility] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [equippingInvIdx, setEquippingInvIdx] = useState<number | null>(null);
 
   useEffect(() => {
     setActiveTab('time');
@@ -303,7 +308,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setSelectedNewAbility('');
     setNotice(null);
     setError(null);
-    setEquippingInvIdx(null);
   }, [run.runId, run.currentFloor]);
 
   const activeSpecies = run.party[shopPartyIndex]?.species || '';
@@ -322,11 +326,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const selectedChoice = run.pendingChoices.find((c) => c.choiceId === pendingSwapChoiceId);
   const pendingBranches = run.pendingBranchEvolutions || [];
   const hasPendingBranch = pendingBranches.length > 0;
+  const pendingSignatureMoves = run.pendingSignatureMoves || [];
+  const hasPendingSignatureMove = pendingSignatureMoves.length > 0;
   const coins = run.coins ?? 0;
   const lastCoinsEarned = run.lastCoinsEarned ?? 0;
   const maxInventorySlots = run.maxInventorySlots ?? 6;
   const inventory = (run.itemInventory || []).slice(0, maxInventorySlots);
-  const inventoryFull = inventory.length >= maxInventorySlots;
 
   const shop = run.shop;
   const safeShopPartyIdx = Math.max(
@@ -394,15 +399,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
       id: 'time',
       label: 'Time',
       subtitle:
-        timeStatus === 'done'
-          ? 'Atualizado'
-          : timeStatus === 'skipped'
-            ? 'Pulada'
-            : hasPendingRecruitment
-              ? 'Recrutar'
-              : hasPendingBranch
-                ? 'Evoluções'
-                : 'Revisar',
+        hasPendingSignatureMove
+          ? 'Golpe grátis!'
+          : timeStatus === 'done'
+            ? 'Atualizado'
+            : timeStatus === 'skipped'
+              ? 'Pulada'
+              : hasPendingRecruitment
+                ? 'Recrutar'
+                : hasPendingBranch
+                  ? 'Evoluções'
+                  : 'Revisar',
       status: timeStatus,
     },
     {
@@ -600,44 +607,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     }
   };
 
-  const handleEquipFromInventory = async (partyIndex: number) => {
-    if (!onManageInventory || equippingInvIdx === null) return;
-    const itemName = inventory[equippingInvIdx];
-    const targetMon = run.party[partyIndex];
-    if (!itemName || !targetMon) return;
-    setNotice(null);
-    setError(null);
-    const res = await onManageInventory({
-      action: 'equip',
-      inventoryIndex: equippingInvIdx,
-      partyIndex,
-    });
-    setEquippingInvIdx(null);
-    if (res.ok) {
-      setNotice(`${itemName} equipado em ${targetMon.species}!`);
-    } else {
-      setError(res.error || 'Não foi possível equipar o item.');
-    }
-  };
-
-  const handleDiscardInventory = async (invIdx: number) => {
-    if (!onManageInventory) return;
-    const itemName = inventory[invIdx];
-    if (!itemName) return;
-    setNotice(null);
-    setError(null);
-    setEquippingInvIdx(null);
-    const res = await onManageInventory({
-      action: 'discard',
-      inventoryIndex: invIdx,
-    });
-    if (res.ok) {
-      setNotice(`${itemName} descartado da Mochila.`);
-    } else {
-      setError(res.error || 'Não foi possível descartar o item.');
-    }
-  };
-
   const renderMemberSelector = (stepLabel: string) => (
     <div className="space-y-2">
       <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
@@ -693,76 +662,53 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
   const progressPercent = Math.round((run.floorsCleared / run.totalFloors) * 100);
   const remainingFloors = Math.max(0, run.totalFloors - run.floorsCleared);
-  const equippingItemName =
-    equippingInvIdx !== null && inventory[equippingInvIdx] ? inventory[equippingInvIdx] : null;
 
   return (
     <div className="space-y-4">
-      {/* Header persistente entre batalhas */}
-      <section className="gls-panel overflow-hidden">
-        <div className="h-[2px] w-full" style={{ background: 'var(--gls-rainbow)' }} />
-        <div className="p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-emerald-400">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  ANDAR {run.floorsCleared} VENCIDO · PRÓXIMO: ANDAR{' '}
-                  {String(run.currentFloor).padStart(2, '0')}/{run.totalFloors} · Faltam{' '}
-                  {remainingFloors}
-                </span>
-                {isAugmentsMode && <span className="text-amber-300">· MODO AUGMENTS</span>}
-              </div>
-              <h2
-                className="text-lg sm:text-xl font-bold text-[#F0F2F5]"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-              >
-                Preparação Pós-Vitória · 1 mudança de cada por vitória
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={mutatingRun}
-                onClick={onPauseRun}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer"
-              >
-                <Bookmark className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>Saves ({savesCount}/{maxSaves})</span>
-              </button>
-
-              <div className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 flex items-center gap-1.5">
-                <Coins className="w-4 h-4 text-amber-300 shrink-0" />
-                <span className="font-mono text-sm font-bold tabular-nums text-amber-200">
-                  {coins}
-                </span>
-                {lastCoinsEarned > 0 && (
-                  <span className="font-mono text-[10px] text-emerald-300 tabular-nums">
-                    (+{lastCoinsEarned})
-                  </span>
-                )}
-              </div>
-            </div>
+      {/* Header unificado entre batalhas */}
+      <TowerRunHeader
+        accentStyle="rainbow"
+        eyebrow={
+          <span className="inline-flex flex-wrap items-center gap-2 text-emerald-400">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              ANDAR {run.floorsCleared} VENCIDO · PRÓXIMO: ANDAR{' '}
+              {String(run.currentFloor).padStart(2, '0')}/{run.totalFloors} · Faltam{' '}
+              {remainingFloors}
+            </span>
+            {isAugmentsMode && <span className="text-amber-300">· MODO AUGMENTS</span>}
+          </span>
+        }
+        title="Preparação Pós-Vitória · 1 mudança de cada por vitória"
+        progressPercent={progressPercent}
+        savesCount={savesCount}
+        maxSaves={maxSaves}
+        mutatingRun={mutatingRun}
+        onPauseRun={onPauseRun}
+        topRightSlot={topBarRightSlot}
+        alertSlot={errorBanner}
+        rightSlot={
+          <div className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 flex items-center gap-1.5">
+            <Coins className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="font-mono text-sm font-bold tabular-nums text-amber-200">
+              {coins}
+            </span>
+            {lastCoinsEarned > 0 && (
+              <span className="font-mono text-[10px] text-emerald-300 tabular-nums">
+                (+{lastCoinsEarned})
+              </span>
+            )}
           </div>
-
-          <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
-            <div
-              className="h-full bg-[#38C8E8] transition-all"
-              style={{ width: `${Math.max(4, progressPercent)}%` }}
+        }
+        footer={
+          isAugmentsMode ? (
+            <ActiveAugmentsStrip
+              augments={run.activeAugments || []}
+              currentFloor={run.currentFloor}
             />
-          </div>
-
-          {isAugmentsMode && (
-            <div className="pt-1 border-t border-[#1D2430]">
-              <ActiveAugmentsStrip
-                augments={run.activeAugments || []}
-                currentFloor={run.currentFloor}
-              />
-            </div>
-          )}
-        </div>
-      </section>
+          ) : undefined
+        }
+      />
 
       {/* Corpo principal: Abas verticais à ESQUERDA + Aba aberta à direita */}
       <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
@@ -799,12 +745,21 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               <StepSkipHeader
                 icon={<Users className="w-4 h-4 text-[#38C8E8]" />}
                 title="Time & Recrutamento"
-                description="Evolua Pokémon elegíveis, escolha seu novo integrante (se houver) e troque itens entre o time gratuitamente."
+                description="Evolua Pokémon elegíveis e escolha seu novo integrante (se houver). Troque itens e veja a Mochila na aba Itens."
                 status={timeStatus}
                 doneLabel="Time atualizado"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('time')}
               />
+
+              {hasPendingSignatureMove && onClaimSignatureMove && (
+                <TowerSignatureMoveBanner
+                  pending={pendingSignatureMoves}
+                  party={run.party}
+                  mutatingRun={mutatingRun}
+                  onClaim={onClaimSignatureMove}
+                />
+              )}
 
               {run.lastEvolutions.length > 0 && (
                 <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 text-xs">
@@ -892,6 +847,14 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   <div className="text-[10px] font-mono text-[#38C8E8] truncate">
                                     {opt.preview.types.join(' / ')}
                                   </div>
+                                  {opt.freeSignatureMoves && opt.freeSignatureMoves.length > 0 && (
+                                    <div className="text-[10px] text-emerald-300 truncate flex items-center gap-1 mt-0.5">
+                                      <Gift className="w-3 h-3 shrink-0" />
+                                      <span className="truncate">
+                                        Grátis: {opt.freeSignatureMoves.join(', ')}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                               <button
@@ -1025,23 +988,29 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 </div>
               ) : null}
 
-              <TowerPartySummaryGrid
-                party={run.party}
-                format={run.format}
-                columns={3}
-                enableItemSwap={run.party.length >= 2}
-                enableInventoryActions={Boolean(onManageInventory)}
-                inventoryFull={inventoryFull}
-                mutatingRun={mutatingRun}
-                onSwapItems={onSwapPartyItems}
-                onStoreItem={
-                  onManageInventory
-                    ? (partyIndex) => onManageInventory({ action: 'store', partyIndex })
-                    : undefined
-                }
-                headerTitle={`Sua Equipe (${run.party.length}/6)`}
-                headerSubtitle="Troque itens entre o time gratuitamente ou envie para a Mochila."
-              />
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-[#8793A1]">
+                    Quer arrastar ou trocar itens com a Mochila?
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('items')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    <span>Gerenciar Itens & Mochila ({inventory.length}/{maxInventorySlots})</span>
+                  </button>
+                </div>
+
+                <TowerPartySummaryGrid
+                  party={run.party}
+                  format={run.format}
+                  columns={3}
+                  headerTitle={`Sua Equipe (${run.party.length}/6)`}
+                  headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+                />
+              </div>
             </div>
           )}
 
@@ -1534,104 +1503,15 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 onSkip={() => void handleSkipStep('items')}
               />
 
-              {/* Mochila de 6 slots */}
-              {onManageInventory && (
-                <div className="rounded border border-[#242E3B] bg-[#0B0E14] p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                    <span className="inline-flex items-center gap-1.5 text-amber-300 uppercase tracking-[0.06em]">
-                      <Backpack className="w-3.5 h-3.5" />
-                      <span>
-                        Mochila ({inventory.length}/{maxInventorySlots})
-                      </span>
-                    </span>
-                    <span className="text-[#6E7C8C]">Equipar ou descartar não gasta o limite</span>
-                  </div>
-
-                  {inventory.length === 0 ? (
-                    <div className="text-[11px] text-[#6E7C8C]">
-                      Nenhum item guardado. Itens substituídos aparecem aqui.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {inventory.map((itName, invIdx) => {
-                        const isPickingTarget = equippingInvIdx === invIdx;
-                        return (
-                          <div
-                            key={`${itName}-${invIdx}`}
-                            className={`rounded border px-2.5 py-2 flex items-center justify-between gap-2 ${
-                              isPickingTarget
-                                ? 'border-amber-400 bg-amber-500/10'
-                                : 'border-[#222B36] bg-[#10151F]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <ItemSprite
-                                name={itName}
-                                className="w-4 h-4 object-contain shrink-0"
-                                loading="lazy"
-                              />
-                              <span className="text-[11px] font-medium text-[#F0F2F5] truncate">
-                                {itName}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={mutatingRun}
-                                onClick={() =>
-                                  setEquippingInvIdx(isPickingTarget ? null : invIdx)
-                                }
-                                className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#1A2433] text-[#38C8E8] hover:bg-[#233246] cursor-pointer"
-                              >
-                                Usar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={mutatingRun}
-                                aria-label={`Descartar ${itName}`}
-                                onClick={() => void handleDiscardInventory(invIdx)}
-                                className="p-1 rounded text-[#6E7C8C] hover:text-red-300 cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {equippingItemName && (
-                    <div className="border-t border-[#222B36] pt-2 space-y-1.5">
-                      <div className="text-[11px] text-amber-200">
-                        Equipar <strong>{equippingItemName}</strong> em quem?
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {run.party.map((mon, pIdx) => {
-                          const compat = checkTowerInventoryEquipCompatibility(
-                            mon,
-                            equippingItemName,
-                            run.party,
-                            pIdx
-                          );
-                          return (
-                            <button
-                              key={`${mon.lineId}-inv-${pIdx}`}
-                              type="button"
-                              disabled={mutatingRun || !compat.allowed}
-                              onClick={() => void handleEquipFromInventory(pIdx)}
-                              title={compat.reason || undefined}
-                              className="px-2.5 py-1 rounded text-[11px] font-medium border border-[#2C3745] bg-[#121923] text-[#F0F2F5] hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                              {mon.species}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Troca visual de itens (arrastar ou clicar na imagem) + Mochila de 6 slots sempre visível */}
+              <TowerVisualItemManager
+                party={run.party}
+                inventory={inventory}
+                maxInventorySlots={maxInventorySlots}
+                mutatingRun={mutatingRun}
+                onSwapItems={onSwapPartyItems}
+                onManageInventory={onManageInventory}
+              />
 
               {isItemShopBlocked ? (
                 <div className="rounded border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 flex items-center gap-2">

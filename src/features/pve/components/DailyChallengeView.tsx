@@ -54,10 +54,10 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const shortFormatLabel = selectedFormat === 'doubles' ? 'Doubles VGC' : 'Singles 6v6';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
       {/* Coluna principal: Desafio Diário + 3 Opções de Equipes Emprestadas */}
-      <div className="lg:col-span-8 space-y-4">
-        <section className="gls-panel overflow-hidden">
+      <div className="lg:col-span-8 flex flex-col h-full">
+        <section className="gls-panel overflow-hidden h-full flex flex-col">
           <div className="h-[2px] w-full" style={{ background: 'var(--gls-rainbow)' }} />
 
           <div className="p-4 sm:p-5 space-y-4">
@@ -286,7 +286,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       </div>
 
       {/* Coluna lateral: Placar de Streak entre Amigos */}
-      <div className="lg:col-span-4">
+      <div className="lg:col-span-4 flex flex-col h-full">
         <FriendsLeaderboardPanel
           dateKey={challenge.dateKey}
           formatLabel={shortFormatLabel}

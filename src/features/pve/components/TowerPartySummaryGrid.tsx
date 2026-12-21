@@ -400,11 +400,6 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                     >
                       {ROLE_LABELS[mon.role]}
                     </span>
-                    {mon.setLabel && (
-                      <span className="text-[10px] font-mono text-[#6E7C8C] ml-0.5 truncate">
-                        {mon.setLabel}
-                      </span>
-                    )}
                   </div>
 
                   <div className="text-[10px] font-mono min-w-0">

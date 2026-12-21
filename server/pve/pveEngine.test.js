@@ -28,6 +28,7 @@ import {
   getBossAugmentForFloor,
   PLAYER_AUGMENT_CATALOG,
 } from './towerAugments.js';
+import { isBadAutoMoveForSpecies } from './pveSetRules.js';
 import { PvEManager } from './pveManager.js';
 import {
   createShowdownLocalServer,
@@ -48,6 +49,7 @@ import {
   buildTowerRouteGraph,
   findBossMegaStoneForSpecies,
   getCuratedShopMovesForMember,
+  getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
@@ -2947,6 +2949,131 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterProceed.towerRun.phase).toBe('ready');
     expect(afterProceed.towerRun.rewardStepsDone).toEqual([]);
     expect(afterProceed.towerRun.rewardStepsSkipped).toEqual([]);
+  });
+
+  it('filtra golpes ruins como Take Down e Double-Edge sem sinergia nos movesets automáticos da Torre e do Pool', () => {
+    // Sem sinergia -> bloqueados
+    expect(isBadAutoMoveForSpecies('Take Down', { species: 'Heracross', ability: 'Guts', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Double-Edge', { species: 'Heracross', ability: 'Guts', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Double-Edge', { species: 'Geodude-Alola', ability: 'Sturdy', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Thrash', { species: 'Mamoswine', ability: 'Thick Fat', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Uproar', { species: 'Kilowattrel', ability: 'Volt Absorb', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Mega Kick', { species: 'Mudsdale', ability: 'Stamina', format: 'singles' })).toBe(true);
+    expect(isBadAutoMoveForSpecies('Outrage', { species: 'Feraligatr', ability: 'Sheer Force', format: 'singles' })).toBe(true);
+
+    // Com sinergia competitiva real -> permitidos
+    expect(isBadAutoMoveForSpecies('Double-Edge', { species: 'Staraptor', ability: 'Reckless', format: 'singles' })).toBe(false);
+    expect(isBadAutoMoveForSpecies('Double-Edge', { species: 'Golem-Alola', ability: 'Galvanize', format: 'singles' })).toBe(false);
+    expect(isBadAutoMoveForSpecies('Outrage', { species: 'Flygon', ability: 'Levitate', format: 'singles' })).toBe(false);
+
+    // Nenhum set do Pool Balanceado deve ter esses golpes sem sinergia
+    for (const entry of BALANCED_POKEMON_POOL) {
+      for (const fmt of ['singles', 'doubles']) {
+        for (const variant of getMovesetVariantsForPoolEntry(entry, fmt)) {
+          for (const mv of variant.moves) {
+            expect(
+              isBadAutoMoveForSpecies(mv, { species: entry.species, ability: variant.ability, format: fmt }),
+              `Golpe ruim "${mv}" encontrado em ${entry.species} (${fmt})`
+            ).toBe(false);
+          }
+        }
+      }
+    }
+
+    // Geodude-Alola Singles não deve ter Double-Edge
+    const geoLine = [...ROGUELIKE_EVOLUTION_LINES, ...TOWER_ENEMY_EXTRA_LINES].find((l) => l.lineId === 'geodude-alola');
+    expect(geoLine).toBeTruthy();
+    expect(geoLine.stages[0].singlesSets[0].moves).not.toContain('Double-Edge');
+  });
+
+  it('oferece golpe assinatura grátis ao evoluir para a forma final sem gastar moedas nem o limite 1/1 do Dojo', async () => {
+    const meowSigs = getSignatureMovesForFinalSpecies('Meowscarada', 'Floragato', ['Knock Off', 'U-turn', 'Play Rough', 'Protect'], 'doubles');
+    expect(meowSigs.some((m) => m.name === 'Flower Trick')).toBe(true);
+
+    const skelSigs = getSignatureMovesForFinalSpecies('Skeledirge', 'Crocalor', ['Shadow Ball', 'Slack Off', 'Will-O-Wisp', 'Protect'], 'doubles');
+    expect(skelSigs.some((m) => m.name === 'Torch Song')).toBe(true);
+
+    // Se já conhece o golpe assinatura, não oferece duplicado
+    const meowDup = getSignatureMovesForFinalSpecies('Meowscarada', 'Floragato', ['Flower Trick', 'Knock Off', 'U-turn', 'Play Rough'], 'singles');
+    expect(meowDup.some((m) => m.name === 'Flower Trick')).toBe(false);
+
+    // Integração no PvEManager: evoluir Floragato -> Meowscarada libera Flower Trick grátis
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async getPvEProfilesForUsers(uids) { return uids.map((u) => profiles.get(u)).filter(Boolean); },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    const line = ROGUELIKE_EVOLUTION_LINES.find((l) => l.stages.some((s) => s.species === 'Meowscarada'));
+    expect(line).toBeTruthy();
+
+    profiles.set('u-sig', {
+      userId: 'u-sig',
+      towerRun: {
+        runId: 'run-sig-1',
+        towerMode: 'classic',
+        format: 'singles',
+        phase: 'reward_draft',
+        currentFloor: 6,
+        floorsCleared: 5,
+        coins: 25,
+        party: [
+          {
+            lineId: line.lineId,
+            stageIndex: 1,
+            branchId: null,
+            setIndex: 0,
+            battlesWon: 4,
+            customMoves: ['Seed Bomb', 'Knock Off', 'U-turn', 'Play Rough'],
+          },
+        ],
+        pendingChoices: [],
+        pendingBranchEvolutions: [
+          {
+            partyIndex: 0,
+            lineId: line.lineId,
+            fromSpecies: line.stages[1].species,
+            targetStageIndex: line.stages.length - 1,
+            isBranched: false,
+          },
+        ],
+        pendingSignatureMoves: [],
+        itemInventory: [],
+        itemPurchasedThisFloor: false,
+        movePurchasedThisFloor: false,
+        abilityPurchasedThisFloor: false,
+        rewardStepsDone: [],
+        rewardStepsSkipped: [],
+      },
+      towerSaves: [],
+    });
+
+    const afterEvo = await manager.chooseTowerBranchEvolution({
+      userId: 'u-sig',
+      partyIndex: 0,
+      branchId: '__linear__',
+    });
+    expect(afterEvo.ok).toBe(true);
+    expect(afterEvo.towerRun.pendingSignatureMoves).toHaveLength(1);
+    expect(afterEvo.towerRun.pendingSignatureMoves[0].moves.some((m) => m.name === 'Flower Trick')).toBe(true);
+
+    const afterClaim = await manager.claimTowerSignatureMove({
+      userId: 'u-sig',
+      partyIndex: 0,
+      moveName: 'Flower Trick',
+      moveSlotIndex: 0,
+    });
+    expect(afterClaim.ok).toBe(true);
+    expect(afterClaim.learnedMove).toBe('Flower Trick');
+    expect(afterClaim.towerRun.coins).toBe(25);
+    expect(afterClaim.towerRun.shop?.movePurchasedThisFloor).toBe(false);
+    expect(afterClaim.towerRun.pendingSignatureMoves).toEqual([]);
+    expect(afterClaim.towerRun.party[0].moves[0]).toBe('Flower Trick');
   });
 });
 

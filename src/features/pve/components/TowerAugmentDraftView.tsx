@@ -60,13 +60,13 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
   const isFloor1 = draft.floor === 1;
 
   return (
-    <section className="gls-panel overflow-hidden">
-      <div className="h-[2px] w-full" style={getTierTopBarStyle(draft.tier)} />
+    <section className="gls-panel overflow-hidden h-full flex flex-col">
+      <div className="h-[2px] w-full shrink-0" style={getTierTopBarStyle(draft.tier)} />
 
-      <div className="p-5 sm:p-6 space-y-5">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5">
         {/* Cabeçalho da etapa de Augment */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#28313C] pb-4">
-          <div className="space-y-1">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 border-b border-[#28313C] pb-3">
+          <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono uppercase tracking-[0.08em]">
               <span className={getTierTextClass(draft.tier)}>
                 TIER {draft.tierLabel.toUpperCase()}
@@ -84,7 +84,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
               <span className="text-[#8793A1]">{run.formatLabel}</span>
             </div>
             <h2
-              className="text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight"
+              className="text-lg sm:text-xl font-bold text-[#F0F2F5] tracking-tight"
               style={{ fontFamily: 'Space Grotesk, sans-serif' }}
             >
               {isFloor1
@@ -167,14 +167,14 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 <div>
                   <div className="h-[3px] w-full" style={getTierTopBarStyle(aug.tier)} />
 
-                  <div className="p-4 sm:p-5 space-y-3.5">
+                  <div className="p-3.5 space-y-2.5">
                     {/* Meta superior sem pílulas excessivas */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`w-10 h-10 rounded border flex items-center justify-center shrink-0 ${getTierIconContainerClass(aug.tier)}`}
+                          className={`w-9 h-9 rounded border flex items-center justify-center shrink-0 ${getTierIconContainerClass(aug.tier)}`}
                         >
-                          {renderAugmentIcon(aug.icon, 'w-5 h-5')}
+                          {renderAugmentIcon(aug.icon, 'w-4 h-4')}
                         </div>
                         <div className="min-w-0">
                           <div className="text-[10px] font-mono uppercase tracking-[0.06em] flex flex-wrap items-center gap-x-1.5">
@@ -187,7 +187,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                             <span className="text-[#8793A1]">{aug.categoryLabel}</span>
                           </div>
                           <h3
-                            className="text-base font-bold text-[#F0F2F5] leading-snug mt-0.5"
+                            className="text-[15px] font-bold text-[#F0F2F5] leading-snug mt-0.5"
                             style={{ fontFamily: 'Space Grotesk, sans-serif' }}
                           >
                             {aug.name}
@@ -203,19 +203,19 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                     </div>
 
                     {/* Benefício principal */}
-                    <div className="border-t border-[#1D2430] pt-3 space-y-2">
+                    <div className="border-t border-[#1D2430] pt-2.5 space-y-1">
                       <div className="text-xs font-semibold text-[#F0F2F5]">{aug.summary}</div>
-                      <p className="text-xs text-[#A9B5C2] leading-relaxed">{aug.description}</p>
+                      <p className="text-xs text-[#A9B5C2] leading-snug">{aug.description}</p>
                     </div>
 
                     {/* Bloco explícito de contrapartida para Risco e Recompensa */}
                     {aug.drawback && (
-                      <div className="rounded border border-amber-500/35 bg-amber-500/8 px-3 py-2 space-y-0.5">
+                      <div className="rounded border border-amber-500/35 bg-amber-500/8 px-2.5 py-1.5 space-y-0.5">
                         <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.06em] text-amber-300">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
                           <span>Contrapartida</span>
                         </div>
-                        <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                        <p className="text-[11px] text-amber-100/90 leading-snug">
                           {aug.drawback}
                         </p>
                       </div>
@@ -224,7 +224,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 </div>
 
                 {/* Rodapé: Reroll individual do slot */}
-                <div className="px-4 pb-3.5 pt-2.5 border-t border-[#1A222E] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-3.5 py-2.5 border-t border-[#1A222E] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={mutatingRun || slotUsedReroll}
@@ -261,7 +261,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
         </div>
 
         {/* Barra de confirmação */}
-        <div className="rounded border border-[#28313C] bg-[#0B0E14] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-[#C3CCD6]">
             {selectedAugment ? (
               <span>
@@ -282,7 +282,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
             onClick={() => {
               if (selectedAugment) onPickAugment(selectedAugment.id);
             }}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[38px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {mutatingRun && rerollingSlot === null ? (
               <>

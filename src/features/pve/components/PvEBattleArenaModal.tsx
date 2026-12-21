@@ -100,6 +100,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   const [isExpanded, setIsExpanded] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [resultSummary, setResultSummary] = useState<PvEResultSummary | null>(null);
+  const [showArenaEndBar, setShowArenaEndBar] = useState(false);
   const [postBattleStage, setPostBattleStage] = useState<'arena' | 'closing_arena' | 'summary'>(
     'arena'
   );
@@ -110,8 +111,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   const battleCompletedRef = useRef(false);
   const winSeenRef = useRef(false);
   const winAnimDoneRef = useRef(false);
-  const revealTriggeredRef = useRef(false);
+  const endBarRevealedRef = useRef(false);
+  const summaryOpenedRef = useRef(false);
+  const postBattleStageRef = useRef<'arena' | 'closing_arena' | 'summary'>('arena');
   const pendingResultRef = useRef<PvEResultSummary | null>(null);
+  const resultSummaryRef = useRef<PvEResultSummary | null>(null);
   const graceTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
   const closeTransitionTimerRef = useRef<number | null>(null);
@@ -119,9 +123,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   const onBattleCompletedRef = useRef(onBattleCompleted);
   const pollStatusRef = useRef<(() => Promise<void>) | null>(null);
 
+  // Nunca fecha a arena automaticamente (evita cortar o último turno);
+  // os timers abaixo servem apenas para exibir a faixa com o botão "Voltar à Torre".
   const SHOWDOWN_END_SETTLE_MS = 450;
-  const WIN_SEEN_FALLBACK_MS = 7500;
-  const POLL_ONLY_FALLBACK_MS = 5500;
+  const WIN_SEEN_BANNER_FALLBACK_MS = 7500;
+  const POLL_ONLY_BANNER_FALLBACK_MS = 5500;
   const ARENA_CLOSE_BEFORE_CARD_MS = 240;
 
   useEffect(() => {
@@ -131,6 +137,14 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   useEffect(() => {
     onBattleCompletedRef.current = onBattleCompleted;
   }, [onBattleCompleted]);
+
+  useEffect(() => {
+    postBattleStageRef.current = postBattleStage;
+  }, [postBattleStage]);
+
+  useEffect(() => {
+    resultSummaryRef.current = resultSummary;
+  }, [resultSummary]);
 
   const clearEndTimers = () => {
     if (graceTimerRef.current !== null) {
@@ -147,9 +161,29 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     }
   };
 
+  const openPostBattleSummary = () => {
+    if (summaryOpenedRef.current || !resultSummaryRef.current) return;
+    summaryOpenedRef.current = true;
+    clearEndTimers();
+    setConfirmExitOpen(false);
+    // Fecha/desmonta completamente a janela do Showdown antes de exibir o card
+    setPostBattleStage('closing_arena');
+    postBattleStageRef.current = 'closing_arena';
+
+    closeTransitionTimerRef.current = window.setTimeout(() => {
+      closeTransitionTimerRef.current = null;
+      setPostBattleStage('summary');
+      postBattleStageRef.current = 'summary';
+    }, ARENA_CLOSE_BEFORE_CARD_MS);
+  };
+
   useEscapeKey(true, () => {
-    if (resultSummary) {
+    if (postBattleStageRef.current === 'summary') {
       onCloseRef.current(false);
+    } else if (postBattleStageRef.current === 'closing_arena') {
+      return;
+    } else if (resultSummaryRef.current) {
+      openPostBattleSummary();
     } else {
       setConfirmExitOpen((prev) => !prev);
     }
@@ -159,13 +193,17 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     setIsLoadingFrame(true);
     setConfirmExitOpen(false);
     setResultSummary(null);
+    setShowArenaEndBar(false);
     setPostBattleStage('arena');
     setPickingChoiceId(null);
     setPickError(null);
     battleCompletedRef.current = false;
     winSeenRef.current = false;
     winAnimDoneRef.current = false;
-    revealTriggeredRef.current = false;
+    endBarRevealedRef.current = false;
+    summaryOpenedRef.current = false;
+    postBattleStageRef.current = 'arena';
+    resultSummaryRef.current = null;
     pendingResultRef.current = null;
     clearEndTimers();
 
@@ -181,9 +219,17 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [isExpanded]);
 
-  const revealSummary = (summary: PvEResultSummary) => {
-    if (revealTriggeredRef.current) return;
-    revealTriggeredRef.current = true;
+  useEffect(() => {
+    if (!showArenaEndBar) return;
+    const timer = window.setTimeout(() => {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'GLS_RESIZE_ARENA' }, '*');
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [showArenaEndBar]);
+
+  const revealArenaEndBar = (summary: PvEResultSummary) => {
+    if (endBarRevealedRef.current) return;
+    endBarRevealedRef.current = true;
     if (graceTimerRef.current !== null) {
       window.clearTimeout(graceTimerRef.current);
       graceTimerRef.current = null;
@@ -194,21 +240,17 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     }
     pendingResultRef.current = null;
 
-    // Atualiza o overview enquanto a janela do Showdown fecha para os cards já abrirem prontos
+    // Atualiza o overview em segundo plano para os cards já estarem prontos quando o jogador clicar em voltar
     onBattleCompletedRef.current();
     setResultSummary(summary);
+    resultSummaryRef.current = summary;
     setConfirmExitOpen(false);
-    // Fecha/desmonta completamente a janela do Showdown antes de exibir o card
-    setPostBattleStage('closing_arena');
-
-    closeTransitionTimerRef.current = window.setTimeout(() => {
-      closeTransitionTimerRef.current = null;
-      setPostBattleStage('summary');
-    }, ARENA_CLOSE_BEFORE_CARD_MS);
+    // Mantém a janela do Showdown aberta até o jogador clicar em "Voltar à Torre" / "Ver Resultado"
+    setShowArenaEndBar(true);
   };
 
-  const scheduleFallbackReveal = (delayMs: number) => {
-    if (revealTriggeredRef.current) return;
+  const scheduleFallbackEndBar = (delayMs: number) => {
+    if (endBarRevealedRef.current) return;
     if (graceTimerRef.current !== null) {
       window.clearTimeout(graceTimerRef.current);
       graceTimerRef.current = null;
@@ -217,7 +259,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
       graceTimerRef.current = null;
       const queued = pendingResultRef.current;
       if (!queued) return;
-      revealSummary(queued);
+      revealArenaEndBar(queued);
     }, delayMs);
   };
 
@@ -228,10 +270,10 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
         setIsLoadingFrame(false);
       } else if (event.data.type === 'SHOWDOWN_BATTLE_WIN_SEEN') {
         // Iframe confirmou |win|/|tie| e ainda está animando o fim da batalha:
-        // estende o fallback acima do maxDelayMs (6500ms) para nunca cortar o final.
+        // estende o fallback da faixa para aparecer após o encerramento da animação.
         winSeenRef.current = true;
-        if (pendingResultRef.current && !winAnimDoneRef.current && !revealTriggeredRef.current) {
-          scheduleFallbackReveal(WIN_SEEN_FALLBACK_MS);
+        if (pendingResultRef.current && !winAnimDoneRef.current && !endBarRevealedRef.current) {
+          scheduleFallbackEndBar(WIN_SEEN_BANNER_FALLBACK_MS);
         }
       } else if (event.data.type === 'SHOWDOWN_BATTLE_END') {
         winSeenRef.current = true;
@@ -240,21 +282,25 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           window.clearTimeout(graceTimerRef.current);
           graceTimerRef.current = null;
         }
-        if (pendingResultRef.current && !revealTriggeredRef.current) {
+        if (pendingResultRef.current && !endBarRevealedRef.current) {
           if (settleTimerRef.current !== null) {
             window.clearTimeout(settleTimerRef.current);
           }
           settleTimerRef.current = window.setTimeout(() => {
             settleTimerRef.current = null;
             const summary = pendingResultRef.current;
-            if (summary) revealSummary(summary);
+            if (summary) revealArenaEndBar(summary);
           }, SHOWDOWN_END_SETTLE_MS);
-        } else if (!revealTriggeredRef.current) {
+        } else if (!endBarRevealedRef.current) {
           // Caso a animação termine antes do próximo tick de polling, consulta imediatamente
           void pollStatusRef.current?.();
         }
       } else if (event.data.type === 'GLS_CLOSE_ARENA') {
-        onCloseRef.current(!battleCompletedRef.current);
+        if (resultSummaryRef.current && postBattleStageRef.current === 'arena') {
+          openPostBattleSummary();
+        } else {
+          onCloseRef.current(!battleCompletedRef.current);
+        }
       }
     };
 
@@ -281,20 +327,22 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
         if (data.isCompleted && data.resultSummary && !battleCompletedRef.current) {
           battleCompletedRef.current = true;
           const summary = data.resultSummary as PvEResultSummary;
+          // Já disponibiliza o resultado para evitar aviso de desistência caso o jogador clique em sair
+          setResultSummary(summary);
+          resultSummaryRef.current = summary;
+          pendingResultRef.current = summary;
           if (winAnimDoneRef.current) {
-            pendingResultRef.current = summary;
             if (settleTimerRef.current !== null) {
               window.clearTimeout(settleTimerRef.current);
             }
             settleTimerRef.current = window.setTimeout(() => {
               settleTimerRef.current = null;
               if (cancelled || !pendingResultRef.current) return;
-              revealSummary(pendingResultRef.current);
+              revealArenaEndBar(pendingResultRef.current);
             }, SHOWDOWN_END_SETTLE_MS);
           } else {
-            pendingResultRef.current = summary;
-            scheduleFallbackReveal(
-              winSeenRef.current ? WIN_SEEN_FALLBACK_MS : POLL_ONLY_FALLBACK_MS
+            scheduleFallbackEndBar(
+              winSeenRef.current ? WIN_SEEN_BANNER_FALLBACK_MS : POLL_ONLY_BANNER_FALLBACK_MS
             );
           }
         }
@@ -324,8 +372,8 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   };
 
   const handleRequestClose = () => {
-    if (resultSummary) {
-      onClose(false);
+    if (resultSummaryRef.current) {
+      openPostBattleSummary();
     } else {
       setConfirmExitOpen(true);
     }
@@ -739,14 +787,59 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
             <button
               type="button"
               onClick={handleRequestClose}
-              aria-label="Sair da arena PvE"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-red-500/50 hover:text-red-300 transition-colors cursor-pointer"
+              aria-label={
+                resultSummary
+                  ? session.mode === 'tower'
+                    ? 'Fechar arena e voltar à Torre'
+                    : 'Fechar arena e ver resultado'
+                  : 'Sair da arena PvE'
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>{resultSummary ? 'Fechar' : 'Sair'}</span>
             </button>
           </div>
         </header>
+
+        {/* Faixa de confirmação após o fim da batalha (mesmo padrão do amistoso, sem cortar o último turno) */}
+        {showArenaEndBar && resultSummary && (
+          <div
+            data-testid="pve-arena-end-banner"
+            className={`px-3 sm:px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b shrink-0 ${
+              resultSummary.playerWon
+                ? 'bg-emerald-950/95 border-emerald-700/75 text-emerald-100'
+                : 'bg-rose-950/95 border-rose-700/75 text-rose-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {resultSummary.playerWon ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              )}
+              <span className="truncate">
+                {resultSummary.playerWon
+                  ? resultSummary.mode === 'tower'
+                    ? `Vitória confirmada! (${resultSummary.turns} turnos · ${resultSummary.playerRemaining} Pokémon restantes)`
+                    : `Vitória confirmada! (${resultSummary.turns} turnos)`
+                  : `Batalha encerrada · Derrota em ${resultSummary.turns} turnos.`}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={openPostBattleSummary}
+              data-testid="pve-return-to-tower-btn"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-[#38C8E8] hover:bg-[#5DD5F0] text-[#080A0E] transition-colors shrink-0 cursor-pointer"
+            >
+              <span>
+                {resultSummary.mode === 'tower' ? 'Voltar à Torre' : 'Ver Resultado'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Área do iframe Pokémon Showdown */}
         <div className="relative flex-1 bg-[#020617] min-h-0">

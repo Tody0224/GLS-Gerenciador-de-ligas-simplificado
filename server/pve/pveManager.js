@@ -32,6 +32,7 @@ import {
   getLineDexKey,
   getRouteNodeForFloor,
   getShopDivisionForTier,
+  getSignatureMovesForFinalSpecies,
   getStageBranches,
   getTierForShopDivision,
   getTowerCoinsRewardForFloor,
@@ -743,17 +744,32 @@ export class PvEManager {
           );
         };
 
+        const buildOptEntry = (bId) => {
+          const preview = buildOptPreview(bId);
+          if (!preview) return null;
+          const isFinal = pending.targetStageIndex >= maxStage;
+          const freeSignatureMoves = isFinal
+            ? getSignatureMovesForFinalSpecies(
+                preview.species,
+                pending.fromSpecies,
+                preview.moves || [],
+                format,
+                3
+              ).map((m) => m.name)
+            : [];
+          return {
+            branchId: bId,
+            preview,
+            freeSignatureMoves,
+          };
+        };
+
         const options = isBranched
-          ? branches
-              .map(({ branchId }) => {
-                const preview = buildOptPreview(branchId);
-                return preview ? { branchId, preview } : null;
-              })
-              .filter(Boolean)
+          ? branches.map(({ branchId }) => buildOptEntry(branchId)).filter(Boolean)
           : (() => {
               const bId = member.branchId || '__linear__';
-              const preview = buildOptPreview(bId);
-              return preview ? [{ branchId: bId, preview }] : [];
+              const entry = buildOptEntry(bId);
+              return entry ? [entry] : [];
             })();
 
         if (options.length === 0) return null;
@@ -950,6 +966,12 @@ export class PvEManager {
       rewardStepsSkipped,
       pendingChoices,
       pendingBranchEvolutions,
+      pendingSignatureMoves: Array.isArray(run.pendingSignatureMoves)
+        ? run.pendingSignatureMoves.filter((item) => {
+            const m = run.party?.[item?.partyIndex];
+            return Boolean(m && item && Array.isArray(item.moves) && item.moves.length > 0);
+          })
+        : [],
       lastEvolutions: Array.isArray(run.lastEvolutions) ? run.lastEvolutions : [],
       activeAugments,
       pendingAugmentDraft,
@@ -1360,6 +1382,7 @@ export class PvEManager {
         customItem: c.customItem || null,
       })),
       pendingBranchEvolutions: [],
+      pendingSignatureMoves: [],
       lastEvolutions: [],
       activeAugments: [],
       pendingAugmentDraft: null,
@@ -1463,6 +1486,7 @@ export class PvEManager {
       run.currentFloor = 1;
       run.pendingChoices = [];
       run.pendingBranchEvolutions = [];
+      run.pendingSignatureMoves = [];
 
       // No modo Augments, o Andar 1 (Nível 1) exige obrigatoriamente a escolha do 1º Augment antes da 1ª luta!
       if (run.towerMode === 'augments') {
@@ -1491,6 +1515,7 @@ export class PvEManager {
 
         run.pendingChoices = [];
         run.pendingBranchEvolutions = [];
+        run.pendingSignatureMoves = [];
         run.lastEvolutions = [];
         run.lastCoinsEarned = 0;
         run.chosenShopDivision = null;
@@ -1932,6 +1957,36 @@ export class PvEManager {
         toSpecies: targetStage.species,
       },
     ];
+
+    // Golpe assinatura grátis ao atingir a forma final (não consome o limite 1/1 do Dojo)
+    const prevSigList = Array.isArray(run.pendingSignatureMoves)
+      ? run.pendingSignatureMoves.filter((item) => item && item.partyIndex !== idx)
+      : [];
+    if (isFinal) {
+      const sigOptions = getSignatureMovesForFinalSpecies(
+        targetStage.species,
+        pending.fromSpecies,
+        nextCustomMoves,
+        format,
+        3
+      );
+      if (sigOptions.length > 0) {
+        const targetSp = Dex.species.get(targetStage.species);
+        prevSigList.push({
+          partyIndex: idx,
+          lineId: member.lineId,
+          species: targetStage.species,
+          spriteId:
+            targetSp?.exists && targetSp.spriteid
+              ? targetSp.spriteid
+              : targetStage.species.toLowerCase(),
+          dexNum: targetSp?.exists ? targetSp.num : 0,
+          fromSpecies: pending.fromSpecies || null,
+          moves: sigOptions,
+        });
+      }
+    }
+    run.pendingSignatureMoves = prevSigList;
     run.updatedAt = now;
 
     const nextProfile = this.applyTowerRunState(profile, run);
@@ -1939,6 +1994,121 @@ export class PvEManager {
 
     return {
       ok: true,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async claimTowerSignatureMove({
+    userId,
+    partyIndex,
+    moveName,
+    moveSlotIndex = 0,
+    skip = false,
+  }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para reivindicar o golpe assinatura.');
+    }
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['reward_draft', 'ready', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Nenhuma escalada ativa na Torre Roguelike.');
+    }
+
+    const idx = Number(partyIndex);
+    const pendingList = Array.isArray(run.pendingSignatureMoves)
+      ? [...run.pendingSignatureMoves]
+      : [];
+    const pendingPos = pendingList.findIndex((p) => p && p.partyIndex === idx);
+    if (pendingPos === -1) {
+      throw new Error('Nenhum golpe assinatura grátis pendente para este Pokémon.');
+    }
+
+    const todayDateKey = getTodayDateKey();
+    const now = new Date().toISOString();
+
+    if (Boolean(skip)) {
+      pendingList.splice(pendingPos, 1);
+      run.pendingSignatureMoves = pendingList;
+      run.updatedAt = now;
+      const nextProfile = this.applyTowerRunState(profile, run);
+      await this.storage.savePvEProfile(nextProfile);
+      return {
+        ok: true,
+        skipped: true,
+        towerRun: this.serializeTowerRun(run, todayDateKey),
+        savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+        maxSaves: MAX_TOWER_SAVES,
+      };
+    }
+
+    const pending = pendingList[pendingPos];
+    const member = Array.isArray(run.party) ? run.party[idx] : null;
+    if (!member) {
+      throw new Error('Pokémon não encontrado na equipe.');
+    }
+
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const preview = buildMemberPreview(member, format);
+    if (!preview) {
+      throw new Error('Não foi possível ler os dados atuais deste Pokémon.');
+    }
+
+    const cleanMoveName = String(moveName || '').trim();
+    const offered = (pending.moves || []).find(
+      (m) => Dex.toID(m.name) === Dex.toID(cleanMoveName)
+    );
+    if (!offered) {
+      throw new Error('Este golpe assinatura não está disponível para este Pokémon.');
+    }
+
+    const mvObj = Dex.moves.get(offered.name);
+    if (!mvObj || !mvObj.exists || !isMoveLegalForSpecies(preview.species, mvObj.name)) {
+      throw new Error(`${mvObj?.name || offered.name} não é legal para ${preview.species}.`);
+    }
+
+    if (
+      Dex.toID(preview.item) === 'assaultvest' &&
+      mvObj.category === 'Status'
+    ) {
+      throw new Error(
+        `${preview.species} segura Assault Vest — não pode aprender golpe de Status (${mvObj.name}).`
+      );
+    }
+
+    const currentMoves = Array.isArray(preview.moves) ? [...preview.moves] : [];
+    const targetId = Dex.toID(mvObj.name);
+    if (currentMoves.some((m) => Dex.toID(m) === targetId)) {
+      throw new Error(`${preview.species} já conhece ${mvObj.name}.`);
+    }
+
+    const slotIdx = Math.max(0, Math.min(3, Math.floor(Number(moveSlotIndex) || 0)));
+    while (currentMoves.length <= slotIdx) currentMoves.push(mvObj.name);
+    const nextMoves = currentMoves.slice(0, 4);
+    nextMoves[slotIdx] = mvObj.name;
+
+    run.party = run.party.map((m, i) =>
+      i === idx
+        ? {
+            ...m,
+            customMoves: nextMoves,
+          }
+        : m
+    );
+
+    pendingList.splice(pendingPos, 1);
+    run.pendingSignatureMoves = pendingList;
+    run.updatedAt = now;
+
+    // Intencionalmente NÃO altera run.movePurchasedThisFloor nem desconta moedas
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      learnedMove: mvObj.name,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,
@@ -2394,6 +2564,7 @@ export class PvEManager {
     if (safeStep === 'time') {
       run.pendingChoices = [];
       run.pendingBranchEvolutions = [];
+      run.pendingSignatureMoves = [];
     }
 
     if (!prevDone.includes(safeStep) && !prevSkipped.includes(safeStep)) {
@@ -3294,6 +3465,7 @@ export class PvEManager {
             run.phase = 'victory';
             run.pendingChoices = [];
             run.pendingBranchEvolutions = [];
+            run.pendingSignatureMoves = [];
             run.pendingAugmentDraft = null;
             runEnded = true;
           } else {
@@ -3334,6 +3506,7 @@ export class PvEManager {
           run.phase = 'defeated';
           run.pendingChoices = [];
           run.pendingBranchEvolutions = [];
+          run.pendingSignatureMoves = [];
           run.lastEvolutions = [];
           run.lastCoinsEarned = 0;
           run.updatedAt = now;

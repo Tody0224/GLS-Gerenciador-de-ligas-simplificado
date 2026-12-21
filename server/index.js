@@ -3482,6 +3482,33 @@ app.post('/api/pve/tower/run/evolve-branch', async (req, res) => {
   }
 });
 
+app.post('/api/pve/tower/run/signature-move', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, moveName, moveSlotIndex, skip } = req.body ?? {};
+    const result = await pveManager.claimTowerSignatureMove({
+      userId,
+      partyIndex,
+      moveName,
+      moveSlotIndex,
+      skip: Boolean(skip),
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível reivindicar o golpe assinatura.',
+    });
+  }
+});
+
 app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
   try {
     const userId = await accountUser(req);

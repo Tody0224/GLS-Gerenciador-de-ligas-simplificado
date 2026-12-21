@@ -161,6 +161,7 @@ export interface PvEEvolutionEvent {
 export interface PvEPendingBranchEvolutionOption {
   branchId: string;
   preview: PvERoguelikeMemberPreview;
+  freeSignatureMoves?: string[];
 }
 
 export interface PvEPendingBranchEvolution {
@@ -173,6 +174,27 @@ export interface PvEPendingBranchEvolution {
   isBranched?: boolean;
   autoTriggeredByFloor7?: boolean;
   options: PvEPendingBranchEvolutionOption[];
+}
+
+export interface PvEPendingSignatureMoveOption {
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status' | string;
+  basePower: number;
+  accuracy: number;
+  priority: number;
+  shortDesc: string;
+  isFinalExclusive?: boolean;
+}
+
+export interface PvEPendingSignatureMove {
+  partyIndex: number;
+  lineId: string;
+  species: string;
+  spriteId?: string;
+  dexNum: number;
+  fromSpecies?: string | null;
+  moves: PvEPendingSignatureMoveOption[];
 }
 
 export interface PvETowerAugment {
@@ -496,6 +518,7 @@ export interface PvERoguelikeRun {
   rewardStepsSkipped?: PvETowerRewardStep[];
   pendingChoices: PvERoguelikeChoice[];
   pendingBranchEvolutions?: PvEPendingBranchEvolution[];
+  pendingSignatureMoves?: PvEPendingSignatureMove[];
   lastEvolutions: PvEEvolutionEvent[];
   activeAugments?: PvETowerAugment[];
   pendingAugmentDraft?: PvEPendingAugmentDraft | null;

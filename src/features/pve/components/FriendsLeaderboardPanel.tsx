@@ -19,7 +19,7 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
 
   return (
     <section
-      className="gls-panel p-4 sm:p-5 flex flex-col gap-4"
+      className="gls-panel p-4 sm:p-5 flex flex-col gap-4 h-full"
       aria-labelledby="pve-friends-leaderboard-title"
     >
       <div className="flex items-start justify-between gap-3 border-b border-[#28313C] pb-3">
@@ -44,7 +44,7 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto flex-1">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#28313C] text-[11px] uppercase tracking-[0.06em] text-[#8793A1]">

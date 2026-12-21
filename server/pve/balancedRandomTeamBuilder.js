@@ -2006,7 +2006,7 @@ function pickBalancedSingleTeam({
     const chosenBuild = forbidProtect
       ? {
           ...rawBuild,
-          moves: replaceProtectMovesForSpecies(entry.species, rawBuild.moves, format, chosenItem),
+          moves: replaceProtectMovesForSpecies(entry.species, rawBuild.moves, format, chosenItem, rawBuild.ability),
         }
       : rawBuild;
     return formatEntryToPokePasteBlock(entry, format, chosenItem, chosenBuild);

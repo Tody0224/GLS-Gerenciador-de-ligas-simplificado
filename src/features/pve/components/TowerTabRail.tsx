@@ -64,10 +64,10 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
     <nav
       aria-label="Etapas entre batalhas da Torre"
       data-testid="tower-left-tab-rail"
-      className="gls-panel p-2.5 lg:p-3 flex flex-col gap-2"
+      className="gls-panel p-2.5 lg:p-3 flex flex-col gap-2 lg:sticky lg:top-4 lg:self-start lg:h-[496px]"
     >
       {isRewardPhase && (
-        <div className="px-2 pb-1.5 border-b border-[#222B36] flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em]">
+        <div className="px-2 pb-1.5 border-b border-[#222B36] flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em] shrink-0">
           <span className="text-[#8793A1]">Etapas</span>
           <span
             className={combatUnlocked ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}
@@ -78,7 +78,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
         </div>
       )}
 
-      <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-x-visible pb-0.5 lg:pb-0">
+      <div className="flex lg:flex-col lg:flex-1 lg:min-h-0 gap-1.5 lg:gap-2 overflow-x-auto lg:overflow-x-visible pb-0.5 lg:pb-0">
         {tabs.map((tab) => {
           const Icon = TAB_ICONS[tab.id];
           const isActive = activeTab === tab.id;
@@ -119,7 +119,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
               onClick={() => {
                 if (!isLocked) onSelectTab(tab.id);
               }}
-              className={`relative shrink-0 lg:shrink lg:w-full min-w-[132px] lg:min-w-0 rounded border px-3 py-2.5 text-left transition-all flex items-center justify-between gap-2.5 ${
+              className={`relative shrink-0 lg:shrink lg:flex-1 lg:w-full min-w-[132px] lg:min-w-0 lg:min-h-[60px] rounded border px-3 py-2 text-left transition-colors flex items-center justify-between gap-2.5 ${
                 isLocked ? '' : 'cursor-pointer'
               } ${containerClasses}`}
             >

@@ -254,7 +254,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   const mapBody = (
     <div
       ref={scrollRef}
-      className={`relative overflow-y-auto px-2 py-3 ${
+      className={`relative flex-1 overflow-y-auto px-2 py-3 ${
         isDetailed ? 'max-h-[430px] lg:max-h-[470px]' : 'max-h-[340px] lg:max-h-[370px]'
       }`}
       data-testid="tower-route-map"
@@ -657,7 +657,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   );
 
   return (
-    <aside className="gls-panel overflow-hidden">
+    <aside className="gls-panel overflow-hidden h-full flex flex-col">
       <div className="px-4 py-3 border-b border-[#222B36] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[10px] font-mono uppercase tracking-[0.08em] text-[#8793A1]">
@@ -687,7 +687,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
         )}
       </div>
 
-      <div className={compactOnMobile && !mobileOpen ? 'hidden lg:block' : 'block'}>
+      <div className={compactOnMobile && !mobileOpen ? 'hidden lg:flex lg:flex-1 lg:flex-col' : 'flex flex-1 flex-col'}>
         {/* Cabeçalho das 3 colunas */}
         <div className="px-2 py-1.5 border-b border-[#1D2430] bg-[#0B0E14]/70">
           <div

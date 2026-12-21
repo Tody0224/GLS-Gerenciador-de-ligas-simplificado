@@ -4,8 +4,10 @@ import {
   Calendar,
   Check,
   Coins,
+  Gift,
   GitBranch,
   Loader2,
+  Package,
   Play,
   Sparkles,
   Swords,
@@ -31,6 +33,7 @@ import { getPvESpriteCandidates } from '../../../domain/pveRules';
 import {
   BuyTowerShopParams,
   ChooseTowerBranchParams,
+  ClaimTowerSignatureMoveParams,
   ManageTowerInventoryParams,
 } from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
@@ -41,7 +44,9 @@ import { TowerRouteMap } from './TowerRouteMap';
 import { TowerEnemyPicker } from './TowerEnemyPicker';
 import { TowerRewardHub } from './TowerRewardHub';
 import { TowerRunHeader } from './TowerRunHeader';
+import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
 import { TowerHubTabId, TowerTabDefinition, TowerTabRail } from './TowerTabRail';
+import { TowerVisualItemManager } from './TowerVisualItemManager';
 
 interface BossTowerViewProps {
   sectors: PvETowerSector[];
@@ -53,6 +58,8 @@ interface BossTowerViewProps {
   maxSaves?: number;
   starting: boolean;
   mutatingRun: boolean;
+  topBarRightSlot?: React.ReactNode;
+  errorBanner?: React.ReactNode;
   onStartRun: (format: PvEFormat, towerMode: PvETowerMode) => void;
   onPickChoice: (params: {
     choiceId?: string;
@@ -66,6 +73,9 @@ interface BossTowerViewProps {
   onRerollShop: () => Promise<{ ok: boolean; error?: string }>;
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onChooseBranchEvolution: (params: ChooseTowerBranchParams) => void;
+  onClaimSignatureMove?: (
+    params: ClaimTowerSignatureMoveParams
+  ) => Promise<{ ok: boolean; error?: string; learnedMove?: string } | void>;
   onBuyShop: (
     params: BuyTowerShopParams
   ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
@@ -245,12 +255,6 @@ const RoguelikeChoiceCard: React.FC<{
               </span>
             </div>
           )}
-          {mon.setLabel && (
-            <div className="flex items-center justify-between gap-2 text-[#C3CCD6]">
-              <span className="text-[#8793A1]">Moveset</span>
-              <span className="font-mono text-[10px] text-[#38C8E8] truncate">{mon.setLabel}</span>
-            </div>
-          )}
         </div>
 
         {/* 4 golpes */}
@@ -294,6 +298,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   maxSaves = 3,
   starting,
   mutatingRun,
+  topBarRightSlot,
+  errorBanner,
   onStartRun,
   onPickChoice,
   onPickAugment,
@@ -301,6 +307,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onRerollShop,
   onRerollRecruit,
   onChooseBranchEvolution,
+  onClaimSignatureMove,
   onBuyShop,
   onSkipRewardStep,
   onSwapPartyItems,
@@ -403,7 +410,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       hasEndedParty && activeHubTab === 'time' ? 'time' : 'combate';
 
     const newRunPanel = (
-      <section className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+      <section className="gls-panel p-4 sm:p-5 space-y-4 min-w-0 h-full flex flex-col">
         {/* Resultado resumido se a run anterior terminou */}
         {isEndedRun && activeRun && (
           <div
@@ -809,14 +816,18 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               ? Math.round((activeRun.floorsCleared / Math.max(1, totalFloors)) * 100)
               : undefined
           }
+          topRightSlot={topBarRightSlot}
+          alertSlot={errorBanner}
           rightSlot={
-            <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
-              <Trophy className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
-              <span className="text-[#8793A1]">Recorde</span>
-              <span className="font-bold text-[#38C8E8] tabular-nums">
-                {bestFloor}/{totalFloors}
-              </span>
-            </div>
+            !topBarRightSlot ? (
+              <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
+                <Trophy className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+                <span className="text-[#8793A1]">Recorde</span>
+                <span className="font-bold text-[#38C8E8] tabular-nums">
+                  {bestFloor}/{totalFloors}
+                </span>
+              </div>
+            ) : undefined
           }
         />
 
@@ -845,7 +856,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               />
             </main>
           ) : hasEndedMap && activeRun ? (
-            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start min-w-0">
+            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0">
               <TowerRouteMap
                 mapNodes={activeRun.mapNodes || []}
                 currentFloor={activeRun.currentFloor}
@@ -980,6 +991,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           onSetConfirmReset={setConfirmReset}
           onPauseRun={onPauseRun}
           onAbandonRun={onAbandonRun}
+          topRightSlot={topBarRightSlot}
+          alertSlot={errorBanner}
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
@@ -1084,7 +1097,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const draft = activeRun.pendingAugmentDraft;
     const progressPct = Math.round((activeRun.floorsCleared / activeRun.totalFloors) * 100);
     const maxInvAug = activeRun.maxInventorySlots ?? 6;
-    const invFullAug = (activeRun.itemInventory?.length ?? 0) >= maxInvAug;
+    const invAug = (activeRun.itemInventory || []).slice(0, maxInvAug);
+    const pendingSigAug = activeRun.pendingSignatureMoves || [];
 
     const augmentTabs: TowerTabDefinition[] = [
       {
@@ -1117,9 +1131,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       {
         id: 'items',
         label: 'Itens',
-        subtitle: 'Após vencer',
-        status: 'locked',
-        badgeText: 'Pós-luta',
+        subtitle: `Mochila ${invAug.length}/${maxInvAug}`,
+        status: 'info',
       },
       {
         id: 'combate',
@@ -1128,7 +1141,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         status: 'ready',
       },
     ];
-    const augmentViewTab: TowerHubTabId = activeHubTab === 'time' ? 'time' : 'combate';
+    const augmentViewTab: TowerHubTabId =
+      activeHubTab === 'time' || activeHubTab === 'items' ? activeHubTab : 'combate';
 
     return (
       <div className="space-y-4">
@@ -1148,7 +1162,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </>
           }
           title={`Escolha de Augment #${draft.pickIndex}/${draft.totalPicks}`}
-          subtitle="Selecione 1 das 3 cartas abaixo ou revise sua equipe na aba Time antes de seguir."
+          subtitle="Selecione 1 das 3 cartas abaixo ou revise sua equipe e itens antes de seguir."
           progressPercent={progressPct}
           savesCount={savesCount}
           maxSaves={maxSaves}
@@ -1157,6 +1171,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           onSetConfirmReset={setConfirmReset}
           onPauseRun={onPauseRun}
           onAbandonRun={onAbandonRun}
+          topRightSlot={topBarRightSlot}
+          alertSlot={errorBanner}
           footer={
             <ActiveAugmentsStrip
               augments={activeRun.activeAugments || []}
@@ -1165,12 +1181,21 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           }
         />
 
+        {pendingSigAug.length > 0 && onClaimSignatureMove && (
+          <TowerSignatureMoveBanner
+            pending={pendingSigAug}
+            party={activeRun.party}
+            mutatingRun={mutatingRun}
+            onClaim={onClaimSignatureMove}
+          />
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
           <TowerTabRail
             tabs={augmentTabs}
             activeTab={augmentViewTab}
             onSelectTab={(tabId) => {
-              if (tabId === 'time' || tabId === 'combate') {
+              if (tabId === 'time' || tabId === 'items' || tabId === 'combate') {
                 setActiveHubTab(tabId);
               }
             }}
@@ -1180,23 +1205,46 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           />
 
           {augmentViewTab === 'time' ? (
-            <main className="gls-panel p-4 sm:p-5 min-w-0">
+            <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-[#8793A1]">
+                  Quer trocar itens ou acessar a Mochila?
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveHubTab('items')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Abrir Itens & Mochila ({invAug.length}/{maxInvAug})</span>
+                </button>
+              </div>
               <TowerPartySummaryGrid
                 party={activeRun.party}
                 format={activeRun.format}
                 columns={3}
-                enableItemSwap={activeRun.party.length >= 2}
-                enableInventoryActions={Boolean(onManageInventory)}
-                inventoryFull={invFullAug}
+                headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
+                headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+              />
+            </main>
+          ) : augmentViewTab === 'items' ? (
+            <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                  <Package className="w-4 h-4 text-amber-300" />
+                  <span>Itens & Mochila</span>
+                </div>
+                <p className="text-xs text-[#8793A1]">
+                  Arraste itens entre os Pokémon ou clique na imagem de um Pokémon / slot da Mochila para equipar ou guardar gratuitamente.
+                </p>
+              </div>
+              <TowerVisualItemManager
+                party={activeRun.party}
+                inventory={invAug}
+                maxInventorySlots={maxInvAug}
                 mutatingRun={mutatingRun}
                 onSwapItems={onSwapPartyItems}
-                onStoreItem={
-                  onManageInventory
-                    ? (partyIndex) => onManageInventory({ action: 'store', partyIndex })
-                    : undefined
-                }
-                headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-                headerSubtitle="Inspecione atributos e troque itens gratuitamente antes de escolher seu Augment."
+                onManageInventory={onManageInventory}
               />
             </main>
           ) : (
@@ -1230,9 +1278,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         savesCount={savesCount}
         maxSaves={maxSaves}
         mutatingRun={mutatingRun}
+        topBarRightSlot={topBarRightSlot}
+        errorBanner={errorBanner}
         onPauseRun={onPauseRun}
         onPickChoice={onPickChoice}
         onChooseBranchEvolution={onChooseBranchEvolution}
+        onClaimSignatureMove={onClaimSignatureMove}
         onRerollShop={onRerollShop}
         onRerollRecruit={onRerollRecruit}
         onBuyShop={onBuyShop}
@@ -1258,6 +1309,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     enemyOptions.find((opt) => opt.tier === activeRun.selectedEnemyTier) || null;
   const selectedShopDivision: PvEShopDivision | null =
     activeRun.selectedShopDivision ?? selectedEnemyOption?.rewardShopDivision ?? null;
+
+  const readyPendingSignatureMoves = activeRun.pendingSignatureMoves || [];
+  const hasReadyPendingSignatureMove = readyPendingSignatureMoves.length > 0;
+  const maxInventorySlotsReady = activeRun.maxInventorySlots ?? 6;
+  const inventoryReady = (activeRun.itemInventory || []).slice(0, maxInventorySlotsReady);
 
   const readyTabs: TowerTabDefinition[] = [
     {
@@ -1290,9 +1346,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     {
       id: 'items',
       label: 'Itens',
-      subtitle: 'Após vencer',
-      status: 'locked',
-      badgeText: 'Pós-luta',
+      subtitle: `Mochila ${inventoryReady.length}/${maxInventorySlotsReady}`,
+      status: 'info',
     },
     {
       id: 'combate',
@@ -1301,9 +1356,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       status: 'ready',
     },
   ];
-  const readyViewTab: TowerHubTabId = activeHubTab === 'time' ? 'time' : 'combate';
-  const maxInventorySlotsReady = activeRun.maxInventorySlots ?? 6;
-  const inventoryFullReady = (activeRun.itemInventory?.length ?? 0) >= maxInventorySlotsReady;
+  const readyViewTab: TowerHubTabId =
+    activeHubTab === 'time' || activeHubTab === 'items' ? activeHubTab : 'combate';
 
   return (
     <div className="space-y-4">
@@ -1368,6 +1422,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onSetConfirmReset={setConfirmReset}
         onPauseRun={onPauseRun}
         onAbandonRun={onAbandonRun}
+        topRightSlot={topBarRightSlot}
+        alertSlot={errorBanner}
         footer={
           isAugmentsMode ? (
             <ActiveAugmentsStrip
@@ -1383,6 +1439,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           <Sparkles className="w-4 h-4 text-[#38C8E8] shrink-0" />
           <span>{activeRun.lastAugmentNotice}</span>
         </div>
+      )}
+
+      {hasReadyPendingSignatureMove && onClaimSignatureMove && (
+        <TowerSignatureMoveBanner
+          pending={readyPendingSignatureMoves}
+          party={activeRun.party}
+          mutatingRun={mutatingRun}
+          onClaim={onClaimSignatureMove}
+        />
       )}
 
       {hasReadyPendingBranch && (
@@ -1478,6 +1543,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                             <div className="text-[10px] text-[#8793A1] font-mono truncate">
                               {opt.preview.ability} · {opt.preview.item || 'Sem item'}
                             </div>
+                            {opt.freeSignatureMoves && opt.freeSignatureMoves.length > 0 && (
+                              <div className="text-[10px] text-emerald-300 truncate flex items-center gap-1 pt-0.5">
+                                <Gift className="w-3 h-3 shrink-0" />
+                                <span className="truncate">
+                                  Grátis: {opt.freeSignatureMoves.join(', ')}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -1510,7 +1583,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           tabs={readyTabs}
           activeTab={readyViewTab}
           onSelectTab={(tabId) => {
-            if (tabId === 'time' || tabId === 'combate') {
+            if (tabId === 'time' || tabId === 'items' || tabId === 'combate') {
               setActiveHubTab(tabId);
             }
           }}
@@ -1520,28 +1593,51 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         />
 
         {readyViewTab === 'time' ? (
-          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+          <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[#8793A1]">
+                Quer arrastar ou trocar itens com a Mochila?
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHubTab('items')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>Abrir Itens & Mochila ({inventoryReady.length}/{maxInventorySlotsReady})</span>
+              </button>
+            </div>
             <TowerPartySummaryGrid
               party={activeRun.party}
               format={activeRun.format}
               columns={3}
-              enableItemSwap={activeRun.party.length >= 2}
-              enableInventoryActions={Boolean(onManageInventory)}
-              inventoryFull={inventoryFullReady}
+              headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
+              headerSubtitle="Inspecione atributos, EVs, IVs, habilidade, item e golpes."
+            />
+          </main>
+        ) : readyViewTab === 'items' ? (
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <Package className="w-4 h-4 text-amber-300" />
+                <span>Itens & Mochila</span>
+              </div>
+              <p className="text-xs text-[#8793A1]">
+                Arraste itens entre os Pokémon ou clique na imagem de um Pokémon / slot da Mochila para equipar ou guardar gratuitamente.
+              </p>
+            </div>
+            <TowerVisualItemManager
+              party={activeRun.party}
+              inventory={inventoryReady}
+              maxInventorySlots={maxInventorySlotsReady}
               mutatingRun={mutatingRun}
               onSwapItems={onSwapPartyItems}
-              onStoreItem={
-                onManageInventory
-                  ? (partyIndex) => onManageInventory({ action: 'store', partyIndex })
-                  : undefined
-              }
-              headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-              headerSubtitle="Inspecione atributos, troque itens gratuitamente ou volte para a aba Combate."
+              onManageInventory={onManageInventory}
             />
           </main>
         ) : (
           <main
-            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start min-w-0"
+            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
             data-testid="tower-focused-combat-view"
           >
             <TowerRouteMap
