@@ -3808,6 +3808,239 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
  * - A partir do Andar 7 (ou antes com Augments), apenas Pokémon totalmente evoluídos (estágio final)
  * - Sorteia também variante de moveset (setIndex) e ramo evolutivo quando já no estágio final
  */
+const STARTER_ARCHETYPE_SLOT_ORDER = [
+  'trick_room',
+  'fake_out',
+  'tailwind',
+  'setup',
+  'support',
+  'random',
+];
+
+const STARTER_SETUP_MOVE_IDS = new Set(
+  [
+    'swordsdance',
+    'nastyplot',
+    'dragondance',
+    'quiverdance',
+    'calmmind',
+    'bulkup',
+    'shellsmash',
+    'bellydrum',
+    'tailglow',
+    'irondefense',
+    'shiftgear',
+    'agility',
+    'rockpolish',
+    'trailblaze',
+    'flamecharge',
+    'curse',
+    'workup',
+    'honeclaws',
+    'coil',
+    'victorydance',
+    'noretreat',
+    'filletaway',
+    'growth',
+    'meteorbeam',
+    'clangoroussoul',
+    'acidarmor',
+    'amnesia',
+    'cottonguard',
+    'tidyup',
+    'geomancy',
+    'cosmicpower',
+    'poweruppunch',
+    'chargebeam',
+  ].map((m) => Dex.toID(m))
+);
+
+const STARTER_SUPPORT_MOVE_IDS = new Set(
+  [
+    'helpinghand',
+    'followme',
+    'ragepowder',
+    'reflect',
+    'lightscreen',
+    'auroraveil',
+    'willowisp',
+    'thunderwave',
+    'spore',
+    'sleeppowder',
+    'yawn',
+    'toxic',
+    'stealthrock',
+    'spikes',
+    'stickyweb',
+    'toxicspikes',
+    'taunt',
+    'encore',
+    'wideguard',
+    'quickguard',
+    'allyswitch',
+    'pollenpuff',
+    'healpulse',
+    'lifedew',
+    'lunarblessing',
+    'roost',
+    'recover',
+    'slackoff',
+    'softboiled',
+    'moonlight',
+    'morningsun',
+    'synthesis',
+    'wish',
+    'partingshot',
+    'uturn',
+    'voltswitch',
+    'flipturn',
+    'defog',
+    'rapidspin',
+    'icywind',
+    'electroweb',
+    'snarl',
+    'breakingswipe',
+    'chillingwater',
+    'haze',
+    'clearsmog',
+    'trick',
+    'switcheroo',
+    'coaching',
+    'instruct',
+    'afteryou',
+    'knockoff',
+    'leechseed',
+    'strengthsap',
+    'glare',
+    'nuzzle',
+    'stunspore',
+    'safeguard',
+    'healbell',
+    'aromatherapy',
+    'featherdance',
+    'charm',
+    'faketears',
+    'scaryface',
+    'strugglebug',
+  ].map((m) => Dex.toID(m))
+);
+
+function doesMoveMatchStarterArchetype(moveId, archetype) {
+  if (!moveId) return false;
+  if (archetype === 'tailwind') return moveId === 'tailwind';
+  if (archetype === 'trick_room') return moveId === 'trickroom';
+  if (archetype === 'fake_out') return moveId === 'fakeout';
+  if (archetype === 'setup') return STARTER_SETUP_MOVE_IDS.has(moveId);
+  if (archetype === 'support') return STARTER_SUPPORT_MOVE_IDS.has(moveId);
+  return false;
+}
+
+function getStageMovesetsForFormat(stage, format) {
+  if (!stage) return [];
+  if (format === 'doubles') {
+    if (Array.isArray(stage.doublesSets) && stage.doublesSets.length > 0) {
+      return stage.doublesSets;
+    }
+    return stage.doubles ? [stage.doubles] : [];
+  }
+  if (Array.isArray(stage.singlesSets) && stage.singlesSets.length > 0) {
+    return stage.singlesSets;
+  }
+  return stage.singles ? [stage.singles] : [];
+}
+
+function evaluateStarterArchetype(line, format, archetype) {
+  if (archetype === 'random') {
+    return { tier: 1, matchingSetIndices: [] };
+  }
+
+  const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
+  const otherFormat = normalizedFormat === 'doubles' ? 'singles' : 'doubles';
+
+  // Tier 4: move exists directly in one of stage 0's curated sets for the current format
+  const baseStage = resolveStageFromLine(line, 0);
+  const baseSets = getStageMovesetsForFormat(baseStage, normalizedFormat);
+  const matchingSetIndices = [];
+  for (let sIdx = 0; sIdx < baseSets.length; sIdx++) {
+    const moves = baseSets[sIdx]?.moves || [];
+    if (moves.some((mv) => doesMoveMatchStarterArchetype(Dex.toID(mv), archetype))) {
+      matchingSetIndices.push(sIdx);
+    }
+  }
+  if (matchingSetIndices.length > 0) {
+    return { tier: 4, matchingSetIndices };
+  }
+
+  // Tier 3: move exists on a later evolution stage (including branches) in the current format
+  for (let stIdx = 1; stIdx < (line.stages?.length || 0); stIdx++) {
+    const candidates = [resolveStageFromLine(line, stIdx)];
+    for (const branch of getStageBranches(line, stIdx)) {
+      if (branch?.stage) candidates.push(branch.stage);
+    }
+    for (const st of candidates) {
+      const sets = getStageMovesetsForFormat(st, normalizedFormat);
+      if (
+        sets.some((set) =>
+          (set?.moves || []).some((mv) =>
+            doesMoveMatchStarterArchetype(Dex.toID(mv), archetype)
+          )
+        )
+      ) {
+        return { tier: 3, matchingSetIndices: [] };
+      }
+    }
+  }
+
+  // Tier 2: natural support role OR move present in the other format's curated sets
+  if (archetype === 'support' && line.role === 'support') {
+    return { tier: 2, matchingSetIndices: [] };
+  }
+  for (let stIdx = 0; stIdx < (line.stages?.length || 0); stIdx++) {
+    const candidates = [resolveStageFromLine(line, stIdx)];
+    for (const branch of getStageBranches(line, stIdx)) {
+      if (branch?.stage) candidates.push(branch.stage);
+    }
+    for (const st of candidates) {
+      const sets = getStageMovesetsForFormat(st, otherFormat);
+      if (
+        sets.some((set) =>
+          (set?.moves || []).some((mv) =>
+            doesMoveMatchStarterArchetype(Dex.toID(mv), archetype)
+          )
+        )
+      ) {
+        return { tier: 2, matchingSetIndices: [] };
+      }
+    }
+  }
+
+  // Tier 1: stage 0 species can legally learn a matching move in Showdown learnset
+  if (baseStage?.species) {
+    const learnset = getLearnsetMoveIdsForSpecies(baseStage.species);
+    if (archetype === 'tailwind' && learnset.has('tailwind')) {
+      return { tier: 1, matchingSetIndices: [] };
+    }
+    if (archetype === 'trick_room' && learnset.has('trickroom')) {
+      return { tier: 1, matchingSetIndices: [] };
+    }
+    if (archetype === 'fake_out' && learnset.has('fakeout')) {
+      return { tier: 1, matchingSetIndices: [] };
+    }
+    if (archetype === 'setup') {
+      for (const mvId of STARTER_SETUP_MOVE_IDS) {
+        if (learnset.has(mvId)) return { tier: 1, matchingSetIndices: [] };
+      }
+    }
+    if (archetype === 'support') {
+      for (const mvId of STARTER_SUPPORT_MOVE_IDS) {
+        if (learnset.has(mvId)) return { tier: 1, matchingSetIndices: [] };
+      }
+    }
+  }
+
+  return { tier: 0, matchingSetIndices: [] };
+}
+
 export function rollSelectiveRandomChoices({
   party = [],
   floorNumber = 1,
@@ -3821,6 +4054,7 @@ export function rollSelectiveRandomChoices({
   bonusLevel = 0,
   explicitLevelBase = null,
   teamLevelBonus = 0,
+  useStarterArchetypes = null,
 }) {
   if (count <= 0) return [];
   const rng = createSeededRng(hashSeed(`${seedKey}:${floorNumber}:${party.length}`));
@@ -3840,55 +4074,119 @@ export function rollSelectiveRandomChoices({
     );
   }
 
-  const roleCount = { physical: 0, special: 0, bulky: 0, support: 0 };
-  for (const m of party) {
-    const line = getEvolutionLine(m.lineId);
-    if (line && roleCount[line.role] !== undefined) {
-      roleCount[line.role] += 1;
-    }
-  }
-
-  const sortedRoles = Object.keys(roleCount).sort((a, b) => {
-    if (roleCount[a] !== roleCount[b]) return roleCount[a] - roleCount[b];
-    return rng() - 0.5;
-  });
-
-  const chosenLines = [];
+  const chosenEntries = [];
   const chosenDexKeys = new Set();
   const chosenPrimaryTypes = new Set();
   const stageOpts = { forceFinalFloor, stageBoost, forceFinal };
+  const applyStarterArchetypes =
+    typeof useStarterArchetypes === 'boolean'
+      ? useStarterArchetypes
+      : party.length === 0 && count === 6;
 
-  for (let i = 0; i < count; i++) {
-    const preferredRole = sortedRoles[i % sortedRoles.length];
-    const remaining = available.filter(
-      (l) => !chosenLines.some((c) => c.lineId === l.lineId) && !chosenDexKeys.has(getLineDexKey(l))
-    );
-    if (remaining.length === 0) break;
+  if (applyStarterArchetypes) {
+    // Escolhe implicitamente 1 Tailwind, 1 Trick Room, 1 Fake Out, 1 Setup, 1 Support e 1 aleatório
+    // (Trick Room / Fake Out / Tailwind primeiro por terem pools menores) e embaralha a ordem final.
+    for (let i = 0; i < count; i++) {
+      const archetype = STARTER_ARCHETYPE_SLOT_ORDER[i] || 'random';
+      const remaining = available.filter(
+        (l) =>
+          !chosenEntries.some((c) => c.line.lineId === l.lineId) &&
+          !chosenDexKeys.has(getLineDexKey(l))
+      );
+      if (remaining.length === 0) break;
 
-    let best = null;
-    let bestScore = -Infinity;
-    for (const line of remaining) {
-      const stageIdx = getRecruitStageForFloor(line, floorNumber, stageOpts);
-      const stage = resolveStageFromLine(line, stageIdx);
-      const sp = Dex.species.get(stage.species);
-      const primaryType = sp?.types?.[0] || 'Normal';
-      let score = rng() * 2.0;
-      if (line.role === preferredRole) score += 2.5;
-      if (!chosenPrimaryTypes.has(primaryType)) score += 1.8;
-      if (score > bestScore) {
-        bestScore = score;
-        best = line;
+      const evaluated = remaining.map((line) => ({
+        line,
+        ...evaluateStarterArchetype(line, format, archetype),
+      }));
+      const maxTier = evaluated.reduce((acc, item) => Math.max(acc, item.tier), 0);
+      const topCandidates = evaluated.filter((item) => item.tier === maxTier);
+
+      let best = null;
+      let bestScore = -Infinity;
+      for (const candidate of topCandidates) {
+        const stageIdx = getRecruitStageForFloor(candidate.line, floorNumber, stageOpts);
+        const stage = resolveStageFromLine(candidate.line, stageIdx);
+        const sp = Dex.species.get(stage.species);
+        const primaryType = sp?.types?.[0] || 'Normal';
+        let score = rng() * 2.0;
+        if (!chosenPrimaryTypes.has(primaryType)) score += 1.5;
+        if (score > bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+
+      if (best) {
+        const preferredSetIndex =
+          best.matchingSetIndices.length > 0
+            ? best.matchingSetIndices[Math.floor(rng() * best.matchingSetIndices.length)]
+            : null;
+        chosenEntries.push({ line: best.line, preferredSetIndex });
+        const dk = getLineDexKey(best.line);
+        if (dk) chosenDexKeys.add(dk);
+        const stageIdx = getRecruitStageForFloor(best.line, floorNumber, stageOpts);
+        const stage = resolveStageFromLine(best.line, stageIdx);
+        const sp = Dex.species.get(stage.species);
+        if (sp?.types?.[0]) chosenPrimaryTypes.add(sp.types[0]);
       }
     }
 
-    if (best) {
-      chosenLines.push(best);
-      const dk = getLineDexKey(best);
-      if (dk) chosenDexKeys.add(dk);
-      const stageIdx = getRecruitStageForFloor(best, floorNumber, stageOpts);
-      const stage = resolveStageFromLine(best, stageIdx);
-      const sp = Dex.species.get(stage.species);
-      if (sp?.types?.[0]) chosenPrimaryTypes.add(sp.types[0]);
+    // Fisher-Yates para não expor ordem fixa dos arquétipos
+    for (let i = chosenEntries.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = chosenEntries[i];
+      chosenEntries[i] = chosenEntries[j];
+      chosenEntries[j] = tmp;
+    }
+  } else {
+    const roleCount = { physical: 0, special: 0, bulky: 0, support: 0 };
+    for (const m of party) {
+      const line = getEvolutionLine(m.lineId);
+      if (line && roleCount[line.role] !== undefined) {
+        roleCount[line.role] += 1;
+      }
+    }
+
+    const sortedRoles = Object.keys(roleCount).sort((a, b) => {
+      if (roleCount[a] !== roleCount[b]) return roleCount[a] - roleCount[b];
+      return rng() - 0.5;
+    });
+
+    for (let i = 0; i < count; i++) {
+      const preferredRole = sortedRoles[i % sortedRoles.length];
+      const remaining = available.filter(
+        (l) =>
+          !chosenEntries.some((c) => c.line.lineId === l.lineId) &&
+          !chosenDexKeys.has(getLineDexKey(l))
+      );
+      if (remaining.length === 0) break;
+
+      let best = null;
+      let bestScore = -Infinity;
+      for (const line of remaining) {
+        const stageIdx = getRecruitStageForFloor(line, floorNumber, stageOpts);
+        const stage = resolveStageFromLine(line, stageIdx);
+        const sp = Dex.species.get(stage.species);
+        const primaryType = sp?.types?.[0] || 'Normal';
+        let score = rng() * 2.0;
+        if (line.role === preferredRole) score += 2.5;
+        if (!chosenPrimaryTypes.has(primaryType)) score += 1.8;
+        if (score > bestScore) {
+          bestScore = score;
+          best = line;
+        }
+      }
+
+      if (best) {
+        chosenEntries.push({ line: best, preferredSetIndex: null });
+        const dk = getLineDexKey(best);
+        if (dk) chosenDexKeys.add(dk);
+        const stageIdx = getRecruitStageForFloor(best, floorNumber, stageOpts);
+        const stage = resolveStageFromLine(best, stageIdx);
+        const sp = Dex.species.get(stage.species);
+        if (sp?.types?.[0]) chosenPrimaryTypes.add(sp.types[0]);
+      }
     }
   }
 
@@ -3896,12 +4194,13 @@ export function rollSelectiveRandomChoices({
     resolveUniqueTeamBuilds(party, format).map(({ resolved }) => Dex.toID(resolved.item))
   );
 
-  return chosenLines.map((line, idx) => {
+  return chosenEntries.map(({ line, preferredSetIndex }, idx) => {
     const stageIndex = getRecruitStageForFloor(line, floorNumber, stageOpts);
     const branches = getStageBranches(line, stageIndex);
     const branchId =
       branches.length > 0 ? branches[Math.floor(rng() * branches.length)].branchId : null;
-    const setIndex = Math.floor(rng() * 2);
+    const setIndex =
+      typeof preferredSetIndex === 'number' ? preferredSetIndex : Math.floor(rng() * 2);
     const levelOffset = Number(bonusLevel) || 0;
     const memberDraft = {
       lineId: line.lineId,

@@ -3075,5 +3075,74 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterClaim.towerRun.pendingSignatureMoves).toEqual([]);
     expect(afterClaim.towerRun.party[0].moves[0]).toBe('Flower Trick');
   });
+
+  it('draft inicial de 6 Pokémon tende fortemente a cobrir Tailwind, Trick Room, Fake Out, Setup, Support e 1 aleatório sem expor metadados', () => {
+    const setupIds = new Set([
+      'swordsdance', 'nastyplot', 'dragondance', 'quiverdance', 'calmmind', 'bulkup',
+      'shellsmash', 'bellydrum', 'tailglow', 'irondefense', 'shiftgear', 'agility',
+      'rockpolish', 'trailblaze', 'flamecharge', 'curse', 'workup', 'honeclaws',
+      'coil', 'victorydance', 'noretreat', 'filletaway', 'growth', 'meteorbeam',
+      'clangoroussoul', 'acidarmor', 'amnesia', 'cottonguard', 'tidyup', 'geomancy',
+      'cosmicpower', 'poweruppunch', 'chargebeam',
+    ]);
+    const supportIds = new Set([
+      'helpinghand', 'followme', 'ragepowder', 'reflect', 'lightscreen', 'auroraveil',
+      'willowisp', 'thunderwave', 'spore', 'sleeppowder', 'yawn', 'toxic',
+      'stealthrock', 'spikes', 'stickyweb', 'toxicspikes', 'taunt', 'encore',
+      'wideguard', 'quickguard', 'allyswitch', 'pollenpuff', 'healpulse', 'lifedew',
+      'lunarblessing', 'roost', 'recover', 'slackoff', 'softboiled', 'moonlight',
+      'morningsun', 'synthesis', 'wish', 'partingshot', 'uturn', 'voltswitch',
+      'flipturn', 'defog', 'rapidspin', 'icywind', 'electroweb', 'snarl',
+      'breakingswipe', 'chillingwater', 'haze', 'clearsmog', 'trick', 'switcheroo',
+      'coaching', 'instruct', 'afteryou', 'knockoff', 'leechseed', 'strengthsap',
+      'glare', 'nuzzle', 'stunspore', 'safeguard', 'healbell', 'aromatherapy',
+      'featherdance', 'charm', 'faketears', 'scaryface', 'strugglebug',
+    ]);
+    const toId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    for (const fmt of ['doubles', 'singles']) {
+      let tailwindHits = 0;
+      let trickRoomHits = 0;
+      let fakeOutHits = 0;
+      let setupHits = 0;
+      let supportHits = 0;
+
+      for (let i = 0; i < 15; i++) {
+        const choices = rollSelectiveRandomChoices({
+          party: [],
+          floorNumber: 1,
+          format: fmt,
+          seedKey: `starter-archetypes-${fmt}-${i}`,
+          count: 6,
+        });
+        expect(choices).toHaveLength(6);
+        expect(new Set(choices.map((c) => c.lineId)).size).toBe(6);
+        // Não expõe nenhum campo explícito de arquétipo ao front
+        for (const c of choices) {
+          expect(c.archetype).toBeUndefined();
+          expect(c.preview?.archetype).toBeUndefined();
+        }
+
+        const allMoves = choices.flatMap((c) => (c.preview?.moves || []).map(toId));
+        if (allMoves.includes('tailwind')) tailwindHits += 1;
+        if (allMoves.includes('trickroom')) trickRoomHits += 1;
+        if (allMoves.includes('fakeout')) fakeOutHits += 1;
+        if (allMoves.some((m) => setupIds.has(m))) setupHits += 1;
+        if (allMoves.some((m) => supportIds.has(m))) supportHits += 1;
+      }
+
+      if (fmt === 'doubles') {
+        expect(tailwindHits).toBe(15);
+        expect(trickRoomHits).toBe(15);
+        expect(fakeOutHits).toBe(15);
+        expect(setupHits).toBe(15);
+        expect(supportHits).toBe(15);
+      } else {
+        // Em singles alguns golpes são exclusivos/raros de doubles, mas Setup e Support devem sempre aparecer
+        expect(setupHits).toBe(15);
+        expect(supportHits).toBe(15);
+      }
+    }
+  });
 });
 
