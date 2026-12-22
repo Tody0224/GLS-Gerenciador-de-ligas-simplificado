@@ -119,7 +119,7 @@ interface PvEState {
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
   rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
   rerollTowerRecruit: () => Promise<{ ok: boolean; error?: string }>;
-  rerollTowerStarters: () => Promise<{ ok: boolean; error?: string }>;
+  rerollTowerStarters: (choiceId: string) => Promise<{ ok: boolean; error?: string }>;
   loadTowerSave: (runId: string) => Promise<{ ok: boolean; error?: string }>;
   pauseTowerRun: () => Promise<{ ok: boolean; error?: string }>;
   deleteTowerSave: (runId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -1045,7 +1045,7 @@ export const usePvEStore = create<PvEState>((set, get) => ({
     }
   },
 
-  rerollTowerStarters: async () => {
+  rerollTowerStarters: async (choiceId) => {
     const token = useAuthStore.getState().session?.token;
     if (!token) {
       const msg = 'Sessão expirada. Entre novamente para jogar.';
@@ -1058,6 +1058,7 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       const res = await fetch('/api/pve/tower/run/starter/reroll', {
         method: 'POST',
         headers: getAuthHeaders(),
+        body: JSON.stringify({ choiceId }),
       });
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {

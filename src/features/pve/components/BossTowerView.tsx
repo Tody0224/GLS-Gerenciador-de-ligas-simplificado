@@ -106,7 +106,7 @@ interface BossTowerViewProps {
     fromSlotIndex: number,
     toSlotIndex: number
   ) => Promise<{ ok: boolean; error?: string }>;
-  onRerollStarters?: () => Promise<{ ok: boolean; error?: string }>;
+  onRerollStarters?: (choiceId: string) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -172,6 +172,11 @@ const RoguelikeChoiceCard: React.FC<{
   disabled?: boolean;
   actionLabel: string;
   onSelect: () => void;
+  onReroll?: () => void;
+  rerollDisabled?: boolean;
+  rerollLoading?: boolean;
+  rerollTestId?: string;
+  rerollTitle?: string;
 }> = ({
   choice,
   selected = false,
@@ -179,6 +184,11 @@ const RoguelikeChoiceCard: React.FC<{
   disabled = false,
   actionLabel,
   onSelect,
+  onReroll,
+  rerollDisabled = false,
+  rerollLoading = false,
+  rerollTestId,
+  rerollTitle,
 }) => {
   const mon = choice.preview;
 
@@ -284,19 +294,36 @@ const RoguelikeChoiceCard: React.FC<{
         </div>
       </div>
 
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onSelect}
-        aria-pressed={selectionOrder !== null ? selected : undefined}
-        className={`w-full py-2 px-3 rounded text-xs font-semibold transition-colors cursor-pointer ${
-          selected
-            ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0]'
-            : 'bg-[#1A2029] text-[#F0F2F5] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8]'
-        } disabled:opacity-50 disabled:cursor-not-allowed`}
-      >
-        {actionLabel}
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onSelect}
+          aria-pressed={selectionOrder !== null ? selected : undefined}
+          className={`flex-1 min-w-0 py-2 px-3 rounded text-xs font-semibold transition-colors cursor-pointer ${
+            selected
+              ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0]'
+              : 'bg-[#1A2029] text-[#F0F2F5] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8]'
+          } disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          <span className="truncate block">{actionLabel}</span>
+        </button>
+
+        {onReroll && (
+          <button
+            type="button"
+            disabled={rerollDisabled}
+            onClick={onReroll}
+            data-testid={rerollTestId}
+            aria-label={`Roletar ${mon.species}`}
+            title={rerollTitle || 'Roletar apenas este Pokémon inicial'}
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-2 rounded text-xs font-semibold text-[#38C8E8] bg-[#101824] border border-[#38C8E8]/45 hover:border-[#38C8E8] hover:bg-[#152233] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${rerollLoading ? 'animate-spin' : ''}`} />
+            <span>Trocar</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 };
@@ -342,6 +369,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [newRunMode, setNewRunMode] = useState<PvETowerMode>(activeRun?.towerMode || 'classic');
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
   const [selectedStarterIds, setSelectedStarterIds] = useState<string[]>([]);
+  const [rerollingChoiceId, setRerollingChoiceId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteSaveId, setConfirmDeleteSaveId] = useState<string | null>(null);
 
@@ -352,6 +380,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
   useEffect(() => {
     setSelectedStarterIds([]);
+    setRerollingChoiceId(null);
     setPendingSwapChoiceId(null);
     setConfirmDeleteSaveId(null);
     setConfirmReset(false);
@@ -1060,25 +1089,16 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 {onRerollStarters && (() => {
                   const starterRerollsRemaining =
                     activeRun.starterRerollsRemaining ??
-                    Math.max(0, 1 - (activeRun.starterRerollsUsed ?? 0));
+                    Math.max(0, 2 - (activeRun.starterRerollsUsed ?? 0));
                   return (
-                    <button
-                      type="button"
-                      disabled={mutatingRun || starterRerollsRemaining <= 0}
-                      data-testid="starter-reroll-btn"
-                      onClick={async () => {
-                        const res = await onRerollStarters();
-                        if (res?.ok) setSelectedStarterIds([]);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded text-xs font-semibold text-[#38C8E8] bg-[#101824] border border-[#38C8E8]/45 hover:border-[#38C8E8] hover:bg-[#152233] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    <span
+                      data-testid="starter-rerolls-counter"
+                      className={`font-mono text-xs tabular-nums px-1.5 ${
+                        starterRerollsRemaining > 0 ? 'text-[#38C8E8]' : 'text-[#6E7C8C]'
+                      }`}
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>
-                        {starterRerollsRemaining > 0
-                          ? 'Sortear outros 6 (1 grátis)'
-                          : 'Reroll utilizado'}
-                      </span>
-                    </button>
+                      Rerolls: {starterRerollsRemaining}/2
+                    </span>
                   );
                 })()}
                 {selectedStarterIds.length > 0 && (
@@ -1097,7 +1117,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   onClick={() => onPickChoice({ choiceIds: selectedStarterIds })}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {mutatingRun ? (
+                  {mutatingRun && !rerollingChoiceId ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Confirmando...</span>
@@ -1119,10 +1139,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
             {/* Grade 3x2 com os 6 Pokémon Base sorteados */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
-              {activeRun.pendingChoices.map((choice) => {
+              {activeRun.pendingChoices.map((choice, slotIdx) => {
                 const orderIdx = selectedStarterIds.indexOf(choice.choiceId);
                 const isSelected = orderIdx !== -1;
                 const isLimitReached = !isSelected && selectedStarterIds.length >= starterTarget;
+                const starterRerollsRemaining =
+                  activeRun.starterRerollsRemaining ??
+                  Math.max(0, 2 - (activeRun.starterRerollsUsed ?? 0));
                 return (
                   <RoguelikeChoiceCard
                     key={choice.choiceId}
@@ -1136,6 +1159,28 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                         : `Selecionar ${choice.preview.species}`
                     }
                     onSelect={() => toggleStarter(choice.choiceId)}
+                    onReroll={
+                      onRerollStarters
+                        ? async () => {
+                            setRerollingChoiceId(choice.choiceId);
+                            const res = await onRerollStarters(choice.choiceId);
+                            setRerollingChoiceId(null);
+                            if (res?.ok) {
+                              setSelectedStarterIds((prev) =>
+                                prev.filter((id) => id !== choice.choiceId)
+                              );
+                            }
+                          }
+                        : undefined
+                    }
+                    rerollDisabled={mutatingRun || starterRerollsRemaining <= 0}
+                    rerollLoading={rerollingChoiceId === choice.choiceId}
+                    rerollTestId={`starter-reroll-slot-${slotIdx}`}
+                    rerollTitle={
+                      starterRerollsRemaining > 0
+                        ? `Roletar apenas ${choice.preview.species} (${starterRerollsRemaining} restante${starterRerollsRemaining === 1 ? '' : 's'})`
+                        : 'Limite de 2 rerolls atingido'
+                    }
                   />
                 );
               })}
@@ -1673,7 +1718,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                               branchId: opt.branchId,
                             })
                           }
-                          className="w-full py-1.5 px-2.5 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
+                          className={`py-2 px-4 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${
+                            isMultiBranch
+                              ? 'w-full'
+                              : 'w-full sm:w-fit sm:min-w-[224px] whitespace-nowrap'
+                          }`}
                         >
                           Evoluir para {opt.preview.species}
                         </button>

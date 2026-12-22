@@ -3430,7 +3430,8 @@ app.post('/api/pve/tower/run/starter/reroll', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
     presenceTracker.markOnline(userId);
-    const result = await pveManager.rerollTowerStarters({ userId });
+    const { choiceId } = req.body ?? {};
+    const result = await pveManager.rerollTowerStarters({ userId, choiceId });
     return res.json(result);
   } catch (err) {
     return res.status(400).json({

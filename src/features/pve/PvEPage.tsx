@@ -277,7 +277,7 @@ export const PvEPage: React.FC = () => {
             onRerollAugmentSlot={(slotIndex) => void rerollTowerAugmentSlot(slotIndex)}
             onRerollShop={() => rerollTowerShop()}
             onRerollRecruit={() => rerollTowerRecruit()}
-            onRerollStarters={() => rerollTowerStarters()}
+            onRerollStarters={(choiceId) => rerollTowerStarters(choiceId)}
             onChooseBranchEvolution={(params) => void chooseTowerBranchEvolution(params)}
             onClaimSignatureMove={(params) => claimTowerSignatureMove(params)}
             onBuyShop={(params) => buyTowerShop(params)}

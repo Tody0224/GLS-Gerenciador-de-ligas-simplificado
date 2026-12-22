@@ -3466,20 +3466,51 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await manager.startTowerRun({ userId: 'u-reroll', format: 'doubles' });
 
     const beforeOverview = await manager.getOverviewForUser('u-reroll', 'RerollUser');
-    const initialIds = beforeOverview.tower.activeRun.pendingChoices.map((c) => c.lineId);
+    const initialChoices = beforeOverview.tower.activeRun.pendingChoices;
+    const initialIds = initialChoices.map((c) => c.lineId);
     expect(initialIds).toHaveLength(6);
     expect(beforeOverview.tower.activeRun.starterRerollsUsed).toBe(0);
-    expect(beforeOverview.tower.activeRun.starterRerollsRemaining).toBe(1);
+    expect(beforeOverview.tower.activeRun.starterRerollsRemaining).toBe(2);
 
-    const rerolled = await manager.rerollTowerStarters({ userId: 'u-reroll' });
-    expect(rerolled.ok).toBe(true);
-    expect(rerolled.towerRun.starterRerollsUsed).toBe(1);
-    expect(rerolled.towerRun.starterRerollsRemaining).toBe(0);
-    expect(rerolled.towerRun.pendingChoices).toHaveLength(6);
-    const rerolledIds = rerolled.towerRun.pendingChoices.map((c) => c.lineId);
-    expect(rerolledIds.join(',')).not.toBe(initialIds.join(','));
+    // Reroll geral (sem choiceId) não é mais permitido
+    await expect(manager.rerollTowerStarters({ userId: 'u-reroll' })).rejects.toThrow(/roletar|escolha/i);
 
-    await expect(manager.rerollTowerStarters({ userId: 'u-reroll' })).rejects.toThrow(/reroll/i);
+    // 1º reroll individual: troca apenas o slot 0 e mantém os outros 5 intactos
+    const rerolledFirst = await manager.rerollTowerStarters({
+      userId: 'u-reroll',
+      choiceId: initialChoices[0].choiceId,
+    });
+    expect(rerolledFirst.ok).toBe(true);
+    expect(rerolledFirst.towerRun.starterRerollsUsed).toBe(1);
+    expect(rerolledFirst.towerRun.starterRerollsRemaining).toBe(1);
+    expect(rerolledFirst.towerRun.pendingChoices).toHaveLength(6);
+    const afterFirstIds = rerolledFirst.towerRun.pendingChoices.map((c) => c.lineId);
+    expect(afterFirstIds[0]).not.toBe(initialIds[0]);
+    expect(afterFirstIds.slice(1)).toEqual(initialIds.slice(1));
+
+    // 2º reroll individual: troca apenas o slot 3 e mantém os outros 5 intactos
+    const rerolledSecond = await manager.rerollTowerStarters({
+      userId: 'u-reroll',
+      choiceId: rerolledFirst.towerRun.pendingChoices[3].choiceId,
+    });
+    expect(rerolledSecond.ok).toBe(true);
+    expect(rerolledSecond.towerRun.starterRerollsUsed).toBe(2);
+    expect(rerolledSecond.towerRun.starterRerollsRemaining).toBe(0);
+    const afterSecondIds = rerolledSecond.towerRun.pendingChoices.map((c) => c.lineId);
+    expect(afterSecondIds[3]).not.toBe(afterFirstIds[3]);
+    expect(afterSecondIds[0]).toBe(afterFirstIds[0]);
+    expect(afterSecondIds[1]).toBe(afterFirstIds[1]);
+    expect(afterSecondIds[2]).toBe(afterFirstIds[2]);
+    expect(afterSecondIds[4]).toBe(afterFirstIds[4]);
+    expect(afterSecondIds[5]).toBe(afterFirstIds[5]);
+
+    // 3º reroll é bloqueado
+    await expect(
+      manager.rerollTowerStarters({
+        userId: 'u-reroll',
+        choiceId: rerolledSecond.towerRun.pendingChoices[1].choiceId,
+      })
+    ).rejects.toThrow(/reroll/i);
 
     // Itens da Mochila (itemInventory) e da equipe NUNCA são sorteados na Loja de Itens
     const stockWithBag = rollTowerShopItems({

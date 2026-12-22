@@ -82,6 +82,7 @@ const PVE_SESSION_TTL_MS = 45 * 60 * 1000;
 export const MAX_TOWER_SAVES = 3;
 export const MAX_TOWER_INVENTORY_SLOTS = 6;
 export const MAX_TOWER_SHOP_USES_PER_CATEGORY = 3;
+export const MAX_STARTER_REROLLS = 2;
 
 function normalizeFloorPurchaseCount(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -702,7 +703,10 @@ export class PvEManager {
     const itemPurchasedThisFloor = itemPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
     const movePurchasedThisFloor = movePurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
     const abilityPurchasedThisFloor = abilityPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
-    const starterRerollsUsed = Math.max(0, Math.min(1, Number(run.starterRerollsUsed) || 0));
+    const starterRerollsUsed = Math.max(
+      0,
+      Math.min(MAX_STARTER_REROLLS, Number(run.starterRerollsUsed) || 0)
+    );
     const validRewardSteps = ['time', 'loja', 'moves', 'abilities', 'items'];
     const rewardStepsDone = Array.isArray(run.rewardStepsDone)
       ? Array.from(new Set(run.rewardStepsDone.filter((s) => validRewardSteps.includes(s))))
@@ -999,7 +1003,7 @@ export class PvEManager {
       starterTarget: 4,
       starterPoolSize: 6,
       starterRerollsUsed,
-      starterRerollsRemaining: Math.max(0, 1 - starterRerollsUsed),
+      starterRerollsRemaining: Math.max(0, MAX_STARTER_REROLLS - starterRerollsUsed),
       party,
       itemInventory,
       maxInventorySlots: MAX_TOWER_INVENTORY_SLOTS,
@@ -1724,9 +1728,9 @@ export class PvEManager {
     };
   }
 
-  async rerollTowerStarters({ userId }) {
+  async rerollTowerStarters({ userId, choiceId }) {
     if (!userId) {
-      throw new Error('Sessão inválida para sortear novos Pokémon iniciais.');
+      throw new Error('Sessão inválida para trocar Pokémon inicial.');
     }
 
     const profile =
@@ -1737,36 +1741,63 @@ export class PvEManager {
     }
 
     const used = Math.max(0, Number(run.starterRerollsUsed) || 0);
-    if (used >= 1) {
-      throw new Error('Você já utilizou o seu 1 reroll gratuito dos Pokémon iniciais.');
+    if (used >= MAX_STARTER_REROLLS) {
+      throw new Error(
+        `Você já utilizou seus ${MAX_STARTER_REROLLS} rerolls de Pokémon iniciais.`
+      );
+    }
+
+    const currentChoices = Array.isArray(run.pendingChoices) ? [...run.pendingChoices] : [];
+    const targetId = String(choiceId || '').trim();
+    if (!targetId) {
+      throw new Error('Escolha qual Pokémon inicial você deseja roletar.');
+    }
+    const targetIndex = currentChoices.findIndex((c) => c?.choiceId === targetId);
+    if (targetIndex === -1) {
+      throw new Error('O Pokémon inicial selecionado para reroll não está mais disponível.');
     }
 
     const todayDateKey = getTodayDateKey();
     const cycleKey = run.dateKey || run.weekKey || todayDateKey;
     const format = run.format === 'doubles' ? 'doubles' : 'singles';
-    const prevLineIds = (run.pendingChoices || []).map((c) => c.lineId).filter(Boolean);
+    const currentLineIds = currentChoices.map((c) => c.lineId).filter(Boolean);
+    const previouslyRerolled = Array.isArray(run.rerolledStarterLineIds)
+      ? run.rerolledStarterLineIds.filter(Boolean)
+      : [];
+    const excludeLineIds = Array.from(new Set([...currentLineIds, ...previouslyRerolled]));
     const nextUsed = used + 1;
 
-    const choices = rollSelectiveRandomChoices({
+    const rolled = rollSelectiveRandomChoices({
       party: [],
       floorNumber: 1,
       format,
-      seedKey: `${userId}:${run.runId}:${cycleKey}:starter-reroll-${nextUsed}`,
-      count: 6,
-      excludeLineIds: prevLineIds,
+      seedKey: `${userId}:${run.runId}:${cycleKey}:starter-slot-reroll-${nextUsed}-${targetIndex}-${crypto.randomBytes(2).toString('hex')}`,
+      count: 1,
+      excludeLineIds,
       explicitLevelBase: run.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+      useStarterArchetypes: false,
     });
+    const replacement = rolled[0];
+    if (!replacement) {
+      throw new Error('Não foi possível sortear um novo Pokémon para esta vaga.');
+    }
+
+    const replacedLineId = currentChoices[targetIndex]?.lineId || null;
+    currentChoices[targetIndex] = {
+      choiceId: `starter-r${nextUsed}-${targetIndex}-${replacement.lineId}-${crypto.randomBytes(2).toString('hex')}`,
+      lineId: replacement.lineId,
+      stageIndex: 0,
+      branchId: replacement.branchId || null,
+      setIndex: replacement.setIndex || 0,
+      levelOffset: 0,
+      customItem: replacement.customItem || null,
+    };
 
     run.starterRerollsUsed = nextUsed;
-    run.pendingChoices = choices.map((c) => ({
-      choiceId: c.choiceId,
-      lineId: c.lineId,
-      stageIndex: 0,
-      branchId: c.branchId || null,
-      setIndex: c.setIndex || 0,
-      levelOffset: 0,
-      customItem: c.customItem || null,
-    }));
+    run.rerolledStarterLineIds = replacedLineId
+      ? Array.from(new Set([...previouslyRerolled, replacedLineId]))
+      : previouslyRerolled;
+    run.pendingChoices = currentChoices;
     run.updatedAt = new Date().toISOString();
 
     const nextProfile = this.applyTowerRunState(profile, run);
