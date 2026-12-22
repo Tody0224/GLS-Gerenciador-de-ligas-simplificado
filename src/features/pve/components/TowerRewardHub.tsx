@@ -1538,7 +1538,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
                       {filteredShopMoveOptions.map((mv) => {
                         const isSelected = selectedNewMove === mv.name;
                         const catLabel =
@@ -1829,7 +1829,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
                         {shop.items.map((it) => {
                           const isCurrent = shopMember.item === it.name;
                           const blockedByFinal = Boolean(

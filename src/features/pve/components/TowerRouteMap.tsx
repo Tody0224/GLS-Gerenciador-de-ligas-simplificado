@@ -191,6 +191,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   useEffect(() => {
     const container = scrollRef.current;
     if (!container || safeNodes.length === 0) return;
+    if (container.scrollHeight <= container.clientHeight + 4) return;
     const frame = window.requestAnimationFrame(() => {
       const paddingTop = 12;
       const targetCenterY = getBattleY(currentFloor) + paddingTop - 10;
@@ -254,8 +255,10 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   const mapBody = (
     <div
       ref={scrollRef}
-      className={`relative flex-1 overflow-y-auto px-2 py-3 ${
-        isDetailed ? 'max-h-[430px] lg:max-h-[470px]' : 'max-h-[340px] lg:max-h-[370px]'
+      className={`relative flex-1 overflow-visible px-2 py-3 ${
+        isDetailed
+          ? 'tall:overflow-y-auto tall:max-h-[470px]'
+          : 'tall:overflow-y-auto tall:max-h-[370px]'
       }`}
       data-testid="tower-route-map"
     >

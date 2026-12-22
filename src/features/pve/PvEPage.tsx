@@ -199,7 +199,7 @@ export const PvEPage: React.FC = () => {
   const isTowerReady = Boolean(overview && activeDailyBundle && activeTab === 'tower');
 
   return (
-    <div className="h-full overflow-y-auto pr-0.5 pb-6 space-y-5">
+    <div className="h-full overflow-y-auto pr-0.5 pb-16 lg:pb-12 space-y-5">
       {/* Cabeçalho único: na Torre Roguelike é mesclado diretamente ao TowerRunHeader */}
       {!isTowerReady && (
         <>
