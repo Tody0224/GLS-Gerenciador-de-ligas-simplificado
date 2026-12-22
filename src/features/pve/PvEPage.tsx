@@ -28,12 +28,16 @@ export const PvEPage: React.FC = () => {
   const rerollTowerAugmentSlot = usePvEStore((s) => s.rerollTowerAugmentSlot);
   const rerollTowerShop = usePvEStore((s) => s.rerollTowerShop);
   const rerollTowerRecruit = usePvEStore((s) => s.rerollTowerRecruit);
+  const rerollTowerStarters = usePvEStore((s) => s.rerollTowerStarters);
   const chooseTowerBranchEvolution = usePvEStore((s) => s.chooseTowerBranchEvolution);
   const claimTowerSignatureMove = usePvEStore((s) => s.claimTowerSignatureMove);
   const buyTowerShop = usePvEStore((s) => s.buyTowerShop);
   const skipTowerRewardStep = usePvEStore((s) => s.skipTowerRewardStep);
   const swapTowerPartyItems = usePvEStore((s) => s.swapTowerPartyItems);
   const changeTowerMemberEvKit = usePvEStore((s) => s.changeTowerMemberEvKit);
+  const changeTowerMemberNature = usePvEStore((s) => s.changeTowerMemberNature);
+  const reorderTowerParty = usePvEStore((s) => s.reorderTowerParty);
+  const reorderTowerMoves = usePvEStore((s) => s.reorderTowerMoves);
   const manageTowerInventory = usePvEStore((s) => s.manageTowerInventory);
   const selectTowerEnemy = usePvEStore((s) => s.selectTowerEnemy);
   const chooseTowerShopDivision = usePvEStore((s) => s.chooseTowerShopDivision);
@@ -41,6 +45,7 @@ export const PvEPage: React.FC = () => {
   const pauseTowerRun = usePvEStore((s) => s.pauseTowerRun);
   const deleteTowerSave = usePvEStore((s) => s.deleteTowerSave);
   const abandonTowerRun = usePvEStore((s) => s.abandonTowerRun);
+  const syncTowerRun = usePvEStore((s) => s.syncTowerRun);
   const closeArena = usePvEStore((s) => s.closeArena);
 
   const [rentalSelectionByFormat, setRentalSelectionByFormat] = useState<
@@ -272,12 +277,18 @@ export const PvEPage: React.FC = () => {
             onRerollAugmentSlot={(slotIndex) => void rerollTowerAugmentSlot(slotIndex)}
             onRerollShop={() => rerollTowerShop()}
             onRerollRecruit={() => rerollTowerRecruit()}
+            onRerollStarters={() => rerollTowerStarters()}
             onChooseBranchEvolution={(params) => void chooseTowerBranchEvolution(params)}
             onClaimSignatureMove={(params) => claimTowerSignatureMove(params)}
             onBuyShop={(params) => buyTowerShop(params)}
             onSkipRewardStep={(step) => skipTowerRewardStep(step)}
             onSwapPartyItems={(fromIndex, toIndex) => swapTowerPartyItems(fromIndex, toIndex)}
             onChangeEvKit={(partyIndex, evKitId) => changeTowerMemberEvKit(partyIndex, evKitId)}
+            onChangeNature={(partyIndex, nature) => changeTowerMemberNature(partyIndex, nature)}
+            onReorderParty={(fromIndex, toIndex) => reorderTowerParty(fromIndex, toIndex)}
+            onReorderMoves={(partyIndex, fromSlotIndex, toSlotIndex) =>
+              reorderTowerMoves(partyIndex, fromSlotIndex, toSlotIndex)
+            }
             onManageInventory={(params) => manageTowerInventory(params)}
             onSelectEnemy={(tier) => void selectTowerEnemy(tier)}
             onChooseShopDivision={(division) => void chooseTowerShopDivision(division)}
@@ -298,6 +309,7 @@ export const PvEPage: React.FC = () => {
           towerRun={overview?.tower.activeRun ?? null}
           mutatingTowerRun={mutatingRun}
           onPickTowerChoice={(params) => pickTowerChoice(params)}
+          onTowerRunUpdated={syncTowerRun}
           onClose={(forfeit) => void closeArena(forfeit)}
           onRetry={() => void handleRetryActive()}
           onBattleCompleted={() => void fetchOverview(true)}

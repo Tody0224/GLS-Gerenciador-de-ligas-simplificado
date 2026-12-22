@@ -3,13 +3,12 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   Check,
-  ChevronDown,
   Copy,
+  GripVertical,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
-  PvEEvKitId,
   PvEFormat,
   PvEMoveMeta,
   PvERoguelikeMemberPreview,
@@ -20,7 +19,6 @@ import {
   checkTowerItemSwapCompatibility,
   getPvESpriteCandidates,
   resolveEvKitDisplay,
-  TOWER_EV_KIT_LIST,
 } from '../../../domain/pveRules';
 import { TYPE_COLORS } from '../../../domain/constants/types';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
@@ -143,7 +141,8 @@ interface TowerPartySummaryGridProps {
   headerSubtitle?: string;
   enableItemSwap?: boolean;
   enableInventoryActions?: boolean;
-  enableEvKitChange?: boolean;
+  enablePartyReorder?: boolean;
+  enableMoveReorder?: boolean;
   inventoryFull?: boolean;
   mutatingRun?: boolean;
   onSwapItems?: (
@@ -153,9 +152,14 @@ interface TowerPartySummaryGridProps {
   onStoreItem?: (
     partyIndex: number
   ) => Promise<{ ok: boolean; error?: string } | void>;
-  onChangeEvKit?: (
+  onReorderParty?: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onReorderMoves?: (
     partyIndex: number,
-    evKitId: PvEEvKitId
+    fromSlotIndex: number,
+    toSlotIndex: number
   ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
@@ -168,56 +172,45 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
   headerSubtitle,
   enableItemSwap = false,
   enableInventoryActions = false,
-  enableEvKitChange = false,
+  enablePartyReorder = false,
+  enableMoveReorder = false,
   inventoryFull = false,
   mutatingRun = false,
   onSwapItems,
   onStoreItem,
-  onChangeEvKit,
+  onReorderParty,
+  onReorderMoves,
 }) => {
   const [copied, setCopied] = useState(false);
   const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
-  const [openEvKitIndex, setOpenEvKitIndex] = useState<number | null>(null);
+  const [dragPartyIdx, setDragPartyIdx] = useState<number | null>(null);
+  const [dragOverPartyIdx, setDragOverPartyIdx] = useState<number | null>(null);
+  const [dragMoveRef, setDragMoveRef] = useState<{ partyIdx: number; slotIdx: number } | null>(null);
+  const [dragOverMoveRef, setDragOverMoveRef] = useState<{ partyIdx: number; slotIdx: number } | null>(null);
   const [swapFeedback, setSwapFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
 
   const partySignature = party
-    .map((mon) => `${mon.lineId}:${mon.species}:${mon.item || ''}:${mon.evKitId || ''}`)
+    .map((mon) => `${mon.lineId}:${mon.species}:${mon.item || ''}:${mon.evKitId || ''}:${mon.nature || ''}:${mon.moves.join(',')}`)
     .join('|');
 
   useEffect(() => {
     setSwapSourceIndex(null);
-    setOpenEvKitIndex(null);
+    setDragPartyIdx(null);
+    setDragOverPartyIdx(null);
+    setDragMoveRef(null);
+    setDragOverMoveRef(null);
   }, [partySignature]);
-
-  useEffect(() => {
-    if (openEvKitIndex === null) return undefined;
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest(`[data-ev-kit-picker="${openEvKitIndex}"]`)) return;
-      setOpenEvKitIndex(null);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpenEvKitIndex(null);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [openEvKitIndex]);
 
   if (!party || party.length === 0) {
     return <p className="text-xs text-[#8793A1]">Sem Pokémon na equipe.</p>;
   }
 
   const canSwapItems = Boolean(enableItemSwap && onSwapItems && party.length >= 2);
-  const canChangeEvKit = Boolean(enableEvKitChange && onChangeEvKit);
+  const canReorderParty = Boolean(enablePartyReorder && onReorderParty && party.length >= 2 && !mutatingRun);
+  const canReorderMoves = Boolean(enableMoveReorder && onReorderMoves && !mutatingRun);
   const swapSourceMember =
     swapSourceIndex !== null && party[swapSourceIndex] ? party[swapSourceIndex] : null;
 
@@ -262,28 +255,6 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
         setSwapFeedback({
           type: 'error',
           text: res.error || 'Não foi possível guardar o item na Mochila.',
-        });
-      }
-    }
-  };
-
-  const handleSelectEvKit = async (partyIdx: number, evKitId: PvEEvKitId) => {
-    if (!onChangeEvKit) return;
-    const mon = party[partyIdx];
-    const targetKit = TOWER_EV_KIT_LIST.find((kit) => kit.id === evKitId);
-    setOpenEvKitIndex(null);
-    setSwapFeedback(null);
-    const res = await onChangeEvKit(partyIdx, evKitId);
-    if (res && typeof res === 'object' && 'ok' in res) {
-      if (res.ok && mon && targetKit) {
-        setSwapFeedback({
-          type: 'success',
-          text: `Kit de EVs de ${mon.species} alterado para ${targetKit.label} (${targetKit.evs}).`,
-        });
-      } else if (!res.ok) {
-        setSwapFeedback({
-          type: 'error',
-          text: res.error || 'Não foi possível alterar o kit de EVs.',
         });
       }
     }
@@ -395,8 +366,10 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
           const level = mon.statsLevel ?? mon.level ?? (format === 'doubles' ? 50 : 100);
           const ivSummary = formatIvSummary(mon.ivsMap);
           const evKitDisplay = resolveEvKitDisplay(mon);
-          const isEvKitOpen = openEvKitIndex === idx;
           const isSwapSource = swapSourceIndex === idx;
+          const isPartyDragSource = dragPartyIdx === idx;
+          const isPartyDropTarget = dragPartyIdx !== null && dragOverPartyIdx === idx && dragPartyIdx !== idx;
+          const isLeadSlot = idx === 0 || (format === 'doubles' && idx === 1);
           const swapCompat =
             canSwapItems && swapSourceMember && !isSwapSource
               ? checkTowerItemSwapCompatibility(swapSourceMember, mon)
@@ -416,17 +389,49 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
           return (
             <article
               key={`${mon.lineId}-${idx}`}
+              data-testid={`tower-party-card-${idx}`}
+              draggable={canReorderParty}
+              onDragStart={(e) => {
+                if (!canReorderParty || dragMoveRef !== null) return;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', `party:${idx}`);
+                setDragPartyIdx(idx);
+              }}
+              onDragOver={(e) => {
+                if (!canReorderParty || dragPartyIdx === null || dragMoveRef !== null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dragOverPartyIdx !== idx) setDragOverPartyIdx(idx);
+              }}
+              onDrop={(e) => {
+                if (!canReorderParty || dragPartyIdx === null || dragMoveRef !== null) return;
+                e.preventDefault();
+                const from = dragPartyIdx;
+                setDragPartyIdx(null);
+                setDragOverPartyIdx(null);
+                if (from !== idx && onReorderParty) {
+                  void onReorderParty(from, idx);
+                }
+              }}
+              onDragEnd={() => {
+                setDragPartyIdx(null);
+                setDragOverPartyIdx(null);
+              }}
               className={`relative border rounded p-3 flex flex-col gap-2.5 min-w-0 transition-colors ${
-                isEvKitOpen ? 'z-20' : ''
+                canReorderParty ? 'cursor-grab active:cursor-grabbing' : ''
               } ${
-                isSwapSource
-                  ? 'border-[#38C8E8] bg-[#0F1B28]'
-                  : swapCompat?.allowed
-                    ? 'border-emerald-500/45 bg-[#0B0E14]'
-                    : 'border-[#28313C] bg-[#0B0E14]'
+                isPartyDropTarget
+                  ? 'border-[#38C8E8] bg-[#132234] ring-1 ring-[#38C8E8]/60'
+                  : isPartyDragSource
+                    ? 'border-[#38C8E8]/70 opacity-70 bg-[#0B0E14]'
+                    : isSwapSource
+                      ? 'border-[#38C8E8] bg-[#0F1B28]'
+                      : swapCompat?.allowed
+                        ? 'border-emerald-500/45 bg-[#0B0E14]'
+                        : 'border-[#28313C] bg-[#0B0E14]'
               }`}
             >
-              {/* Cabeçalho: sprite, nome, nível/estágio, tipos, papel e evolução */}
+              {/* Cabeçalho: sprite, nome, ordem na equipe, nível/estágio, tipos, papel e evolução */}
               <div className="flex items-start gap-2.5 min-w-0">
                 <PartySprite
                   dexNum={mon.dexNum}
@@ -435,9 +440,32 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#F0F2F5] truncate" title={mon.species}>
-                      {mon.species}
-                    </h3>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {canReorderParty && (
+                        <GripVertical
+                          className="w-3.5 h-3.5 text-[#6E7C8C] shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span
+                        className={`font-mono text-[10px] px-1 py-0.5 rounded border shrink-0 leading-none ${
+                          isLeadSlot
+                            ? 'border-[#38C8E8]/50 bg-[#38C8E8]/12 text-[#38C8E8] font-bold'
+                            : 'border-[#242E3B] bg-[#111722] text-[#8793A1]'
+                        }`}
+                        title={
+                          isLeadSlot
+                            ? 'Entra como titular no início da batalha'
+                            : `Posição #${idx + 1} na equipe`
+                        }
+                      >
+                        #{idx + 1}
+                        {isLeadSlot ? ' Líder' : ''}
+                      </span>
+                      <h3 className="text-sm font-bold text-[#F0F2F5] truncate" title={mon.species}>
+                        {mon.species}
+                      </h3>
+                    </div>
                     <span className="font-mono text-[10px] text-[#38C8E8] shrink-0 whitespace-nowrap">
                       Nv.{level} · {getStageLabel(mon)}
                     </span>
@@ -701,17 +729,71 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 </div>
               )}
 
-              {/* 4 Golpes com tipo, categoria, poder e precisão */}
+              {/* 4 Golpes com tipo, categoria, poder, precisão e drag-and-drop para reordenar */}
               <div className="border-t border-[#1D2430] pt-2 grid grid-cols-2 gap-1.5 mt-auto">
-                {movesList.map((mv) => {
+                {movesList.map((mv, slotIdx) => {
                   const cat = getCategoryShort(mv.category);
                   const typeKey = mv.type.toLowerCase();
                   const dotClass = TYPE_COLORS[typeKey] ?? 'bg-[#384657]';
                   const hasMeta = Boolean(mv.type);
+                  const isMoveDragSource =
+                    dragMoveRef?.partyIdx === idx && dragMoveRef?.slotIdx === slotIdx;
+                  const isMoveDropTarget =
+                    dragMoveRef?.partyIdx === idx &&
+                    dragMoveRef?.slotIdx !== slotIdx &&
+                    dragOverMoveRef?.partyIdx === idx &&
+                    dragOverMoveRef?.slotIdx === slotIdx;
                   return (
                     <div
-                      key={mv.name}
-                      className="rounded bg-[#141A24] border border-[#222B36] px-2 py-1 min-w-0"
+                      key={`${mv.name}-${slotIdx}`}
+                      draggable={canReorderMoves}
+                      data-testid={`party-${idx}-move-slot-${slotIdx}`}
+                      onDragStart={(e) => {
+                        if (!canReorderMoves) return;
+                        e.stopPropagation();
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `move:${idx}:${slotIdx}`);
+                        setDragPartyIdx(null);
+                        setDragOverPartyIdx(null);
+                        setDragMoveRef({ partyIdx: idx, slotIdx });
+                      }}
+                      onDragOver={(e) => {
+                        if (!canReorderMoves || !dragMoveRef || dragMoveRef.partyIdx !== idx) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (
+                          dragOverMoveRef?.partyIdx !== idx ||
+                          dragOverMoveRef?.slotIdx !== slotIdx
+                        ) {
+                          setDragOverMoveRef({ partyIdx: idx, slotIdx });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!canReorderMoves || !dragMoveRef || dragMoveRef.partyIdx !== idx) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const fromSlot = dragMoveRef.slotIdx;
+                        setDragMoveRef(null);
+                        setDragOverMoveRef(null);
+                        if (fromSlot !== slotIdx && onReorderMoves) {
+                          void onReorderMoves(idx, fromSlot, slotIdx);
+                        }
+                      }}
+                      onDragEnd={(e) => {
+                        e.stopPropagation();
+                        setDragMoveRef(null);
+                        setDragOverMoveRef(null);
+                      }}
+                      className={`rounded border px-2 py-1 min-w-0 transition-colors ${
+                        canReorderMoves ? 'cursor-grab active:cursor-grabbing' : ''
+                      } ${
+                        isMoveDropTarget
+                          ? 'border-[#38C8E8] bg-[#16283B] ring-1 ring-[#38C8E8]/60'
+                          : isMoveDragSource
+                            ? 'border-[#38C8E8]/60 bg-[#141A24] opacity-65'
+                            : 'bg-[#141A24] border-[#222B36]'
+                      }`}
                       title={
                         hasMeta
                           ? `${mv.name} · ${mv.type} · ${mv.category}${
@@ -722,7 +804,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                                 : mv.priority < 0
                                   ? ` · Pri ${mv.priority}`
                                   : ''
-                            }`
+                            }${canReorderMoves ? ' (Arraste para trocar de slot)' : ''}`
                           : mv.name
                       }
                     >

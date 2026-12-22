@@ -7,6 +7,7 @@ import {
   Coins,
   Gift,
   GitBranch,
+  GripVertical,
   Package,
   RefreshCw,
   ShoppingBag,
@@ -16,6 +17,7 @@ import {
   Swords,
   Users,
   Wand2,
+  X,
 } from 'lucide-react';
 import {
   PvEEvKitId,
@@ -30,6 +32,7 @@ import {
   getNextRewardTabAfterSkip,
   getPvESpriteCandidates,
   resolveEvKitDisplay,
+  TOWER_REWARD_STEP_ORDER,
   TowerRewardSkipReason,
 } from '../../../domain/pveRules';
 import {
@@ -88,6 +91,19 @@ interface TowerRewardHubProps {
   onChangeEvKit?: (
     partyIndex: number,
     evKitId: PvEEvKitId
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onChangeNature?: (
+    partyIndex: number,
+    nature: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onReorderParty?: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onReorderMoves?: (
+    partyIndex: number,
+    fromSlotIndex: number,
+    toSlotIndex: number
   ) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
@@ -229,7 +245,7 @@ const CompactChoiceCard: React.FC<{
 const SKIP_REASON_SUBTITLE: Record<TowerRewardSkipReason, string> = {
   no_coins: 'Sem moedas',
   closed: 'Fechada',
-  limit: 'Limite 1/1',
+  limit: 'Limite 3/3',
   blocked: 'Bloqueada',
   unavailable: 'Indisponível',
   manual: 'Pulada',
@@ -238,10 +254,18 @@ const SKIP_REASON_SUBTITLE: Record<TowerRewardSkipReason, string> = {
 const SKIP_REASON_BADGE: Record<TowerRewardSkipReason, string> = {
   no_coins: 'Pulada auto (sem moedas)',
   closed: 'Fechada neste andar',
-  limit: 'Limite 1/1 usado',
+  limit: 'Limite 3/3 usado',
   blocked: 'Bloqueada neste andar',
   unavailable: 'Sem itens compatíveis',
   manual: 'Etapa pulada',
+};
+
+const REWARD_STEP_LABELS: Record<PvETowerRewardStep, string> = {
+  time: 'Time & Recrutamento',
+  loja: 'Loja · Mercado Mega',
+  moves: 'Dojo de Golpes',
+  abilities: 'Laboratório de Habilidades',
+  items: 'Itens & Mochila',
 };
 
 const StepSkipHeader: React.FC<{
@@ -321,13 +345,19 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
+  onChangeNature,
+  onReorderParty,
+  onReorderMoves,
   onManageInventory,
 }) => {
   const [activeTab, setActiveTab] = useState<TowerHubTabId>('time');
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
+  const [pendingCombatModalOpen, setPendingCombatModalOpen] = useState(false);
   const [shopPartyIndex, setShopPartyIndex] = useState(0);
   const [selectedShopItem, setSelectedShopItem] = useState('');
   const [selectedMoveSlot, setSelectedMoveSlot] = useState(0);
+  const [dragShopMoveSlot, setDragShopMoveSlot] = useState<number | null>(null);
+  const [dragOverShopMoveSlot, setDragOverShopMoveSlot] = useState<number | null>(null);
   const [selectedNewMove, setSelectedNewMove] = useState('');
   const [selectedNewAbility, setSelectedNewAbility] = useState('');
   const [moveFilterState, setMoveFilterState] = useState<TowerMoveTagFilterState>(
@@ -341,9 +371,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   useEffect(() => {
     setActiveTab('time');
     setPendingSwapChoiceId(null);
+    setPendingCombatModalOpen(false);
     setShopPartyIndex(0);
     setSelectedShopItem('');
     setSelectedMoveSlot(0);
+    setDragShopMoveSlot(null);
+    setDragOverShopMoveSlot(null);
     setSelectedNewMove('');
     setSelectedNewAbility('');
     setMoveFilterState(EMPTY_TOWER_MOVE_FILTER_STATE);
@@ -358,12 +391,14 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setSelectedShopItem('');
     setSelectedNewMove('');
     setSelectedNewAbility('');
+    setDragShopMoveSlot(null);
+    setDragOverShopMoveSlot(null);
   }, [activeSpecies]);
 
   const isAugmentsMode = run.towerMode === 'augments';
   const mods = run.augmentModifiers;
   const isRecruitBlocked = Boolean(mods?.recruitBlocked);
-  const forceFinalFloor = mods?.forceFinalEvolutionFloor ?? 7;
+  const forceFinalFloor = mods?.forceFinalEvolutionFloor ?? 9;
   const isPartyFull = run.party.length >= 6;
   const hasPendingRecruitment = run.pendingChoices.length > 0 && !isRecruitBlocked;
   const selectedChoice = run.pendingChoices.find((c) => c.choiceId === pendingSwapChoiceId);
@@ -405,9 +440,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
   const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
   const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
-  const itemPurchasedThisFloor = Boolean(shop?.itemPurchasedThisFloor);
-  const movePurchasedThisFloor = Boolean(shop?.movePurchasedThisFloor);
-  const abilityPurchasedThisFloor = Boolean(shop?.abilityPurchasedThisFloor);
+  const itemUsed = shop?.itemPurchasesUsed ?? (shop?.itemPurchasedThisFloor ? 3 : 0);
+  const itemMax = shop?.maxItemPurchasesPerFloor ?? 3;
+  const itemPurchasedThisFloor = Boolean(shop?.itemPurchasedThisFloor || itemUsed >= itemMax);
+  const moveUsed = shop?.movePurchasesUsed ?? (shop?.movePurchasedThisFloor ? 3 : 0);
+  const moveMax = shop?.maxMovePurchasesPerFloor ?? 3;
+  const movePurchasedThisFloor = Boolean(shop?.movePurchasedThisFloor || moveUsed >= moveMax);
+  const abilityUsed = shop?.abilityPurchasesUsed ?? (shop?.abilityPurchasedThisFloor ? 3 : 0);
+  const abilityMax = shop?.maxAbilityPurchasesPerFloor ?? 3;
+  const abilityPurchasedThisFloor = Boolean(
+    shop?.abilityPurchasedThisFloor || abilityUsed >= abilityMax
+  );
   const freeShopRerolls = shop?.freeShopRerollsRemaining ?? 0;
   const freeRecruitRerolls = mods?.freeRecruitRerollsRemaining ?? 0;
 
@@ -473,62 +516,69 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
       id: 'moves',
       label: 'Golpes',
       subtitle:
-        movesStatus === 'done'
-          ? '1/1 usado'
-          : movesStatus === 'skipped'
-            ? SKIP_REASON_SUBTITLE[skipReasons.moves || 'manual']
+        movesStatus === 'skipped'
+          ? SKIP_REASON_SUBTITLE[skipReasons.moves || 'manual']
+          : movePurchasedThisFloor
+            ? `${moveUsed}/${moveMax} usados`
             : isFreeFor('moves')
-              ? '1× grátis'
-              : `${moveCost} moedas`,
+              ? `1× grátis · ${moveUsed}/${moveMax}`
+              : `${moveUsed}/${moveMax} · ${moveCost}m`,
       status: movesStatus,
     },
     {
       id: 'abilities',
       label: 'Habilidades',
       subtitle:
-        abilitiesStatus === 'done'
-          ? '1/1 usado'
-          : abilitiesStatus === 'skipped'
-            ? SKIP_REASON_SUBTITLE[skipReasons.abilities || 'manual']
+        abilitiesStatus === 'skipped'
+          ? SKIP_REASON_SUBTITLE[skipReasons.abilities || 'manual']
+          : abilityPurchasedThisFloor
+            ? `${abilityUsed}/${abilityMax} usadas`
             : isFreeFor('abilities')
-              ? '1× grátis'
-              : `${abilityCost} moedas`,
+              ? `1× grátis · ${abilityUsed}/${abilityMax}`
+              : `${abilityUsed}/${abilityMax} · ${abilityCost}m`,
       status: abilitiesStatus,
     },
     {
       id: 'items',
       label: 'Itens',
       subtitle:
-        itemsStatus === 'done'
-          ? '1/1 usado'
-          : itemsStatus === 'skipped'
-            ? SKIP_REASON_SUBTITLE[skipReasons.items || 'manual']
+        itemsStatus === 'skipped'
+          ? SKIP_REASON_SUBTITLE[skipReasons.items || 'manual']
+          : itemPurchasedThisFloor
+            ? `${itemUsed}/${itemMax} usados`
             : isFreeFor('items')
-              ? '1× grátis'
-              : `${itemCost} moedas`,
+              ? `1× grátis · ${itemUsed}/${itemMax}`
+              : `${itemUsed}/${itemMax} · ${itemCost}m`,
       status: itemsStatus,
     },
     {
       id: 'evs',
       label: 'EVs',
-      subtitle: 'IVs 31 · Grátis',
+      subtitle: 'IVs 31 · Natureza',
       status: 'info',
     },
     {
       id: 'combate',
       label: 'Combate',
-      subtitle: combatUnlocked ? `Andar ${run.currentFloor}` : 'Bloqueada',
-      status: combatUnlocked ? 'ready' : 'locked',
+      subtitle: combatUnlocked ? `Andar ${run.currentFloor}` : 'Com pendências',
+      status: combatUnlocked ? 'ready' : 'info',
       badgeText: `${resolvedCount}/${totalSteps}`,
     },
   ];
+
+  const openPendingSteps = TOWER_REWARD_STEP_ORDER.filter(
+    (step) => stepStatuses[step] === 'pending'
+  );
 
   const handleSelectTab = (tabId: TowerHubTabId) => {
     setNotice(null);
     setError(null);
     if (tabId === 'combate') {
-      if (!combatUnlocked) return;
       setPendingSwapChoiceId(null);
+      if (!combatUnlocked) {
+        setPendingCombatModalOpen(true);
+        return;
+      }
       onPickChoice({ proceed: true });
       return;
     }
@@ -733,7 +783,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             {isAugmentsMode && <span className="text-amber-300">· MODO AUGMENTS</span>}
           </span>
         }
-        title="Preparação Pós-Vitória · 1 mudança de cada por vitória"
+        title="Preparação Pós-Vitória · Até 3 compras por aba"
         progressPercent={progressPercent}
         savesCount={savesCount}
         maxSaves={maxSaves}
@@ -1063,10 +1113,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   format={run.format}
                   columns={3}
                   headerTitle={`Sua Equipe (${run.party.length}/6)`}
-                  headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
-                  enableEvKitChange={Boolean(onChangeEvKit)}
+                  headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs."
+                  enablePartyReorder={Boolean(onReorderParty)}
+                  enableMoveReorder={Boolean(onReorderMoves)}
                   mutatingRun={mutatingRun}
-                  onChangeEvKit={onChangeEvKit}
+                  onReorderParty={onReorderParty}
+                  onReorderMoves={onReorderMoves}
                 />
               </div>
             </div>
@@ -1078,7 +1130,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               <StepSkipHeader
                 icon={<ShoppingBag className="w-4 h-4 text-fuchsia-300" />}
                 title="Loja · Mercado Mega & Assinaturas"
-                description="Compre Mega Pedras ou Itens Assinatura compatíveis com sua equipe (compartilha o limite de 1 item por vitória)."
+                description={`Compre Mega Pedras ou Itens Assinatura compatíveis com sua equipe (compartilha o limite de ${itemMax} itens por vitória).`}
                 status={lojaStatus}
                 skipReason={skipReasons.loja}
                 doneLabel="Compra realizada"
@@ -1090,7 +1142,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>
-                    Limite de itens por vitória atingido (1/1). Golpes e Habilidades seguem
+                    Limite de itens por vitória atingido ({itemUsed}/{itemMax}). Golpes e Habilidades seguem
                     disponíveis.
                   </span>
                 </div>
@@ -1255,7 +1307,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                 <span>Equipada</span>
                               </>
                             ) : itemPurchasedThisFloor ? (
-                              <span>Limite 1/1 atingido</span>
+                              <span>Limite {itemUsed}/{itemMax} atingido</span>
                             ) : targetMon ? (
                               <>
                                 <Coins className="w-3.5 h-3.5" />
@@ -1278,20 +1330,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: GOLPES (1/1 por vitória) ================= */}
+          {/* ================= ABA: GOLPES (até 3 por vitória) ================= */}
           {activeTab === 'moves' && (
             <div className="space-y-4">
               <StepSkipHeader
                 icon={<Wand2 className="w-4 h-4 text-sky-300" />}
-                title="Dojo de Golpes (1 por vitória)"
+                title={`Dojo de Golpes (${moveUsed}/${moveMax} por vitória)`}
                 description={
                   isFreeFor('moves')
-                    ? 'Bônus da rota vencida: sua troca de golpe neste andar é GRÁTIS.'
-                    : `Altere 1 golpe legal de qualquer Pokémon do seu time (${moveCost} moedas).`
+                    ? `Bônus da rota vencida: sua 1ª troca de golpe é GRÁTIS (${moveMax - moveUsed} restantes neste andar).`
+                    : `Altere até ${moveMax} golpes legais no time neste andar (${moveCost} moedas por troca) ou arraste os slots para reordenar.`
                 }
                 status={movesStatus}
                 skipReason={skipReasons.moves}
-                doneLabel="1/1 Golpe alterado"
+                doneLabel={`${moveUsed}/${moveMax} ${moveUsed === 1 ? 'Golpe alterado' : 'Golpes alterados'}`}
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('moves')}
               />
@@ -1299,7 +1351,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               {movePurchasedThisFloor && (
                 <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Limite de golpes por vitória atingido (1/1).</span>
+                  <span>Limite de golpes por vitória atingido ({moveUsed}/{moveMax}).</span>
                 </div>
               )}
 
@@ -1308,26 +1360,89 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               {shopMember && (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                      2. Qual golpe de <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
-                      substituir?
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
+                        2. Qual golpe de <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
+                        substituir?
+                      </div>
+                      {onReorderMoves && (
+                        <span className="text-[11px] font-mono text-[#6E7C8C]">
+                          Arraste os slots para trocar a ordem dos golpes
+                        </span>
+                      )}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {shopMember.moves.map((mv, slotIdx) => (
-                        <button
-                          key={`${mv}-${slotIdx}`}
-                          type="button"
-                          onClick={() => setSelectedMoveSlot(slotIdx)}
-                          className={`px-3 py-2 rounded border text-xs font-mono text-left cursor-pointer ${
-                            selectedMoveSlot === slotIdx
-                              ? 'border-[#38C8E8] bg-[#13202E] text-[#F0F2F5]'
-                              : 'border-[#242E3B] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3E4C5E]'
-                          }`}
-                        >
-                          <div className="text-[10px] text-[#8793A1]">Slot #{slotIdx + 1}</div>
-                          <div className="truncate font-semibold">{mv}</div>
-                        </button>
-                      ))}
+                      {shopMember.moves.map((mv, slotIdx) => {
+                        const canDragMove = Boolean(onReorderMoves && !mutatingRun);
+                        const isDragSource = dragShopMoveSlot === slotIdx;
+                        const isDropTarget =
+                          dragShopMoveSlot !== null &&
+                          dragShopMoveSlot !== slotIdx &&
+                          dragOverShopMoveSlot === slotIdx;
+                        return (
+                          <button
+                            key={`${mv}-${slotIdx}`}
+                            type="button"
+                            draggable={canDragMove}
+                            data-testid={`shop-move-slot-${slotIdx}`}
+                            onDragStart={(e) => {
+                              if (!canDragMove) return;
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(slotIdx));
+                              setDragShopMoveSlot(slotIdx);
+                            }}
+                            onDragOver={(e) => {
+                              if (!canDragMove || dragShopMoveSlot === null) return;
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (dragOverShopMoveSlot !== slotIdx) {
+                                setDragOverShopMoveSlot(slotIdx);
+                              }
+                            }}
+                            onDrop={async (e) => {
+                              if (!canDragMove || dragShopMoveSlot === null) return;
+                              e.preventDefault();
+                              const fromSlot = dragShopMoveSlot;
+                              setDragShopMoveSlot(null);
+                              setDragOverShopMoveSlot(null);
+                              if (fromSlot !== slotIdx && onReorderMoves) {
+                                const res = await onReorderMoves(safeShopPartyIdx, fromSlot, slotIdx);
+                                if (res?.ok) {
+                                  if (selectedMoveSlot === fromSlot) {
+                                    setSelectedMoveSlot(slotIdx);
+                                  } else if (selectedMoveSlot === slotIdx) {
+                                    setSelectedMoveSlot(fromSlot);
+                                  }
+                                }
+                              }
+                            }}
+                            onDragEnd={() => {
+                              setDragShopMoveSlot(null);
+                              setDragOverShopMoveSlot(null);
+                            }}
+                            onClick={() => setSelectedMoveSlot(slotIdx)}
+                            className={`px-3 py-2 rounded border text-xs font-mono text-left transition-colors ${
+                              canDragMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                            } ${
+                              isDropTarget
+                                ? 'border-[#38C8E8] bg-[#16283B] ring-1 ring-[#38C8E8]/60 text-[#F0F2F5]'
+                                : isDragSource
+                                  ? 'border-[#38C8E8]/60 bg-[#13202E] opacity-65 text-[#F0F2F5]'
+                                  : selectedMoveSlot === slotIdx
+                                    ? 'border-[#38C8E8] bg-[#13202E] text-[#F0F2F5]'
+                                    : 'border-[#242E3B] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3E4C5E]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[10px] text-[#8793A1]">
+                              <span>Slot #{slotIdx + 1}</span>
+                              {canDragMove && (
+                                <GripVertical className="w-3 h-3 text-[#6E7C8C] shrink-0" aria-hidden="true" />
+                              )}
+                            </div>
+                            <div className="truncate font-semibold">{mv}</div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1362,7 +1477,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       )}
                       <span>
                         {movePurchasedThisFloor
-                          ? 'Limite 1/1 atingido'
+                          ? `Limite ${moveUsed}/${moveMax} atingido`
                           : selectedNewMove
                             ? effectiveMoveCost === 0
                               ? `Aprender ${selectedNewMove} (Grátis)`
@@ -1463,20 +1578,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: HABILIDADES (1/1 por vitória) ================= */}
+          {/* ================= ABA: HABILIDADES (até 3 por vitória) ================= */}
           {activeTab === 'abilities' && (
             <div className="space-y-4">
               <StepSkipHeader
                 icon={<Sparkles className="w-4 h-4 text-violet-300" />}
-                title="Laboratório de Habilidades (1 por vitória)"
+                title={`Laboratório de Habilidades (${abilityUsed}/${abilityMax} por vitória)`}
                 description={
                   isFreeFor('abilities')
-                    ? 'Bônus da rota vencida: sua troca de habilidade neste andar é GRÁTIS.'
-                    : `Altere 1 habilidade legal de qualquer Pokémon do seu time (${abilityCost} moedas).`
+                    ? `Bônus da rota vencida: sua 1ª troca de habilidade é GRÁTIS (${abilityMax - abilityUsed} restantes neste andar).`
+                    : `Altere até ${abilityMax} habilidades legais no time neste andar (${abilityCost} moedas cada).`
                 }
                 status={abilitiesStatus}
                 skipReason={skipReasons.abilities}
-                doneLabel="1/1 Habilidade alterada"
+                doneLabel={`${abilityUsed}/${abilityMax} ${abilityUsed === 1 ? 'Habilidade alterada' : 'Habilidades alteradas'}`}
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('abilities')}
               />
@@ -1484,7 +1599,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               {abilityPurchasedThisFloor && (
                 <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Limite de habilidades por vitória atingido (1/1).</span>
+                  <span>Limite de habilidades por vitória atingido ({abilityUsed}/{abilityMax}).</span>
                 </div>
               )}
 
@@ -1527,7 +1642,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       )}
                       <span>
                         {abilityPurchasedThisFloor
-                          ? 'Limite 1/1 atingido'
+                          ? `Limite ${abilityUsed}/${abilityMax} atingido`
                           : selectedNewAbility
                             ? effectiveAbilityCost === 0
                               ? `Aplicar ${selectedNewAbility} (Grátis)`
@@ -1587,30 +1702,39 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: ITENS (1/1 + MOCHILA) ================= */}
+          {/* ================= ABA: ITENS (até 3/3 + MOCHILA) ================= */}
           {activeTab === 'items' && (
             <div className="space-y-4">
               <StepSkipHeader
                 icon={<Package className="w-4 h-4 text-amber-300" />}
-                title="Itens & Mochila (1 compra por vitória)"
+                title={`Itens & Mochila (${itemUsed}/${itemMax} compras por vitória)`}
                 description={
                   isFreeFor('items')
-                    ? 'Bônus da rota vencida: sua compra de item neste andar é GRÁTIS.'
-                    : `Compre 1 item competitivo para sua equipe (${itemCost} moedas) ou equipe itens da Mochila.`
+                    ? `Bônus da rota vencida: sua 1ª compra de item é GRÁTIS (${itemMax - itemUsed} restantes) e trocas na equipe são ilimitadas.`
+                    : `Compre até ${itemMax} itens competitivos neste andar (${itemCost} moedas cada) ou troque gratuitamente na Mochila.`
                 }
                 status={itemsStatus}
                 skipReason={skipReasons.items}
-                doneLabel="1/1 Item adquirido"
+                doneLabel={`${itemUsed}/${itemMax} ${itemUsed === 1 ? 'Item adquirido' : 'Itens adquiridos'}`}
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('items')}
               />
 
-              {/* Troca visual de itens (arrastar ou clicar na imagem) + Mochila de 6 slots sempre visível */}
+              {/* Troca visual de itens + seleção do Pokémon alvo da Vitrine + Mochila de 6 slots */}
               <TowerVisualItemManager
                 party={run.party}
                 inventory={inventory}
                 maxInventorySlots={maxInventorySlots}
                 mutatingRun={mutatingRun}
+                selectedShopIndex={isItemShopBlocked ? undefined : safeShopPartyIdx}
+                onSelectShopIndex={
+                  isItemShopBlocked
+                    ? undefined
+                    : (idx) => {
+                        setShopPartyIndex(idx);
+                        setSelectedShopItem('');
+                      }
+                }
                 onSwapItems={onSwapPartyItems}
                 onManageInventory={onManageInventory}
               />
@@ -1628,18 +1752,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                       <span>
-                        Limite de itens por vitória atingido (1/1) — a Mochila segue liberada.
+                        Limite de itens por vitória atingido ({itemUsed}/{itemMax}) — a Mochila segue liberada.
                       </span>
                     </div>
                   )}
 
-                  {renderMemberSelector('1. Selecione o Pokémon')}
-
                   {shopMember && shop && (
-                    <div className="space-y-3">
+                    <div className="space-y-3 border-t border-[#222B36] pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-[11px] text-[#8793A1]">
-                          Vitrine com {shop.items.length} itens
+                          Vitrine com {shop.items.length} itens · Equipando em{' '}
+                          <strong className="text-[#38C8E8]">{shopMember.species}</strong>
                           {itemCost < baseItemCost && !isFreeFor('items') && (
                             <span className="text-emerald-300 ml-1.5 font-mono">
                               (de {baseItemCost} por {itemCost})
@@ -1680,7 +1803,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             )}
                             <span>
                               {itemPurchasedThisFloor
-                                ? 'Limite 1/1 atingido'
+                                ? `Limite ${itemUsed}/${itemMax} atingido`
                                 : selectedShopItem
                                   ? effectiveItemCost === 0
                                     ? `Equipar ${selectedShopItem} (Grátis)`
@@ -1754,15 +1877,15 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: EVs (TROCA GRATUITA DE KITS DE EVs) ================= */}
+          {/* ================= ABA: EVs & NATUREZA (GRATUITO) ================= */}
           {activeTab === 'evs' && (
             <div className="space-y-4">
               <div className="rounded border border-[#242E3B] bg-[#0B0E14] px-3.5 py-2.5 flex items-start gap-2.5">
                 <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="text-sm font-bold text-[#F0F2F5]">Alteração de EVs</h2>
+                  <h2 className="text-sm font-bold text-[#F0F2F5]">Alteração de EVs &amp; Natureza</h2>
                   <p className="text-xs text-[#8793A1]">
-                    Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe a qualquer momento. Todos os IVs permanecem maximizados (31 em tudo).
+                    Ajuste gratuitamente o kit de EVs e a natureza de qualquer Pokémon da equipe a qualquer momento. Todos os IVs permanecem maximizados (31 em tudo).
                   </p>
                 </div>
               </div>
@@ -1771,6 +1894,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 format={run.format}
                 mutatingRun={mutatingRun}
                 onChangeEvKit={onChangeEvKit}
+                onChangeNature={onChangeNature}
               />
             </div>
           )}
@@ -1793,7 +1917,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             <button
               type="button"
               disabled={mutatingRun}
-              onClick={() => handleSelectTab('combate')}
+              onClick={() => {
+                setNotice(null);
+                setError(null);
+                setPendingSwapChoiceId(null);
+                onPickChoice({ proceed: true });
+              }}
               data-testid="tower-enter-combat-btn"
               className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded text-xs font-semibold bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 transition-colors cursor-pointer disabled:opacity-45"
             >
@@ -1808,6 +1937,83 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           </div>
         </main>
       </div>
+
+      {pendingCombatModalOpen && !combatUnlocked && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tower-pending-combat-title"
+          data-testid="tower-combat-pending-modal"
+        >
+          <div className="w-full max-w-md rounded-lg border border-[#2D3847] bg-[#0B0E14] p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 text-amber-300">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3
+                  id="tower-pending-combat-title"
+                  className="text-sm sm:text-base font-bold text-[#F0F2F5]"
+                >
+                  Existem etapas pós-vitória pendentes
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar aviso"
+                onClick={() => setPendingCombatModalOpen(false)}
+                className="text-[#8793A1] hover:text-[#F0F2F5] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs text-[#C3CCD6]">
+              <p>
+                Você ainda tem {openPendingSteps.length}{' '}
+                {openPendingSteps.length === 1 ? 'etapa pendente' : 'etapas pendentes'} antes de seguir para o{' '}
+                <strong className="text-[#F0F2F5]">Andar {run.currentFloor}</strong>:
+              </p>
+              <ul className="space-y-1 rounded border border-[#222B36] bg-[#10151E] p-2.5">
+                {openPendingSteps.map((step) => (
+                  <li key={step} className="flex items-center gap-2 text-amber-200 font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                    <span>{REWARD_STEP_LABELS[step]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingCombatModalOpen(false);
+                  if (openPendingSteps.length > 0) {
+                    setActiveTab(openPendingSteps[0]);
+                  }
+                }}
+                className="px-3.5 py-2 rounded text-xs font-semibold text-[#C3CCD6] bg-[#141A24] border border-[#2D3847] hover:border-[#38C8E8] hover:text-[#F0F2F5] cursor-pointer"
+              >
+                Voltar e revisar
+              </button>
+              <button
+                type="button"
+                disabled={mutatingRun}
+                data-testid="tower-combat-modal-confirm-btn"
+                onClick={() => {
+                  setPendingCombatModalOpen(false);
+                  setPendingSwapChoiceId(null);
+                  onPickChoice({ proceed: true });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 cursor-pointer disabled:opacity-45"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>Ir para Combate mesmo assim</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

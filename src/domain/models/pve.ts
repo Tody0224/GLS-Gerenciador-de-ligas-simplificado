@@ -419,12 +419,17 @@ export interface PvETowerShopState {
   };
   items: PvETowerShopItemOption[];
   itemPurchasedThisFloor?: boolean;
+  itemPurchasesUsed?: number;
   itemPurchasesRemaining?: number;
   maxItemPurchasesPerFloor?: number;
   movePurchasedThisFloor?: boolean;
+  movePurchasesUsed?: number;
   movePurchasesRemaining?: number;
+  maxMovePurchasesPerFloor?: number;
   abilityPurchasedThisFloor?: boolean;
+  abilityPurchasesUsed?: number;
   abilityPurchasesRemaining?: number;
+  maxAbilityPurchasesPerFloor?: number;
   megaEvent?: PvETowerMegaEvent | null;
   stockSize?: number;
   freeShopRerollsRemaining?: number;
@@ -521,6 +526,8 @@ export interface PvERoguelikeRun {
   lastCoinsEarned?: number;
   starterTarget: number;
   starterPoolSize?: number;
+  starterRerollsUsed?: number;
+  starterRerollsRemaining?: number;
   party: PvERoguelikeMemberPreview[];
   itemInventory?: string[];
   maxInventorySlots?: number;
@@ -620,6 +627,7 @@ export interface PvEResultSummary {
     towerCompleted: boolean;
     evolutions: PvEEvolutionEvent[];
     coinsEarned?: number;
+    chosenShopDivision?: PvEShopDivision | null;
     pendingBranchEvolutionsCount?: number;
     needsRewardDraft: boolean;
     runEnded: boolean;

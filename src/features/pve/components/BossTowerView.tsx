@@ -9,6 +9,7 @@ import {
   Loader2,
   Package,
   Play,
+  RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Swords,
@@ -92,6 +93,20 @@ interface BossTowerViewProps {
     partyIndex: number,
     evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string }>;
+  onChangeNature?: (
+    partyIndex: number,
+    nature: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onReorderParty?: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onReorderMoves?: (
+    partyIndex: number,
+    fromSlotIndex: number,
+    toSlotIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onRerollStarters?: () => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -310,6 +325,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
+  onChangeNature,
+  onReorderParty,
+  onReorderMoves,
+  onRerollStarters,
   onManageInventory,
   onSelectEnemy,
   onChooseShopDivision,
@@ -633,7 +652,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </div>
             <p className="text-xs text-[#8793A1] leading-relaxed">
               Após cada vitória você escolhe se evolui cada Pokémon elegível ou mantém a forma atual.
-              A partir do Andar 7, todos os inimigos entram 100% evoluídos.
+              A partir do Andar 10, todos os inimigos entram 100% evoluídos.
             </p>
           </div>
           <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
@@ -641,8 +660,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               3. Melhorias por Vitória &amp; Rota
             </div>
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Cada vitória libera abas separadas para ajustar seu time: 1 item, 1 golpe e 1
-              habilidade por andar (com 1 melhoria grátis da rota escolhida), além de +1
+              Cada vitória libera abas separadas para ajustar seu time: até 3 itens, 3 golpes e 3
+              habilidades por andar (com 1 melhoria grátis da rota escolhida), além de +1
               recrutamento sem Terastallization.
             </p>
           </div>
@@ -1037,7 +1056,31 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onRerollStarters && (() => {
+                  const starterRerollsRemaining =
+                    activeRun.starterRerollsRemaining ??
+                    Math.max(0, 1 - (activeRun.starterRerollsUsed ?? 0));
+                  return (
+                    <button
+                      type="button"
+                      disabled={mutatingRun || starterRerollsRemaining <= 0}
+                      data-testid="starter-reroll-btn"
+                      onClick={async () => {
+                        const res = await onRerollStarters();
+                        if (res?.ok) setSelectedStarterIds([]);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded text-xs font-semibold text-[#38C8E8] bg-[#101824] border border-[#38C8E8]/45 hover:border-[#38C8E8] hover:bg-[#152233] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>
+                        {starterRerollsRemaining > 0
+                          ? 'Sortear outros 6 (1 grátis)'
+                          : 'Reroll utilizado'}
+                      </span>
+                    </button>
+                  );
+                })()}
                 {selectedStarterIds.length > 0 && (
                   <button
                     type="button"
@@ -1150,7 +1193,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       {
         id: 'evs',
         label: 'EVs',
-        subtitle: 'IVs 31 · Kits',
+        subtitle: 'IVs 31 · Natureza',
         status: 'info',
       },
       {
@@ -1229,7 +1272,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs text-[#8793A1]">
-                  Quer trocar itens, acessar a Mochila ou ajustar EVs?
+                  Quer trocar itens, acessar a Mochila ou ajustar EVs e Natureza?
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1238,7 +1281,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Trocar EVs</span>
+                    <span>EVs &amp; Natureza</span>
                   </button>
                   <button
                     type="button"
@@ -1255,10 +1298,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 format={activeRun.format}
                 columns={3}
                 headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-                headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
-                enableEvKitChange={Boolean(onChangeEvKit)}
+                headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs."
+                enablePartyReorder={Boolean(onReorderParty)}
+                enableMoveReorder={Boolean(onReorderMoves)}
                 mutatingRun={mutatingRun}
-                onChangeEvKit={onChangeEvKit}
+                onReorderParty={onReorderParty}
+                onReorderMoves={onReorderMoves}
               />
             </main>
           ) : augmentViewTab === 'items' ? (
@@ -1286,10 +1331,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
                   <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                  <span>Alteração de EVs</span>
+                  <span>Alteração de EVs &amp; Natureza</span>
                 </div>
                 <p className="text-xs text-[#8793A1]">
-                  Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
+                  Ajuste gratuitamente o kit de EVs e a natureza de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
                 </p>
               </div>
               <TowerEvKitManager
@@ -1297,6 +1342,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 format={activeRun.format}
                 mutatingRun={mutatingRun}
                 onChangeEvKit={onChangeEvKit}
+                onChangeNature={onChangeNature}
               />
             </main>
           ) : (
@@ -1342,6 +1388,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onSkipRewardStep={onSkipRewardStep}
         onSwapPartyItems={onSwapPartyItems}
         onChangeEvKit={onChangeEvKit}
+        onChangeNature={onChangeNature}
+        onReorderParty={onReorderParty}
+        onReorderMoves={onReorderMoves}
         onManageInventory={onManageInventory}
       />
     );
@@ -1405,7 +1454,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     {
       id: 'evs',
       label: 'EVs',
-      subtitle: 'IVs 31 · Kits',
+      subtitle: 'IVs 31 · Natureza',
       status: 'info',
     },
     {
@@ -1657,7 +1706,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-[#8793A1]">
-                Quer arrastar itens com a Mochila ou ajustar kits de EVs?
+                Quer arrastar itens com a Mochila ou ajustar kits de EVs e Natureza?
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -1666,7 +1715,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Trocar EVs</span>
+                  <span>EVs &amp; Natureza</span>
                 </button>
                 <button
                   type="button"
@@ -1683,10 +1732,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               format={activeRun.format}
               columns={3}
               headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-              headerSubtitle="Clique no título do papel (ex: Atacante Especial) para trocar o kit de EVs."
-              enableEvKitChange={Boolean(onChangeEvKit)}
+              headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs."
+              enablePartyReorder={Boolean(onReorderParty)}
+              enableMoveReorder={Boolean(onReorderMoves)}
               mutatingRun={mutatingRun}
-              onChangeEvKit={onChangeEvKit}
+              onReorderParty={onReorderParty}
+              onReorderMoves={onReorderMoves}
             />
           </main>
         ) : readyViewTab === 'items' ? (
@@ -1714,10 +1765,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
                 <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                <span>Alteração de EVs</span>
+                <span>Alteração de EVs &amp; Natureza</span>
               </div>
               <p className="text-xs text-[#8793A1]">
-                Ajuste gratuitamente o kit de EVs de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
+                Ajuste gratuitamente o kit de EVs e a natureza de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
               </p>
             </div>
             <TowerEvKitManager
@@ -1725,6 +1776,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               format={activeRun.format}
               mutatingRun={mutatingRun}
               onChangeEvKit={onChangeEvKit}
+              onChangeNature={onChangeNature}
             />
           </main>
         ) : (

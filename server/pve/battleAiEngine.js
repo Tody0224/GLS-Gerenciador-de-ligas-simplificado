@@ -268,11 +268,16 @@ function createEmptyBoosts() {
   return { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
 }
 
+function normalizeVolatileKey(rawEffect) {
+  return toId(String(rawEffect || '').replace(/^move:\s*/i, ''));
+}
+
 function createSideState() {
   return {
     previewSpecies: [],
     pokemon: new Map(), // speciesId -> tracked public state
     active: [], // slotIndex -> speciesId | null
+    futureAttacks: new Map(), // slotIndex -> { moveId, turnsLeft }
     conditions: {
       stealthrock: false,
       spikes: 0,
@@ -366,6 +371,7 @@ export class PvEBattleStateTracker {
         learnedImmunityFlags: new Set(),
         disguiseBroken: false,
         abilitySuppressed: false,
+        volatiles: new Set(),
       };
       side.pokemon.set(id, mon);
     } else {
@@ -457,6 +463,12 @@ export class PvEBattleStateTracker {
       .filter(Boolean);
   }
 
+  hasPendingFutureAttack(sideId, slotIdx = 0) {
+    const side = this.getSide(sideId);
+    if (!side?.futureAttacks) return false;
+    return side.futureAttacks.has(Math.max(0, Number(slotIdx) || 0));
+  }
+
   countRemaining(sideId) {
     const side = this.getSide(sideId);
     if (side.pokemon.size > 0) {
@@ -487,6 +499,16 @@ export class PvEBattleStateTracker {
           for (const key of ['reflect', 'lightscreen', 'auroraveil', 'tailwind']) {
             if (s.conditions[key] > 0) s.conditions[key] = Math.max(0, s.conditions[key] - 1);
           }
+          if (s.futureAttacks) {
+            for (const [fSlotIdx, fEntry] of s.futureAttacks.entries()) {
+              const nextTurns = (fEntry?.turnsLeft || 0) - 1;
+              if (nextTurns <= 0) {
+                s.futureAttacks.delete(fSlotIdx);
+              } else {
+                s.futureAttacks.set(fSlotIdx, { ...fEntry, turnsLeft: nextTurns });
+              }
+            }
+          }
           for (const id of s.active) {
             const mon = id ? s.pokemon.get(id) : null;
             if (mon && !mon.fainted) {
@@ -516,6 +538,7 @@ export class PvEBattleStateTracker {
         mon.boosts = createEmptyBoosts();
         mon.activeTurns = 0;
         mon.consecutiveProtects = 0;
+        if (mon.volatiles) mon.volatiles.clear();
         const side = this.getSide(slot.sideId);
         side.active[slot.slotIdx] = mon.id;
       } else if (cmd === '-damage' || cmd === '-heal' || cmd === '-sethp') {
@@ -549,6 +572,7 @@ export class PvEBattleStateTracker {
           mon.hpFrac = 0;
           mon.fainted = true;
           mon.status = 'fnt';
+          if (mon.volatiles) mon.volatiles.clear();
         }
       } else if (cmd === 'move') {
         const slot = this.parseSlot(parts[2]);
@@ -556,10 +580,13 @@ export class PvEBattleStateTracker {
         const moveName = parts[3] || '';
         const moveId = toId(moveName);
         const moveData = Dex.moves.get(moveId);
+        const targetSlot = parts[4] ? this.parseSlot(parts[4]) : null;
         const mon = this.getActiveMon(slot.sideId, slot.slotIdx);
         this.currentAction = {
           actorSide: slot.sideId,
           actorSlotKey: slot.slotKey,
+          targetSide: targetSlot?.sideId || (slot.sideId === 'p1' ? 'p2' : 'p1'),
+          targetSlotIdx: targetSlot?.slotIdx ?? 0,
           moveId,
           moveData,
         };
@@ -573,10 +600,42 @@ export class PvEBattleStateTracker {
           }
           this.lastMoveBySlot.set(slot.slotKey, moveId);
         }
-      } else if (cmd === '-immune' || cmd === '-block' || cmd === '-activate' || cmd === '-fail' || cmd === '-start') {
+      } else if (cmd === '-immune' || cmd === '-block' || cmd === '-activate' || cmd === '-fail' || cmd === '-start' || cmd === '-end') {
         const slot = this.parseSlot(parts[2]);
         if (!slot) continue;
         const mon = this.getActiveMon(slot.sideId, slot.slotIdx);
+        const rawEff = normalizeVolatileKey(parts[3]);
+        if (cmd === '-start') {
+          if (rawEff === 'futuresight' || rawEff === 'doomdesire') {
+            const targetSideId =
+              this.currentAction?.moveId === rawEff
+                ? this.currentAction.targetSide
+                : slot.sideId === 'p1'
+                  ? 'p2'
+                  : 'p1';
+            const targetSlotIdx =
+              this.currentAction?.moveId === rawEff
+                ? Math.max(0, Number(this.currentAction.targetSlotIdx) || 0)
+                : 0;
+            this.getSide(targetSideId).futureAttacks.set(targetSlotIdx, {
+              moveId: rawEff,
+              turnsLeft: 3,
+            });
+          } else if (mon && rawEff) {
+            if (!mon.volatiles) mon.volatiles = new Set();
+            const canonicalEff = rawEff.startsWith('perish') ? 'perishsong' : rawEff;
+            mon.volatiles.add(canonicalEff);
+          }
+        } else if (cmd === '-end') {
+          if (rawEff === 'futuresight' || rawEff === 'doomdesire') {
+            this.getSide(slot.sideId).futureAttacks?.delete(slot.slotIdx);
+          } else if (mon && rawEff && mon.volatiles) {
+            const canonicalEff = rawEff.startsWith('perish') ? 'perishsong' : rawEff;
+            mon.volatiles.delete(canonicalEff);
+            mon.volatiles.delete(rawEff);
+          }
+          continue;
+        }
         if (!mon) continue;
         const learnedDirect = this.learnAbilityFromTag(mon, parts);
         if (cmd === '-start' && parts.some((p) => /Gastro Acid/i.test(p))) {
@@ -677,7 +736,10 @@ export class PvEBattleStateTracker {
         const slot = this.parseSlot(parts[2]);
         if (!slot) continue;
         const mon = this.getActiveMon(slot.sideId, slot.slotIdx);
-        if (mon) mon.status = parts[3] || '';
+        if (mon) {
+          mon.status = parts[3] || '';
+          if (mon.volatiles) mon.volatiles.delete('yawn');
+        }
       } else if (cmd === '-curestatus') {
         const slot = this.parseSlot(parts[2]);
         if (!slot) continue;
@@ -1190,6 +1252,7 @@ function buildAiPokemonSnapshot(sideMon, trackerSide) {
     boosts: tracked?.boosts || createEmptyBoosts(),
     activeTurns: tracked?.activeTurns ?? 0,
     consecutiveProtects: tracked?.consecutiveProtects ?? 0,
+    volatiles: tracked?.volatiles ? new Set(tracked.volatiles) : new Set(),
   };
 }
 
@@ -1589,6 +1652,13 @@ export class CompetitiveBattleAI {
           }
         }
       } else if (targetFoe) {
+        if (moveId === 'futuresight' || moveId === 'doomdesire') {
+          const targetSlotIdx = Math.max(0, (Number(targetFoeSlot) || 1) - 1);
+          if (this.tracker.hasPendingFutureAttack(this.foeSide, targetSlotIdx)) {
+            return { score: -240, meta };
+          }
+        }
+
         // Redirecionamento por habilidade em Doubles (Storm Drain / Lightning Rod no outro oponente)
         let redirectedByOtherFoe = false;
         if (isDoubles && !ignoresDefenderAbility) {
@@ -1785,10 +1855,34 @@ export class CompetitiveBattleAI {
         moveId === 'thunderwave' ||
         moveId === 'toxic'
       ) {
+        const foeVolatiles = targetFoe?.volatiles;
+        const isSleepMove =
+          moveId === 'spore' ||
+          moveId === 'sleeppowder' ||
+          moveId === 'hypnosis' ||
+          moveId === 'yawn';
+        const terrainId = toId(this.tracker.terrain);
+        const foeItem = !targetFoe?.itemConsumed ? toId(targetFoe?.revealedItem) : '';
+        const foeGrounded =
+          !targetTypes.includes('Flying') &&
+          targetAbil !== 'levitate' &&
+          foeItem !== 'airballoon';
+        const terrainBlocksSleep =
+          isSleepMove &&
+          foeGrounded &&
+          (terrainId.includes('electric') || terrainId.includes('misty'));
+        const blockedBySubstitute =
+          Boolean(foeVolatiles?.has('substitute')) &&
+          !move.flags?.sound &&
+          attackerAbility !== 'infiltrator';
+
         if (!targetFoe || targetFoe.status) {
           score -= 140;
+        } else if (moveId === 'yawn' && foeVolatiles?.has('yawn')) {
+          score -= 210;
+        } else if (blockedBySubstitute || terrainBlocksSleep) {
+          score -= 190;
         } else {
-          const foeItem = !targetFoe.itemConsumed ? toId(targetFoe.revealedItem) : '';
           const statusBlocked =
             STATUS_IMMUNE_ABILITIES.has(targetAbil) ||
             targetFoe.learnedImmunityFlags?.has('status');
@@ -1847,16 +1941,42 @@ export class CompetitiveBattleAI {
             score += 34;
           }
         }
+      } else if (moveId === 'leechseed') {
+        const foeVolatiles = targetFoe?.volatiles;
+        const blocked =
+          !targetFoe ||
+          foeVolatiles?.has('leechseed') ||
+          (foeVolatiles?.has('substitute') && attackerAbility !== 'infiltrator') ||
+          targetTypes.includes('Grass') ||
+          targetAbil === 'magicbounce' ||
+          targetAbil === 'liquidooze' ||
+          STATUS_IMMUNE_ABILITIES.has(targetAbil) ||
+          targetFoe.learnedImmunityFlags?.has('status');
+        score += blocked ? -180 : 36;
+      } else if (moveId === 'substitute') {
+        if (aiMon.volatiles?.has('substitute') || aiMon.hpFrac <= 0.28) {
+          score -= 180;
+        } else {
+          score += incoming.frac < aiMon.hpFrac * 0.55 ? 24 : -40;
+        }
       } else if (WEATHER_MOVES[moveId]) {
         score += toId(this.tracker.weather) === toId(WEATHER_MOVES[moveId]) ? -110 : 34;
       } else if (moveId === 'taunt' || moveId === 'encore' || moveId === 'partingshot') {
+        const foeVolatiles = targetFoe?.volatiles;
+        const alreadyActive =
+          (moveId === 'taunt' && foeVolatiles?.has('taunt')) ||
+          (moveId === 'encore' && foeVolatiles?.has('encore'));
         const blocked =
           !targetFoe ||
+          alreadyActive ||
           STATUS_IMMUNE_ABILITIES.has(targetAbil) ||
           targetFoe.learnedImmunityFlags?.has('status') ||
           (moveId === 'taunt' && (targetAbil === 'oblivious' || targetAbil === 'aromaveil')) ||
           (moveId === 'partingshot' && STAT_DROP_PUNISH_ABILITIES.has(targetAbil));
-        score += blocked ? -130 : 32;
+        score += blocked ? -160 : 32;
+      } else if (moveId === 'perishsong' || moveId === 'torment' || moveId === 'healblock') {
+        const alreadyActive = Boolean(targetFoe?.volatiles?.has(moveId));
+        score += !targetFoe || alreadyActive ? -160 : 12;
       } else if (moveId === 'haze') {
         const foeBoostSum = foeMons.reduce(
           (acc, { mon }) =>

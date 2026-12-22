@@ -149,7 +149,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
             <p className="text-xs text-[#8793A1]">
               {isFinalFloor
                 ? 'Escolha um dos caminhos finais acessíveis. Chefes de marco possuem Mega Evolução em equipe.'
-                : 'Escolha seu próximo adversário no mapa. Após vencer, você pode mudar 1 golpe, 1 habilidade e 1 item no time.'}
+                : 'Escolha seu próximo adversário no mapa. Após vencer, você pode mudar até 3 golpes, 3 habilidades e 3 itens no time.'}
             </p>
           </div>
           <span className="text-[11px] font-mono text-[#6E7C8C]">
@@ -274,7 +274,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                         ? 'Final'
                         : isBlockedItemRoute
                           ? 'Só moedas'
-                          : '1× grátis'}
+                          : 'Até 3/aba'}
                   </span>
                   {!isReachable ? (
                     <span className="inline-flex items-center gap-1 text-[#6E7C8C] font-mono text-[10px] shrink-0">
@@ -312,12 +312,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                   ? `${activeOption.trainerName} · Doubles (traz ${partySize}, escolhe 4) · ${
                       isFinalFloor
                         ? 'batalha final da Torre.'
-                        : `1× ${activeOption.rewardShopLabel} grátis ao vencer.`
+                        : `até 3 itens, golpes e habilidades ao vencer (${activeOption.rewardShopLabel}).`
                     }`
                   : `${activeOption.trainerName} · ${partySize}v${activeOption.teamSize} · ${
                       isFinalFloor
                         ? 'batalha final da Torre.'
-                        : `1× ${activeOption.rewardShopLabel} grátis ao vencer.`
+                        : `até 3 itens, golpes e habilidades ao vencer (${activeOption.rewardShopLabel}).`
                     }`}
               </div>
             ) : (

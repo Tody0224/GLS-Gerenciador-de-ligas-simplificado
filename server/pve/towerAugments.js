@@ -400,7 +400,7 @@ export const BOSS_AUGMENT_CATALOG = [
     icon: 'sparkles',
     summaryForFloor: () => '2 Pokémon em estágio final no Andar 5',
     descriptionForFloor: () =>
-      'O Chefe do Andar 5 traz 2 Pokémon já totalmente evoluídos antes do Andar 7.',
+      'O Chefe do Andar 5 traz 2 Pokémon já totalmente evoluídos antes do Andar 10.',
     effectsForFloor: () => ({ bossEarlyFinalCount: 2 }),
   },
   {
@@ -671,7 +671,7 @@ export function computeAugmentModifiers(run) {
   let recruitForceFinal = false;
   let recruitBonusLevel = 0;
   let freeRecruitRerollsPerFloor = 0;
-  let forceFinalEvolutionFloor = 7;
+  let forceFinalEvolutionFloor = 9;
   let playerLevelBonus = 0;
   let enemyLevelBonus = 0;
   let milestoneBossExtraLevelBonus = 0;

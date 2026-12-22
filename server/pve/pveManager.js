@@ -81,6 +81,14 @@ const { Dex } = showdownPkg;
 const PVE_SESSION_TTL_MS = 45 * 60 * 1000;
 export const MAX_TOWER_SAVES = 3;
 export const MAX_TOWER_INVENTORY_SLOTS = 6;
+export const MAX_TOWER_SHOP_USES_PER_CATEGORY = 3;
+
+function normalizeFloorPurchaseCount(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(MAX_TOWER_SHOP_USES_PER_CATEGORY, Math.floor(value)));
+  }
+  return value ? 1 : 0;
+}
 const PVE_TOKEN_SECRET =
   process.env.SHOWDOWN_TOKEN_SECRET ||
   process.env.SESSION_SECRET ||
@@ -434,17 +442,14 @@ export class PvEManager {
     return 'normal';
   }
 
-  buildBossDataForRun({ run, floorNum, format, cycleKey, tierOverride = null }) {
+  buildFloorLaneBossDataList({ run, floorNum, format, cycleKey }) {
     const towerMode = run?.towerMode === 'augments' ? 'augments' : 'classic';
     const mods = computeAugmentModifiers(run);
     const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
-    const effectiveTier = this.resolveEffectiveEnemyTier(run, floorMeta, tierOverride);
     const seedKey = `daily-tower-${cycleKey}`;
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
-    const pathNode = getRouteNodeForFloor(routeGraph, floorNum, { tier: effectiveTier });
-    const rewardShopDivision = pathNode?.division || getShopDivisionForTier(seedKey, floorNum, effectiveTier);
-    const rewardShopLabel =
-      TOWER_SHOP_DIVISION_META[rewardShopDivision]?.label || 'Loja da Torre';
+    const floorRow = routeGraph.find((r) => r.floor === floorNum);
+    const assignments = floorRow?.lanes || getFloorShopDivisionAssignments(seedKey, floorNum);
     const bossAugment =
       towerMode === 'augments'
         ? getBossAugmentForFloor({ floorNumber: floorNum, cycleKey })
@@ -454,52 +459,87 @@ export class PvEManager {
         ? mods.enemyLevelBonus + (floorMeta.isMilestone ? mods.milestoneBossExtraLevelBonus : 0)
         : 0;
     const explicitLevelBase = towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null;
-    const trainer = getTowerTrainerForTier({
-      floorNumber: floorNum,
-      tier: effectiveTier,
-      seedKey,
-      baseBossName: floorMeta.bossName,
-      baseBossTitle: floorMeta.bossTitle,
-    });
-    const tierCfg = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
+    const allowMega = Boolean(floorMeta.isMilestone && floorNum >= 10);
 
-    const bossData = buildRoguelikeBossForFloor({
-      floorNumber: floorNum,
-      format,
-      seedKey,
-      excludeLineIds: [],
-      explicitLevelBase,
-      tier: effectiveTier,
-      allowMega: Boolean(floorMeta.isMilestone),
-      transformMembers:
-        towerMode === 'augments' && (bossAugment || extraEnemyLevelBonus !== 0)
-          ? (members) =>
-              applyBossAugmentToMembers({
-                members,
-                bossAugment,
-                format,
-                extraEnemyLevelBonus,
-              }).members
-          : null,
-    });
-
-    return {
-      bossData,
-      bossAugment,
-      pathNode,
-      floorMeta: {
-        ...floorMeta,
-        bossName: trainer.name,
-        bossTitle: trainer.title,
-        difficulty: floorMeta.isMilestone ? floorMeta.difficulty : tierCfg.difficulty,
-        difficultyLabel: floorMeta.isMilestone ? floorMeta.difficultyLabel : tierCfg.difficultyLabel,
+    const usedLineIds = [];
+    return assignments.map((laneNode, idx) => {
+      const effectiveTier = TOWER_ENEMY_TIERS.includes(laneNode?.tier) ? laneNode.tier : 'normal';
+      const laneIndex = typeof laneNode?.laneIndex === 'number' ? laneNode.laneIndex : idx;
+      const division = laneNode?.division || getShopDivisionForTier(seedKey, floorNum, effectiveTier);
+      const shopLabel = laneNode?.label || TOWER_SHOP_DIVISION_META[division]?.label || 'Loja da Torre';
+      const pathNode = getRouteNodeForFloor(routeGraph, floorNum, {
+        laneIndex,
         tier: effectiveTier,
-        tierLabel: tierCfg.label,
-        rewardShopDivision,
-        rewardShopLabel,
-        rewardMultiplier: tierCfg.rewardMultiplier,
-        difficultyNote: tierCfg.difficultyNote,
-      },
+      });
+      const trainer = getTowerTrainerForTier({
+        floorNumber: floorNum,
+        tier: effectiveTier,
+        seedKey,
+        baseBossName: floorMeta.bossName,
+        baseBossTitle: floorMeta.bossTitle,
+      });
+      const tierCfg = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
+
+      const bossData = buildRoguelikeBossForFloor({
+        floorNumber: floorNum,
+        format,
+        seedKey,
+        excludeLineIds: [...usedLineIds],
+        explicitLevelBase,
+        tier: effectiveTier,
+        allowMega,
+        transformMembers:
+          towerMode === 'augments' && (bossAugment || extraEnemyLevelBonus !== 0)
+            ? (members) =>
+                applyBossAugmentToMembers({
+                  members,
+                  bossAugment,
+                  format,
+                  extraEnemyLevelBonus,
+                }).members
+            : null,
+      });
+
+      for (const m of bossData?.members || []) {
+        if (m?.lineId) usedLineIds.push(m.lineId);
+      }
+
+      return {
+        laneNode,
+        laneIndex,
+        tier: effectiveTier,
+        division,
+        shopLabel,
+        bossData,
+        bossAugment,
+        pathNode,
+        floorMeta: {
+          ...floorMeta,
+          bossName: trainer.name,
+          bossTitle: trainer.title,
+          difficulty: floorMeta.isMilestone ? floorMeta.difficulty : tierCfg.difficulty,
+          difficultyLabel: floorMeta.isMilestone ? floorMeta.difficultyLabel : tierCfg.difficultyLabel,
+          tier: effectiveTier,
+          tierLabel: tierCfg.label,
+          rewardShopDivision: division,
+          rewardShopLabel: shopLabel,
+          rewardMultiplier: tierCfg.rewardMultiplier,
+          difficultyNote: tierCfg.difficultyNote,
+        },
+      };
+    });
+  }
+
+  buildBossDataForRun({ run, floorNum, format, cycleKey, tierOverride = null }) {
+    const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
+    const effectiveTier = this.resolveEffectiveEnemyTier(run, floorMeta, tierOverride);
+    const laneResults = this.buildFloorLaneBossDataList({ run, floorNum, format, cycleKey });
+    const matched = laneResults.find((entry) => entry.tier === effectiveTier) || laneResults[0];
+    return {
+      bossData: matched.bossData,
+      bossAugment: matched.bossAugment,
+      pathNode: matched.pathNode,
+      floorMeta: matched.floorMeta,
     };
   }
 
@@ -516,20 +556,10 @@ export class PvEManager {
 
     const seedKey = `daily-tower-${cycleKey}`;
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
-    const floorRow = routeGraph.find((r) => r.floor === floorNum);
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
-    const assignments = floorRow?.lanes || getFloorShopDivisionAssignments(seedKey, floorNum);
+    const laneResults = this.buildFloorLaneBossDataList({ run, floorNum, format, cycleKey });
 
-    return assignments.map((laneNode, idx) => {
-      const { division, label: shopLabel, tier } = laneNode;
-      const laneIndex = typeof laneNode.laneIndex === 'number' ? laneNode.laneIndex : idx;
-      const { bossData, bossAugment, floorMeta: tierMeta } = this.buildBossDataForRun({
-        run,
-        floorNum,
-        format,
-        cycleKey,
-        tierOverride: tier,
-      });
+    return laneResults.map(({ laneNode, laneIndex, tier, division, shopLabel, bossData, bossAugment, floorMeta: tierMeta }) => {
       const baseCoins = getTowerCoinsRewardForTier(floorNum, floorMeta.isMilestone, tier);
       const estimatedCoins = Math.max(0, Math.round(baseCoins * mods.coinsMultiplier) + interestCoins);
       const summary = bossData.summary || {
@@ -548,8 +578,8 @@ export class PvEManager {
         modifierId: null,
         gainLabel: '',
         limitationLabel: '',
-        nextLanes: Array.isArray(laneNode.nextLanes) ? laneNode.nextLanes : [],
-        nextDivisions: Array.isArray(laneNode.nextDivisions) ? laneNode.nextDivisions : [],
+        nextLanes: Array.isArray(laneNode?.nextLanes) ? laneNode.nextLanes : [],
+        nextDivisions: Array.isArray(laneNode?.nextDivisions) ? laneNode.nextDivisions : [],
         trainerName: tierMeta.bossName,
         trainerTitle: tierMeta.bossTitle,
         specialty: summary.specialty,
@@ -666,9 +696,13 @@ export class PvEManager {
     const itemInventory = Array.isArray(run.itemInventory)
       ? run.itemInventory.filter(Boolean).slice(0, MAX_TOWER_INVENTORY_SLOTS)
       : [];
-    const itemPurchasedThisFloor = Boolean(run.itemPurchasedThisFloor);
-    const movePurchasedThisFloor = Boolean(run.movePurchasedThisFloor);
-    const abilityPurchasedThisFloor = Boolean(run.abilityPurchasedThisFloor);
+    const itemPurchasesUsed = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
+    const movePurchasesUsed = normalizeFloorPurchaseCount(run.movePurchasedThisFloor);
+    const abilityPurchasesUsed = normalizeFloorPurchaseCount(run.abilityPurchasedThisFloor);
+    const itemPurchasedThisFloor = itemPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
+    const movePurchasedThisFloor = movePurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
+    const abilityPurchasedThisFloor = abilityPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
+    const starterRerollsUsed = Math.max(0, Math.min(1, Number(run.starterRerollsUsed) || 0));
     const validRewardSteps = ['time', 'loja', 'moves', 'abilities', 'items'];
     const rewardStepsDone = Array.isArray(run.rewardStepsDone)
       ? Array.from(new Set(run.rewardStepsDone.filter((s) => validRewardSteps.includes(s))))
@@ -918,12 +952,17 @@ export class PvEManager {
       itemShopBlocked: mods.itemShopBlocked,
       itemShopBlockedBy: mods.itemShopBlockedBy,
       itemPurchasedThisFloor,
-      itemPurchasesRemaining: itemPurchasedThisFloor ? 0 : 1,
-      maxItemPurchasesPerFloor: 1,
+      itemPurchasesUsed,
+      itemPurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - itemPurchasesUsed),
+      maxItemPurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
       movePurchasedThisFloor,
-      movePurchasesRemaining: movePurchasedThisFloor ? 0 : 1,
+      movePurchasesUsed,
+      movePurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - movePurchasesUsed),
+      maxMovePurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
       abilityPurchasedThisFloor,
-      abilityPurchasesRemaining: abilityPurchasedThisFloor ? 0 : 1,
+      abilityPurchasesUsed,
+      abilityPurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - abilityPurchasesUsed),
+      maxAbilityPurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
       megaEvent,
       moveOptionsByPartyIndex: shopAvailable
         ? (run.party || []).map((member) => getCuratedShopMovesForMember(member, format, 30))
@@ -959,6 +998,8 @@ export class PvEManager {
       lastCoinsEarned: Number(run.lastCoinsEarned) || 0,
       starterTarget: 4,
       starterPoolSize: 6,
+      starterRerollsUsed,
+      starterRerollsRemaining: Math.max(0, 1 - starterRerollsUsed),
       party,
       itemInventory,
       maxInventorySlots: MAX_TOWER_INVENTORY_SLOTS,
@@ -1054,11 +1095,11 @@ export class PvEManager {
     const rerollsUsed =
       floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
     const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${Number(run?.floorsCleared) || 0}:r${rerollsUsed}`;
-    const hasPreEvoFloor = safeFloor < mods.forceFinalEvolutionFloor;
     return rollTowerShopItems({
       seedKey,
       format,
-      party: hasPreEvoFloor ? [{ lineId: 'trapinch', stageIndex: 0 }] : [],
+      party: Array.isArray(run?.party) ? run.party : [],
+      inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
       count: mods.shopStockSize,
     });
   }
@@ -1394,10 +1435,11 @@ export class PvEManager {
       routeFreeRewardClaimed: false,
       bonusShopDivision: null,
       routeHistory: [],
+      starterRerollsUsed: 0,
       itemInventory: [],
-      itemPurchasedThisFloor: false,
-      movePurchasedThisFloor: false,
-      abilityPurchasedThisFloor: false,
+      itemPurchasedThisFloor: 0,
+      movePurchasedThisFloor: 0,
+      abilityPurchasedThisFloor: 0,
       rewardStepsDone: [],
       rewardStepsSkipped: [],
       currentFloorRewardModifiers: null,
@@ -1503,11 +1545,6 @@ export class PvEManager {
       }
     } else if (run.phase === 'reward_draft') {
       if (proceed) {
-        const hasPendingRecruit = Array.isArray(run.pendingChoices) && run.pendingChoices.length > 0;
-        if (hasPendingRecruit && nextParty.length < 6 && !mods.recruitBlocked) {
-          throw new Error('Escolha 1 dos Pokémon disponíveis para fortalecer sua equipe antes de avançar.');
-        }
-
         const activeAugs = Array.isArray(run.activeAugments) ? run.activeAugments : [];
         const needsFloorAugment =
           run.towerMode === 'augments' &&
@@ -1522,9 +1559,9 @@ export class PvEManager {
         run.chosenShopDivision = null;
         run.routeFreeRewardClaimed = false;
         run.bonusShopDivision = null;
-        run.itemPurchasedThisFloor = false;
-        run.movePurchasedThisFloor = false;
-        run.abilityPurchasedThisFloor = false;
+        run.itemPurchasedThisFloor = 0;
+        run.movePurchasedThisFloor = 0;
+        run.abilityPurchasedThisFloor = 0;
         run.rewardStepsDone = [];
         run.rewardStepsSkipped = [];
         run.currentFloorRewardModifiers = null;
@@ -1675,6 +1712,62 @@ export class PvEManager {
     run.pendingAugmentDraft = null;
     run.phase = 'ready';
     run.updatedAt = now;
+
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async rerollTowerStarters({ userId }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para sortear novos Pokémon iniciais.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || run.phase !== 'drafting_starter') {
+      throw new Error('O reroll dos iniciais só está disponível durante o draft inicial.');
+    }
+
+    const used = Math.max(0, Number(run.starterRerollsUsed) || 0);
+    if (used >= 1) {
+      throw new Error('Você já utilizou o seu 1 reroll gratuito dos Pokémon iniciais.');
+    }
+
+    const todayDateKey = getTodayDateKey();
+    const cycleKey = run.dateKey || run.weekKey || todayDateKey;
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const prevLineIds = (run.pendingChoices || []).map((c) => c.lineId).filter(Boolean);
+    const nextUsed = used + 1;
+
+    const choices = rollSelectiveRandomChoices({
+      party: [],
+      floorNumber: 1,
+      format,
+      seedKey: `${userId}:${run.runId}:${cycleKey}:starter-reroll-${nextUsed}`,
+      count: 6,
+      excludeLineIds: prevLineIds,
+      explicitLevelBase: run.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+    });
+
+    run.starterRerollsUsed = nextUsed;
+    run.pendingChoices = choices.map((c) => ({
+      choiceId: c.choiceId,
+      lineId: c.lineId,
+      stageIndex: 0,
+      branchId: c.branchId || null,
+      setIndex: c.setIndex || 0,
+      levelOffset: 0,
+      customItem: c.customItem || null,
+    }));
+    run.updatedAt = new Date().toISOString();
 
     const nextProfile = this.applyTowerRunState(profile, run);
     await this.storage.savePvEProfile(nextProfile);
@@ -2070,15 +2163,6 @@ export class PvEManager {
       throw new Error(`${mvObj?.name || offered.name} não é legal para ${preview.species}.`);
     }
 
-    if (
-      Dex.toID(preview.item) === 'assaultvest' &&
-      mvObj.category === 'Status'
-    ) {
-      throw new Error(
-        `${preview.species} segura Assault Vest — não pode aprender golpe de Status (${mvObj.name}).`
-      );
-    }
-
     const currentMoves = Array.isArray(preview.moves) ? [...preview.moves] : [];
     const targetId = Dex.toID(mvObj.name);
     if (currentMoves.some((m) => Dex.toID(m) === targetId)) {
@@ -2125,16 +2209,6 @@ export class PvEManager {
     if (itemId === 'eviolite' && isFinal) {
       throw new Error(
         `Eviolite só pode ser equipado em Pokémon que ainda podem evoluir (${resolved.stage.species} já está no estágio final).`
-      );
-    }
-
-    if (
-      itemId === 'assaultvest' &&
-      Array.isArray(resolved.moves) &&
-      resolved.moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')
-    ) {
-      throw new Error(
-        `${resolved.stage.species} possui golpe de Status e não pode usar Assault Vest.`
       );
     }
 
@@ -2217,8 +2291,11 @@ export class PvEManager {
 
     // Evento Especial: Mercado Mega (Mega Pedras + Item Assinatura da equipe)
     if (kind === 'mega') {
-      if (run.itemPurchasedThisFloor) {
-        throw new Error('Limite atingido: você só pode comprar 1 item por vitória na Loja.');
+      const itemCount = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
+      if (itemCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+        throw new Error(
+          `Limite atingido: você já comprou ${MAX_TOWER_SHOP_USES_PER_CATEGORY} itens por vitória na Loja.`
+        );
       }
       if (mods.itemShopBlocked) {
         throw new Error(
@@ -2286,7 +2363,7 @@ export class PvEManager {
       member.customItem = entry.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
       run.coins = currentCoins - cost;
-      run.itemPurchasedThisFloor = true;
+      run.itemPurchasedThisFloor = itemCount + 1;
       {
         const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
         if (!prevDone.includes('loja')) run.rewardStepsDone = [...prevDone, 'loja'];
@@ -2325,8 +2402,11 @@ export class PvEManager {
     );
 
     if (kind === 'item') {
-      if (run.itemPurchasedThisFloor) {
-        throw new Error('Limite atingido: você só pode adquirir 1 item por vitória na Loja.');
+      const itemCount = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
+      if (itemCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+        throw new Error(
+          `Limite atingido: você só pode adquirir até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} itens por vitória na Loja.`
+        );
       }
       if (mods.itemShopBlocked) {
         throw new Error(
@@ -2386,7 +2466,7 @@ export class PvEManager {
       member.customItem = catalogEntry.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
       run.coins = currentCoins - cost;
-      run.itemPurchasedThisFloor = true;
+      run.itemPurchasedThisFloor = itemCount + 1;
       {
         const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
         if (!prevDone.includes('items')) run.rewardStepsDone = [...prevDone, 'items'];
@@ -2411,8 +2491,11 @@ export class PvEManager {
     }
 
     if (kind === 'move') {
-      if (run.movePurchasedThisFloor) {
-        throw new Error('Limite atingido: você só pode alterar 1 golpe por vitória.');
+      const moveCount = normalizeFloorPurchaseCount(run.movePurchasedThisFloor);
+      if (moveCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+        throw new Error(
+          `Limite atingido: você só pode alterar até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} golpes por vitória.`
+        );
       }
       const cost = isFreeRouteReward ? 0 : mods.shopCosts.moveSwap;
       if (currentCoins < cost) {
@@ -2453,7 +2536,7 @@ export class PvEManager {
       member.customMoves = nextMoves;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
       run.coins = currentCoins - cost;
-      run.movePurchasedThisFloor = true;
+      run.movePurchasedThisFloor = moveCount + 1;
       {
         const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
         if (!prevDone.includes('moves')) run.rewardStepsDone = [...prevDone, 'moves'];
@@ -2477,8 +2560,11 @@ export class PvEManager {
     }
 
     if (kind === 'ability') {
-      if (run.abilityPurchasedThisFloor) {
-        throw new Error('Limite atingido: você só pode alterar 1 habilidade por vitória.');
+      const abilityCount = normalizeFloorPurchaseCount(run.abilityPurchasedThisFloor);
+      if (abilityCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+        throw new Error(
+          `Limite atingido: você só pode alterar até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} habilidades por vitória.`
+        );
       }
       const cost = isFreeRouteReward ? 0 : mods.shopCosts.abilitySwap;
       if (currentCoins < cost) {
@@ -2508,7 +2594,7 @@ export class PvEManager {
       member.customAbility = canonicalAbility.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
       run.coins = currentCoins - cost;
-      run.abilityPurchasedThisFloor = true;
+      run.abilityPurchasedThisFloor = abilityCount + 1;
       {
         const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
         if (!prevDone.includes('abilities')) run.rewardStepsDone = [...prevDone, 'abilities'];
@@ -2703,6 +2789,179 @@ export class PvEManager {
       ok: true,
       evKitId: kit.id,
       evKitLabel: kit.label,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async changeTowerMemberNature({ userId, partyIndex, nature }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para alterar a natureza.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['ready', 'reward_draft', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Só é possível trocar a natureza durante uma escalada ativa na Torre.');
+    }
+
+    const idx = Number(partyIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= (run.party?.length || 0)) {
+      throw new Error('Selecione um Pokémon válido da equipe para trocar a natureza.');
+    }
+
+    const nat = Dex.natures.get(String(nature || '').trim());
+    if (!nat || !nat.exists) {
+      throw new Error('Natureza inválida.');
+    }
+
+    run.party = run.party.map((member, memberIdx) =>
+      memberIdx === idx
+        ? {
+            ...member,
+            customNature: nat.name,
+          }
+        : member
+    );
+    run.updatedAt = new Date().toISOString();
+
+    const todayDateKey = getTodayDateKey();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      nature: nat.name,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async reorderTowerParty({ userId, fromIndex, toIndex }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para reordenar a equipe.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['ready', 'reward_draft', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Só é possível reordenar a equipe durante uma escalada ativa na Torre.');
+    }
+
+    const party = Array.isArray(run.party) ? [...run.party] : [];
+    const fromIdx = Number(fromIndex);
+    const toIdx = Number(toIndex);
+    if (
+      !Number.isInteger(fromIdx) ||
+      !Number.isInteger(toIdx) ||
+      fromIdx < 0 ||
+      fromIdx >= party.length ||
+      toIdx < 0 ||
+      toIdx >= party.length
+    ) {
+      throw new Error('Posições inválidas para reordenar a equipe.');
+    }
+    if (fromIdx === toIdx) {
+      throw new Error('Escolha outra posição para mover este Pokémon.');
+    }
+
+    const indexed = party.map((member, oldIndex) => ({ member, oldIndex }));
+    const [moved] = indexed.splice(fromIdx, 1);
+    indexed.splice(toIdx, 0, moved);
+
+    const newIndexByOld = new Map();
+    indexed.forEach((entry, newIdx) => {
+      newIndexByOld.set(entry.oldIndex, newIdx);
+    });
+
+    run.party = indexed.map((entry) => entry.member);
+    if (Array.isArray(run.pendingBranchEvolutions)) {
+      run.pendingBranchEvolutions = run.pendingBranchEvolutions.map((entry) => {
+        const mapped = newIndexByOld.get(Number(entry?.partyIndex));
+        return Number.isInteger(mapped) ? { ...entry, partyIndex: mapped } : entry;
+      });
+    }
+    if (Array.isArray(run.pendingSignatureMoves)) {
+      run.pendingSignatureMoves = run.pendingSignatureMoves.map((entry) => {
+        const mapped = newIndexByOld.get(Number(entry?.partyIndex));
+        return Number.isInteger(mapped) ? { ...entry, partyIndex: mapped } : entry;
+      });
+    }
+    run.updatedAt = new Date().toISOString();
+
+    const todayDateKey = getTodayDateKey();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async reorderTowerMoves({ userId, partyIndex, fromSlotIndex, toSlotIndex }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para reordenar golpes.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['ready', 'reward_draft', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Só é possível reordenar os golpes durante uma escalada ativa na Torre.');
+    }
+
+    const idx = Number(partyIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= (run.party?.length || 0)) {
+      throw new Error('Selecione um Pokémon válido da equipe.');
+    }
+
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const member = { ...run.party[idx] };
+    const resolved = getBuildForMember(member, format);
+    if (!resolved) {
+      throw new Error('Não foi possível resolver os golpes deste Pokémon.');
+    }
+
+    const currentMoves = Array.isArray(resolved.moves) ? resolved.moves.slice(0, 4) : [];
+    const fromSlot = Number(fromSlotIndex);
+    const toSlot = Number(toSlotIndex);
+    if (
+      !Number.isInteger(fromSlot) ||
+      !Number.isInteger(toSlot) ||
+      fromSlot < 0 ||
+      fromSlot >= currentMoves.length ||
+      toSlot < 0 ||
+      toSlot >= currentMoves.length
+    ) {
+      throw new Error('Slots de golpe inválidos.');
+    }
+    if (fromSlot === toSlot) {
+      throw new Error('Escolha outro slot para trocar o golpe de lugar.');
+    }
+
+    const nextMoves = [...currentMoves];
+    const tmp = nextMoves[fromSlot];
+    nextMoves[fromSlot] = nextMoves[toSlot];
+    nextMoves[toSlot] = tmp;
+
+    member.customMoves = nextMoves;
+    run.party = run.party.map((m, memberIdx) => (memberIdx === idx ? member : m));
+    run.updatedAt = new Date().toISOString();
+
+    const todayDateKey = getTodayDateKey();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      moves: nextMoves,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,
@@ -3387,6 +3646,7 @@ export class PvEManager {
 
       const floorMeta = getTowerFloorMeta(floorNum, run?.dateKey || run?.weekKey || getTodayDateKey());
       let coinsEarned = 0;
+      let chosenShopDivision = null;
       let pendingBranchEvolutionsCount = 0;
 
       if (session.playerWon) {
@@ -3431,6 +3691,7 @@ export class PvEManager {
               : TOWER_SHOP_DIVISIONS.includes(session.rewardShopDivision)
                 ? session.rewardShopDivision
                 : getShopDivisionForTier(rewardSeedKey, floorNum, effectiveTier);
+          chosenShopDivision = unlockedShopDivision;
           const foughtPathNode = getRouteNodeForFloor(routeGraph, floorNum, {
             tier: effectiveTier,
             division: unlockedShopDivision || undefined,
@@ -3459,9 +3720,9 @@ export class PvEManager {
           run.selectedEnemyTier = null;
           run.chosenShopDivision = unlockedShopDivision;
           run.routeFreeRewardClaimed = false;
-          run.itemPurchasedThisFloor = false;
-          run.movePurchasedThisFloor = false;
-          run.abilityPurchasedThisFloor = false;
+          run.itemPurchasedThisFloor = 0;
+          run.movePurchasedThisFloor = 0;
+          run.abilityPurchasedThisFloor = 0;
           run.rewardStepsDone = [];
           run.rewardStepsSkipped = [];
           run.currentFloorRewardModifiers = null;
@@ -3568,6 +3829,7 @@ export class PvEManager {
         towerCompleted: session.playerWon && floorNum >= TOWER_TOTAL_FLOORS,
         evolutions,
         coinsEarned,
+        chosenShopDivision,
         pendingBranchEvolutionsCount,
         needsRewardDraft,
         runEnded,
@@ -3575,6 +3837,17 @@ export class PvEManager {
     }
 
     await this.storage.savePvEProfile(nextProfile);
+
+    if (session.mode === 'tower' && nextProfile.towerRun && (!session.runId || nextProfile.towerRun.runId === session.runId)) {
+      try {
+        session.completedTowerRun = this.serializeTowerRun(
+          nextProfile.towerRun,
+          nextProfile.towerRun.dateKey || nextProfile.towerRun.weekKey || getTodayDateKey()
+        );
+      } catch {
+        session.completedTowerRun = null;
+      }
+    }
 
     session.resultSummary = {
       sessionId: session.sessionId,
@@ -3633,6 +3906,7 @@ export class PvEManager {
       winnerName: session.winnerName,
       lastGameWinnerId: session.isCompleted ? (session.playerWon ? session.userId : 'pve-opponent') : null,
       resultSummary: session.resultSummary,
+      towerRun: session.isCompleted && session.mode === 'tower' ? session.completedTowerRun || null : null,
     };
   }
 

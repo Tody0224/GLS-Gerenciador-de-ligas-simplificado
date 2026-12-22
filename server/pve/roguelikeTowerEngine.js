@@ -2510,6 +2510,7 @@ export function rollTowerShopItems({
   seedKey = '',
   format = 'singles',
   party = [],
+  inventoryItems = [],
   count = TOWER_SHOP_STOCK_SIZE,
 } = {}) {
   const rng = createSeededRng(hashSeed(`shop-items:${seedKey}:${format}`));
@@ -2519,15 +2520,28 @@ export function rollTowerShopItems({
     return (Number(m.stageIndex) || 0) < line.stages.length - 1;
   });
 
-  const heldItems = new Set();
+  const ownedItemIds = new Set();
+  const uniquePartyBuilds = resolveUniqueTeamBuilds(party || [], format);
+  for (const entry of uniquePartyBuilds) {
+    const itemName = entry?.resolved?.item;
+    if (itemName && itemName !== TOWER_ITEMLESS_SENTINEL) {
+      ownedItemIds.add(Dex.toID(itemName));
+    }
+  }
   for (const m of party || []) {
-    const built = getBuildForMember(m, format);
-    if (built?.item) heldItems.add(built.item);
+    if (m?.customItem && m.customItem !== TOWER_ITEMLESS_SENTINEL) {
+      ownedItemIds.add(Dex.toID(m.customItem));
+    }
+  }
+  for (const invItem of inventoryItems || []) {
+    if (invItem && invItem !== TOWER_ITEMLESS_SENTINEL) {
+      ownedItemIds.add(Dex.toID(invItem));
+    }
   }
 
   let pool = TOWER_SHOP_ITEMS.filter((it) => !it.requiresNotFullyEvolved || hasPreEvo);
-  const nonDuplicate = pool.filter((it) => !heldItems.has(it.name));
-  if (nonDuplicate.length >= count) {
+  const nonDuplicate = pool.filter((it) => !ownedItemIds.has(Dex.toID(it.name)));
+  if (nonDuplicate.length > 0) {
     pool = nonDuplicate;
   }
 
@@ -3075,6 +3089,14 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     }
   }
 
+  let effectiveNature = baseBuild.nature;
+  if (member.customNature) {
+    const customNat = Dex.natures.get(member.customNature);
+    if (customNat && customNat.exists) {
+      effectiveNature = customNat.name;
+    }
+  }
+
   const evKitResolved = resolveEvKitForMember({
     customEvKit: member.customEvKit || null,
     evs: baseBuild.evs,
@@ -3083,6 +3105,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
   const effectiveEvs = evKitResolved.evs;
   const legalMoveIds = getLearnsetMoveIdsForSpecies(stage.species);
   const forbidProtect = Boolean(options.forbidProtect || member.forbidProtect);
+  const isEnemyBuild = Boolean(options.isEnemy || forbidProtect);
   const hasExplicitCustomMoves = Array.isArray(member.customMoves) && member.customMoves.length === 4;
 
   let moves;
@@ -3090,30 +3113,23 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
     if (forbidProtect) {
       moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '', ability, {
-        nature: baseBuild.nature,
+        nature: effectiveNature,
         evs: effectiveEvs,
-      });
-    } else if (NO_PROTECT_ITEMS.has(item || '') && moves.some((mv) => TRUE_PROTECT_MOVE_IDS.has(Dex.toID(mv)))) {
-      moves = stripProtectMovesCoherently({
-        species: stage.species,
-        format: normalizedFormat,
-        item: item || '',
-        ability,
-        nature: baseBuild.nature,
-        evs: effectiveEvs,
-        moves,
-        legalMoveIds,
-        stripIds: TRUE_PROTECT_MOVE_IDS,
       });
     }
   } else {
+    // Jogador: equipar Assault Vest nunca deve remover Protect ou alterar os golpes do Pokémon
+    const ruleCheckItem =
+      !isEnemyBuild && member.customItem && item === 'Assault Vest'
+        ? ''
+        : item || '';
     moves = enforceFormatProtectAndSupportMoves({
       species: stage.species,
       role: line.role || 'physical',
       format: normalizedFormat,
-      item: item || '',
+      item: ruleCheckItem,
       ability,
-      nature: baseBuild.nature,
+      nature: effectiveNature,
       evs: effectiveEvs,
       moves: baseBuild.moves,
       legalMoveIds,
@@ -3121,23 +3137,27 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     });
   }
 
-  // Assault Vest não permite golpes de Status — troca automaticamente para item seguro se houver conflito
-  if (item === 'Assault Vest' && moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')) {
+  // Apenas sets inimigos / IA mantêm a trava de trocar Assault Vest quando há golpe de Status
+  if (
+    isEnemyBuild &&
+    !hasExplicitCustomMoves &&
+    !member.customItem &&
+    item === 'Assault Vest' &&
+    moves.some((mv) => Dex.moves.get(mv)?.category === 'Status')
+  ) {
     item = baseBuild.item !== 'Assault Vest' ? baseBuild.item : 'Sitrus Berry';
-    if (!hasExplicitCustomMoves) {
-      moves = enforceFormatProtectAndSupportMoves({
-        species: stage.species,
-        role: line.role || 'physical',
-        format: normalizedFormat,
-        item: item || '',
-        ability,
-        nature: baseBuild.nature,
-        evs: effectiveEvs,
-        moves: baseBuild.moves,
-        legalMoveIds,
-        forbidProtect,
-      });
-    }
+    moves = enforceFormatProtectAndSupportMoves({
+      species: stage.species,
+      role: line.role || 'physical',
+      format: normalizedFormat,
+      item: item || '',
+      ability,
+      nature: effectiveNature,
+      evs: effectiveEvs,
+      moves: baseBuild.moves,
+      legalMoveIds,
+      forbidProtect,
+    });
   }
 
   return {
@@ -3148,7 +3168,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     ability,
     item,
     teraType: null,
-    nature: baseBuild.nature,
+    nature: effectiveNature,
     evs: effectiveEvs,
     evKitId: evKitResolved.evKitId,
     evKitLabel: evKitResolved.evKitLabel,
@@ -3440,16 +3460,42 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
 }
 
 /**
- * A partir do Andar 7 (ou antes com Augments), todas as ofertas de recrutamento são 100% estágio final evoluído.
+ * A partir do Andar 9 (ou antes com Augments), todas as ofertas de recrutamento são 100% estágio final evoluído.
  */
 export function getRecruitStageForFloor(line, floorNumber, options = {}) {
   if (!line) return 0;
   const maxIdx = line.stages.length - 1;
-  const forceFinalFloor = Math.max(1, Number(options.forceFinalFloor) || 7);
+  const forceFinalFloor = Math.max(1, Number(options.forceFinalFloor) || 9);
   if (options.forceFinal || floorNumber >= forceFinalFloor) return maxIdx;
   const baseStage = floorNumber <= 3 ? 0 : Math.min(maxIdx, maxIdx === 2 ? 1 : 0);
   const boost = Math.max(0, Number(options.stageBoost) || 0);
   return Math.min(maxIdx, baseStage + boost);
+}
+
+const HIGH_POWER_EVOLUTION_BST = 550;
+
+export function getEvolutionStageRequirement(lineOrId, stageIndex) {
+  const line = typeof lineOrId === 'string' ? getEvolutionLine(lineOrId) : lineOrId;
+  if (!line) return null;
+  const maxIdx = line.stages.length - 1;
+  if (stageIndex >= maxIdx) return null;
+
+  const isPowerLine = getLineFinalBst(line) >= HIGH_POWER_EVOLUTION_BST;
+  if (maxIdx === 2) {
+    if (stageIndex === 0) {
+      return { requiredBattles: 2, requiredClearedFloor: 3, isHighPower: isPowerLine };
+    }
+    return {
+      requiredBattles: isPowerLine ? 8 : 7,
+      requiredClearedFloor: isPowerLine ? 8 : 7,
+      isHighPower: isPowerLine,
+    };
+  }
+  return {
+    requiredBattles: isPowerLine ? 7 : 6,
+    requiredClearedFloor: isPowerLine ? 8 : 7,
+    isHighPower: isPowerLine,
+  };
 }
 
 export function getNextEvolutionInfo(lineId, stageIndex, battlesWon) {
@@ -3464,7 +3510,8 @@ export function getNextEvolutionInfo(lineId, stageIndex, battlesWon) {
     branches.length > 0
       ? branches.map((b) => b.stage.species).join(' / ')
       : line.stages[targetStage].species;
-  const requiredBattles = maxIdx === 2 ? (stageIndex === 0 ? 2 : 4) : 3;
+  const req = getEvolutionStageRequirement(line, stageIndex);
+  const requiredBattles = req ? req.requiredBattles : 6;
   return {
     nextSpecies,
     branchSpecies: branches.map((b) => b.stage.species),
@@ -3492,7 +3539,8 @@ export function getLineDexKey(lineOrId) {
 
 const CHOICE_ITEMS_SET = new Set(['choiceband', 'choicespecs', 'choicescarf']);
 
-function pickSafeUniqueItemForBuild(member, resolved, usedItemIds) {
+function pickSafeUniqueItemForBuild(member, resolved, usedItemIds, options = {}) {
+  const allowAssaultVestWithStatus = Boolean(options.allowAssaultVestWithStatus);
   const line = getEvolutionLine(member.lineId);
   const isFinal = line ? resolved.stageIdx >= line.stages.length - 1 : true;
   const hasStatus = Array.isArray(resolved.moves)
@@ -3503,7 +3551,7 @@ function pickSafeUniqueItemForBuild(member, resolved, usedItemIds) {
     const id = Dex.toID(itemName);
     if (!id || usedItemIds.has(id)) return false;
     if (id === 'eviolite' && isFinal) return false;
-    if (id === 'assaultvest' && hasStatus) return false;
+    if (id === 'assaultvest' && hasStatus && !allowAssaultVestWithStatus) return false;
     if (CHOICE_ITEMS_SET.has(id) && hasStatus) return false;
     return true;
   };
@@ -3515,7 +3563,7 @@ function pickSafeUniqueItemForBuild(member, resolved, usedItemIds) {
       const id = Dex.toID(item);
       if (!id || usedItemIds.has(id)) return false;
       if (id === 'eviolite' && isFinal) return false;
-      if (id === 'assaultvest' && hasStatus) return false;
+      if (id === 'assaultvest' && hasStatus && !allowAssaultVestWithStatus) return false;
       return true;
     }) || resolved.item
   );
@@ -3570,7 +3618,9 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
     const itemId = Dex.toID(entry.resolved.item);
     let chosenItem = entry.resolved.item;
     if (!itemId || usedItemIds.has(itemId)) {
-      chosenItem = pickSafeUniqueItemForBuild(entry.member, entry.resolved, usedItemIds);
+      chosenItem = pickSafeUniqueItemForBuild(entry.member, entry.resolved, usedItemIds, {
+        allowAssaultVestWithStatus: !entry.member.forbidProtect,
+      });
     }
     usedItemIds.add(Dex.toID(chosenItem));
     assignedItems.set(entry.index, chosenItem);
@@ -3584,7 +3634,7 @@ export function resolveUniqueTeamBuilds(party = [], format = 'singles') {
     const hasExplicitCustomMoves =
       Array.isArray(entry.member.customMoves) && entry.member.customMoves.length === 4;
     let finalMoves = entry.resolved.moves;
-    if (itemChanged && !hasExplicitCustomMoves) {
+    if (itemChanged && !hasExplicitCustomMoves && finalItem !== 'Assault Vest') {
       const line = getEvolutionLine(entry.member.lineId);
       finalMoves = enforceFormatProtectAndSupportMoves({
         species: entry.resolved.stage.species,
@@ -4168,7 +4218,7 @@ export function rollSelectiveRandomChoices({
   seedKey = '',
   count = 3,
   excludeLineIds = [],
-  forceFinalFloor = 7,
+  forceFinalFloor = 9,
   stageBoost = 0,
   forceFinal = false,
   bonusLevel = 0,
@@ -4367,13 +4417,13 @@ export function advancePartyEvolutions({
   party = [],
   clearedFloor = 1,
   format = 'singles',
-  forceFinalFloor = 7,
+  forceFinalFloor = 9,
 }) {
   const evolutions = [];
   const pendingBranchEvolutions = [];
-  const safeForceFinalFloor = Math.max(1, Number(forceFinalFloor) || 7);
-  // O marco padrão do Andar 7 aplica-se aos INIMIGOS; apenas Augments (< 7) liberam a opção final antecipada ao jogador
-  const augmentUnlocksFinal = safeForceFinalFloor < 7 && clearedFloor >= safeForceFinalFloor - 1;
+  const safeForceFinalFloor = Math.max(1, Number(forceFinalFloor) || 9);
+  // Augments que antecipam a forma final (< 9) liberam a evolução final opcional mais cedo
+  const augmentUnlocksFinal = safeForceFinalFloor < 9 && clearedFloor >= safeForceFinalFloor - 1;
 
   const nextParty = party.map((member, partyIndex) => {
     const line = getEvolutionLine(member.lineId);
@@ -4387,15 +4437,10 @@ export function advancePartyEvolutions({
     if (prevStage < maxStage) {
       if (augmentUnlocksFinal) {
         targetStage = maxStage;
-      } else if (maxStage === 2) {
-        if (prevStage === 0 && (nextBattles >= 2 || clearedFloor >= 3)) {
-          targetStage = 1;
-        } else if (prevStage === 1 && (nextBattles >= 4 || clearedFloor >= 5)) {
-          targetStage = 2;
-        }
       } else {
-        if (nextBattles >= 3 || clearedFloor >= 5) {
-          targetStage = 1;
+        const req = getEvolutionStageRequirement(line, prevStage);
+        if (req && (nextBattles >= req.requiredBattles || clearedFloor >= req.requiredClearedFloor)) {
+          targetStage = prevStage + 1;
         }
       }
     }
@@ -4615,31 +4660,23 @@ export function buildRoguelikeBossForFloor({
     return pool[pool.length - 1];
   };
 
-  // Nos andares 1 e 2, apenas Pokémon de linhas evolutivas (que começam em estágio Base) ou inimigos exclusivos com estágio 1 não final
-  const eligibleEnemyExtra = TOWER_ENEMY_EXTRA_LINES.filter((l) => {
-    const minF = Math.max(1, Number(l.minFloor) || 1);
-    if (floorNumber < 3 && minF < 3) {
-      // Se for single-stage e minFloor < 3, restringe para não virar boss prematuro forte
-      if (l.stages.length <= 1) return false;
-    }
-    return floorNumber >= minF;
-  });
+  // Andares 1-9: proibido Pokémon de estágio único ou já completamente evoluído (somente no Andar 10+)
+  const eligibleEnemyExtra =
+    floorNumber >= 10
+      ? TOWER_ENEMY_EXTRA_LINES.filter((l) => floorNumber >= Math.max(1, Number(l.minFloor) || 1))
+      : [];
   const rawPool =
     eligibleEnemyExtra.length > 0
       ? [...ROGUELIKE_EVOLUTION_LINES, ...eligibleEnemyExtra]
       : ROGUELIKE_EVOLUTION_LINES;
-  const fullEnemyPool = floorNumber <= 2
-    ? rawPool.filter((l) => l.stages.length >= 2 || (l.minFloor || 1) >= 3)
-    : rawPool;
+  const fullEnemyPool =
+    floorNumber < 10 ? rawPool.filter((l) => l.stages.length >= 2) : rawPool;
 
   for (let i = 0; i < teamSize; i++) {
     const desiredRole = roleOrder[i % roleOrder.length];
-    // Reserva vagas preferenciais para o elenco exclusivo de inimigos para aumentar a variedade
+    // Reserva vagas preferenciais para o elenco exclusivo de inimigos apenas a partir do Andar 10
     const preferEnemyExclusive =
-      eligibleEnemyExtra.length > 0 &&
-      ((floorNumber >= 7 && (i === 0 || i === 2 || i === 4)) ||
-        (floorNumber >= 3 && floorNumber < 7 && (i === 0 || i === 3)) ||
-        (floorNumber < 3 && i === 0));
+      eligibleEnemyExtra.length > 0 && floorNumber >= 10 && (i === 0 || i === 2 || i === 4);
     const sourcePool = preferEnemyExclusive ? eligibleEnemyExtra : fullEnemyPool;
 
     let candidates = sourcePool.filter(
@@ -4664,8 +4701,17 @@ export function buildRoguelikeBossForFloor({
       );
     }
 
-    const diverseCandidates = candidates.filter((l) => !violatesTypeCap(l));
-    const basePool = diverseCandidates.length > 0 ? diverseCandidates : candidates;
+    // Nos andares 5-9, prioriza fortemente linhas de 3 estágios (para usar formas intermediárias verdadeiras)
+    let tierFilteredCandidates = candidates;
+    if (floorNumber >= 5 && floorNumber <= 9) {
+      const threeStageCandidates = candidates.filter((l) => l.stages.length >= 3);
+      if (threeStageCandidates.length >= 2) {
+        tierFilteredCandidates = threeStageCandidates;
+      }
+    }
+
+    const diverseCandidates = tierFilteredCandidates.filter((l) => !violatesTypeCap(l));
+    const basePool = diverseCandidates.length > 0 ? diverseCandidates : tierFilteredCandidates;
     const roleMatches = basePool.filter((l) => l.role === desiredRole);
     const pool = roleMatches.length > 0 ? roleMatches : basePool;
 
@@ -4681,27 +4727,15 @@ export function buildRoguelikeBossForFloor({
 
     const maxIdx = chosen.stages.length - 1;
     let stageIndex = 0;
-    if (floorNumber <= 2) {
-      stageIndex = effectiveTier === 'hard' && floorNumber === 2 && i === 0 && maxIdx >= 1 ? 1 : 0;
-    } else if (floorNumber === 3) {
-      stageIndex = i < 2 && maxIdx >= 1 ? 1 : 0;
-    } else if (floorNumber === 4) {
-      stageIndex = i < 4 && maxIdx >= 1 ? 1 : 0;
-    } else if (floorNumber === 5) {
-      stageIndex = i < 2 ? maxIdx : Math.min(maxIdx, 1);
-    } else if (floorNumber === 6) {
-      stageIndex = i < 4 ? maxIdx : Math.min(maxIdx, 1);
+    if (floorNumber <= 4) {
+      // Andares 1-4: exclusivamente formas base (nunca evoluídas)
+      stageIndex = 0;
+    } else if (floorNumber <= 9) {
+      // Andares 5-9: apenas formas intermediárias / pré-evoluções (nunca estágio final)
+      stageIndex = maxIdx >= 2 ? 1 : 0;
     } else {
-      // Andar 7+: 100% Pokémon completamente evoluídos em todas as faixas!
+      // Andar 10+: 100% Pokémon completamente evoluídos!
       stageIndex = maxIdx;
-    }
-
-    if (floorNumber < 7 && floorNumber >= 3) {
-      if (effectiveTier === 'easy' && i % 2 === 1 && stageIndex > 0) {
-        stageIndex = Math.max(0, stageIndex - 1);
-      } else if (effectiveTier === 'hard' && i % 2 === 0 && stageIndex < maxIdx) {
-        stageIndex = Math.min(maxIdx, stageIndex + 1);
-      }
     }
 
     const branches = getStageBranches(chosen, stageIndex);
@@ -4726,9 +4760,9 @@ export function buildRoguelikeBossForFloor({
     }
   }
 
-  // Mega Evoluções na Torre são EXCLUSIVAS de Chefes de Marco (allowMega: true)
+  // Mega Evoluções na Torre são EXCLUSIVAS de Chefes de Marco com formas finais (Andar 10 e 15)
   let megaAce = null;
-  if (!allowMega) {
+  if (!allowMega || floorNumber < 10) {
     pickedMembers = pickedMembers.map((m) => {
       if (m.customItem && getTowerMegaStoneByName(m.customItem)) {
         return { ...m, customItem: null };

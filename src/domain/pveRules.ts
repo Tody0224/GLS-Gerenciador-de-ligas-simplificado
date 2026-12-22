@@ -643,3 +643,42 @@ export function resolveEvKitDisplay(
   return preset;
 }
 
+export interface TowerNatureOption {
+  name: string;
+  plus: Exclude<keyof PvEStatMap, 'hp'> | null;
+  minus: Exclude<keyof PvEStatMap, 'hp'> | null;
+}
+
+export const TOWER_NATURE_LIST: TowerNatureOption[] = [
+  // +Atk
+  { name: 'Adamant', plus: 'atk', minus: 'spa' },
+  { name: 'Jolly', plus: 'spe', minus: 'spa' },
+  { name: 'Brave', plus: 'atk', minus: 'spe' },
+  { name: 'Lonely', plus: 'atk', minus: 'def' },
+  { name: 'Naughty', plus: 'atk', minus: 'spd' },
+  // +SpA
+  { name: 'Modest', plus: 'spa', minus: 'atk' },
+  { name: 'Timid', plus: 'spe', minus: 'atk' },
+  { name: 'Quiet', plus: 'spa', minus: 'spe' },
+  { name: 'Mild', plus: 'spa', minus: 'def' },
+  { name: 'Rash', plus: 'spa', minus: 'spd' },
+  // +Def
+  { name: 'Bold', plus: 'def', minus: 'atk' },
+  { name: 'Impish', plus: 'def', minus: 'spa' },
+  { name: 'Relaxed', plus: 'def', minus: 'spe' },
+  { name: 'Lax', plus: 'def', minus: 'spd' },
+  // +SpD
+  { name: 'Calm', plus: 'spd', minus: 'atk' },
+  { name: 'Careful', plus: 'spd', minus: 'spa' },
+  { name: 'Sassy', plus: 'spd', minus: 'spe' },
+  { name: 'Gentle', plus: 'spd', minus: 'def' },
+  // +Spe (mixed)
+  { name: 'Hasty', plus: 'spe', minus: 'def' },
+  { name: 'Naive', plus: 'spe', minus: 'spd' },
+  // Neutras
+  { name: 'Serious', plus: null, minus: null },
+  { name: 'Hardy', plus: null, minus: null },
+  { name: 'Docile', plus: null, minus: null },
+  { name: 'Bashful', plus: null, minus: null },
+  { name: 'Quirky', plus: null, minus: null },
+];

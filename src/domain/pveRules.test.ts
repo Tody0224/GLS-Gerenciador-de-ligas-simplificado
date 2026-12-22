@@ -8,6 +8,7 @@ import {
   getNextRewardTabAfterSkip,
   resolveEvKitDisplay,
   TOWER_EV_KITS,
+  TOWER_NATURE_LIST,
 } from './pveRules';
 import type { CompetitiveTeam, TeamMember } from './models/team';
 import type { PvERoguelikeMemberPreview, PvERoguelikeRun } from './models/pve';
@@ -343,6 +344,13 @@ describe('pveRules', () => {
     for (const kit of kits) {
       expect(kit.label.trim().split(/\s+/).length).toBeLessThanOrEqual(2);
     }
+
+    expect(TOWER_NATURE_LIST).toHaveLength(25);
+    expect(TOWER_NATURE_LIST.find((n) => n.name === 'Jolly')).toMatchObject({
+      plus: 'spe',
+      minus: 'spa',
+    });
   });
 });
+
 

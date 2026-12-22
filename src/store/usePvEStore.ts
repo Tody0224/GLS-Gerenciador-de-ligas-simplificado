@@ -99,6 +99,19 @@ interface PvEState {
     partyIndex: number,
     evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string }>;
+  changeTowerMemberNature: (
+    partyIndex: number,
+    nature: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  reorderTowerParty: (
+    fromIndex: number,
+    toIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
+  reorderTowerMoves: (
+    partyIndex: number,
+    fromSlotIndex: number,
+    toSlotIndex: number
+  ) => Promise<{ ok: boolean; error?: string }>;
   manageTowerInventory: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -106,10 +119,12 @@ interface PvEState {
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
   rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
   rerollTowerRecruit: () => Promise<{ ok: boolean; error?: string }>;
+  rerollTowerStarters: () => Promise<{ ok: boolean; error?: string }>;
   loadTowerSave: (runId: string) => Promise<{ ok: boolean; error?: string }>;
   pauseTowerRun: () => Promise<{ ok: boolean; error?: string }>;
   deleteTowerSave: (runId: string) => Promise<{ ok: boolean; error?: string }>;
   abandonTowerRun: () => Promise<{ ok: boolean; error?: string }>;
+  syncTowerRun: (towerRun: PvERoguelikeRun) => void;
   closeArena: (forfeitIfActive?: boolean) => Promise<void>;
 }
 
@@ -728,6 +743,159 @@ export const usePvEStore = create<PvEState>((set, get) => ({
     }
   },
 
+  changeTowerMemberNature: async (partyIndex, nature) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/party/nature', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ partyIndex, nature }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível trocar a natureza.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao trocar a natureza.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  reorderTowerParty: async (fromIndex, toIndex) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/party/reorder', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ fromIndex, toIndex }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível reordenar a equipe.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao reordenar a equipe.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  reorderTowerMoves: async (partyIndex, fromSlotIndex, toSlotIndex) => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/party/reorder-moves', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ partyIndex, fromSlotIndex, toSlotIndex }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível reordenar os golpes.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao reordenar os golpes.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
   manageTowerInventory: async (params) => {
     const token = useAuthStore.getState().session?.token;
     if (!token) {
@@ -872,6 +1040,56 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       return { ok: true };
     } catch {
       const msg = 'Falha de rede ao atualizar o draft de recrutamento.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  rerollTowerStarters: async () => {
+    const token = useAuthStore.getState().session?.token;
+    if (!token) {
+      const msg = 'Sessão expirada. Entre novamente para jogar.';
+      set({ error: msg });
+      return { ok: false, error: msg };
+    }
+
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await fetch('/api/pve/tower/run/starter/reroll', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível sortear novos iniciais.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao sortear novos iniciais.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }
@@ -1173,6 +1391,20 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }
+  },
+
+  syncTowerRun: (towerRun) => {
+    const prevOverview = get().overview;
+    if (!prevOverview || !towerRun) return;
+    set({
+      overview: {
+        ...prevOverview,
+        tower: {
+          ...prevOverview.tower,
+          activeRun: towerRun,
+        },
+      },
+    });
   },
 
   closeArena: async (forfeitIfActive = false) => {

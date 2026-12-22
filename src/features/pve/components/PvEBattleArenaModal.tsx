@@ -80,6 +80,7 @@ interface PvEBattleArenaModalProps {
   onPickTowerChoice?: (params: {
     choiceId?: string;
   }) => Promise<{ ok: boolean; error?: string } | void>;
+  onTowerRunUpdated?: (run: PvERoguelikeRun) => void;
   onClose: (forfeitIfActive: boolean) => void;
   onRetry: () => void;
   onBattleCompleted: () => void;
@@ -91,6 +92,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   towerRun = null,
   mutatingTowerRun = false,
   onPickTowerChoice,
+  onTowerRunUpdated,
   onClose,
   onRetry,
   onBattleCompleted,
@@ -106,9 +108,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   );
   const [pickingChoiceId, setPickingChoiceId] = useState<string | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [syncedTowerRun, setSyncedTowerRun] = useState<PvERoguelikeRun | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const battleCompletedRef = useRef(false);
+  const overviewRefreshedRef = useRef(false);
   const winSeenRef = useRef(false);
   const winAnimDoneRef = useRef(false);
   const endBarRevealedRef = useRef(false);
@@ -116,15 +120,17 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   const postBattleStageRef = useRef<'arena' | 'closing_arena' | 'summary'>('arena');
   const pendingResultRef = useRef<PvEResultSummary | null>(null);
   const resultSummaryRef = useRef<PvEResultSummary | null>(null);
+  const syncedTowerRunRef = useRef<PvERoguelikeRun | null>(null);
   const graceTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
   const closeTransitionTimerRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   const onBattleCompletedRef = useRef(onBattleCompleted);
+  const onTowerRunUpdatedRef = useRef(onTowerRunUpdated);
   const pollStatusRef = useRef<(() => Promise<void>) | null>(null);
 
   // Nunca fecha a arena automaticamente (evita cortar o último turno);
-  // os timers abaixo servem apenas para exibir a faixa com o botão "Voltar à Torre".
+  // os timers abaixo revelam a faixa de resultado e destacam o botão X Fechar no topo.
   const SHOWDOWN_END_SETTLE_MS = 450;
   const WIN_SEEN_BANNER_FALLBACK_MS = 7500;
   const POLL_ONLY_BANNER_FALLBACK_MS = 5500;
@@ -139,12 +145,22 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   }, [onBattleCompleted]);
 
   useEffect(() => {
+    onTowerRunUpdatedRef.current = onTowerRunUpdated;
+  }, [onTowerRunUpdated]);
+
+  useEffect(() => {
     postBattleStageRef.current = postBattleStage;
   }, [postBattleStage]);
 
   useEffect(() => {
     resultSummaryRef.current = resultSummary;
   }, [resultSummary]);
+
+  const triggerOverviewRefresh = (force = false) => {
+    if (!force && overviewRefreshedRef.current) return;
+    overviewRefreshedRef.current = true;
+    onBattleCompletedRef.current();
+  };
 
   const clearEndTimers = () => {
     if (graceTimerRef.current !== null) {
@@ -166,6 +182,8 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     summaryOpenedRef.current = true;
     clearEndTimers();
     setConfirmExitOpen(false);
+    // Garante que o overview seja atualizado mesmo se o jogador fechar a arena antes da faixa final
+    triggerOverviewRefresh(!syncedTowerRunRef.current);
     // Fecha/desmonta completamente a janela do Showdown antes de exibir o card
     setPostBattleStage('closing_arena');
     postBattleStageRef.current = 'closing_arena';
@@ -193,17 +211,20 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     setIsLoadingFrame(true);
     setConfirmExitOpen(false);
     setResultSummary(null);
+    setSyncedTowerRun(null);
     setShowArenaEndBar(false);
     setPostBattleStage('arena');
     setPickingChoiceId(null);
     setPickError(null);
     battleCompletedRef.current = false;
+    overviewRefreshedRef.current = false;
     winSeenRef.current = false;
     winAnimDoneRef.current = false;
     endBarRevealedRef.current = false;
     summaryOpenedRef.current = false;
     postBattleStageRef.current = 'arena';
     resultSummaryRef.current = null;
+    syncedTowerRunRef.current = null;
     pendingResultRef.current = null;
     clearEndTimers();
 
@@ -241,11 +262,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
     pendingResultRef.current = null;
 
     // Atualiza o overview em segundo plano para os cards já estarem prontos quando o jogador clicar em voltar
-    onBattleCompletedRef.current();
+    triggerOverviewRefresh();
     setResultSummary(summary);
     resultSummaryRef.current = summary;
     setConfirmExitOpen(false);
-    // Mantém a janela do Showdown aberta até o jogador clicar em "Voltar à Torre" / "Ver Resultado"
+    // Mantém a janela do Showdown aberta até o jogador clicar em "X Fechar" no topo
     setShowArenaEndBar(true);
   };
 
@@ -327,6 +348,14 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
         if (data.isCompleted && data.resultSummary && !battleCompletedRef.current) {
           battleCompletedRef.current = true;
           const summary = data.resultSummary as PvEResultSummary;
+          if (data.towerRun) {
+            const nextTowerRun = data.towerRun as PvERoguelikeRun;
+            syncedTowerRunRef.current = nextTowerRun;
+            setSyncedTowerRun(nextTowerRun);
+            onTowerRunUpdatedRef.current?.(nextTowerRun);
+          }
+          // Atualiza o overview imediatamente ao confirmar o fim da batalha
+          triggerOverviewRefresh();
           // Já disponibiliza o resultado para evitar aviso de desistência caso o jogador clique em sair
           setResultSummary(summary);
           resultSummaryRef.current = summary;
@@ -387,19 +416,45 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
         resultSummary.tower?.clearedNow &&
         !resultSummary.tower?.towerCompleted
     );
+    const effectiveTowerRun =
+      syncedTowerRun &&
+      (!towerRun ||
+        (towerRun.phase !== 'reward_draft' &&
+          syncedTowerRun.phase === 'reward_draft' &&
+          (towerRun.floorsCleared ?? 0) < (syncedTowerRun.floorsCleared ?? 0)))
+        ? syncedTowerRun
+        : towerRun ?? syncedTowerRun;
     const towerChoices =
-      isTowerVictory && towerRun?.phase === 'reward_draft'
-        ? towerRun.pendingChoices || []
+      isTowerVictory && effectiveTowerRun?.phase === 'reward_draft'
+        ? effectiveTowerRun.pendingChoices || []
         : [];
-    const isRecruitBlocked = Boolean(towerRun?.augmentModifiers?.recruitBlocked);
+    const isRecruitBlocked = Boolean(effectiveTowerRun?.augmentModifiers?.recruitBlocked);
     const hasChoiceCards = towerChoices.length > 0 && !isRecruitBlocked;
-    const canQuickPickChoice = Boolean(
-      hasChoiceCards && onPickTowerChoice && towerRun && towerRun.party.length < 6
+    const isWaitingRewardDraft = Boolean(
+      isTowerVictory &&
+        resultSummary?.tower?.needsRewardDraft &&
+        !isRecruitBlocked &&
+        !hasChoiceCards &&
+        effectiveTowerRun?.phase !== 'reward_draft'
     );
-    const isPartyFull = Boolean(towerRun && towerRun.party.length >= 6);
+    const canQuickPickChoice = Boolean(
+      hasChoiceCards && onPickTowerChoice && effectiveTowerRun && effectiveTowerRun.party.length < 6
+    );
+    const isPartyFull = Boolean(effectiveTowerRun && effectiveTowerRun.party.length >= 6);
     const chosenDivision =
-      towerRun?.chosenShopDivision ?? towerRun?.shop?.chosenDivision ?? null;
-    const pendingBranchCount = towerRun?.pendingBranchEvolutions?.length ?? 0;
+      effectiveTowerRun?.chosenShopDivision ??
+      effectiveTowerRun?.shop?.chosenDivision ??
+      resultSummary?.tower?.chosenShopDivision ??
+      null;
+    const earnedCoinsDisplay =
+      typeof resultSummary?.tower?.coinsEarned === 'number' &&
+      resultSummary.tower.coinsEarned > 0
+        ? resultSummary.tower.coinsEarned
+        : (effectiveTowerRun?.lastCoinsEarned ?? resultSummary?.tower?.coinsEarned ?? 0);
+    const pendingBranchCount =
+      effectiveTowerRun?.pendingBranchEvolutions?.length ??
+      resultSummary?.tower?.pendingBranchEvolutionsCount ??
+      0;
 
     return (
       <div
@@ -416,7 +471,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
         {postBattleStage === 'summary' && resultSummary && (
           <div
             className={`w-full my-auto bg-[#11151B] border border-[#28313C] rounded overflow-hidden shadow-2xl ${
-              hasChoiceCards ? 'max-w-3xl' : 'max-w-lg'
+              hasChoiceCards ? 'max-w-3xl' : 'max-w-xl'
             }`}
           >
             <div
@@ -519,7 +574,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                         Recompensa
                       </div>
                       <div className="text-xs font-bold font-mono text-amber-200 tabular-nums">
-                        +{towerRun?.lastCoinsEarned ?? 0} moedas
+                        +{earnedCoinsDisplay} moedas
                       </div>
                     </div>
                   </div>
@@ -554,13 +609,25 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                               pendingBranchCount > 1 ? 'prontos' : 'pronto'
                             }`
                           : isRecruitBlocked
-                            ? 'Bloqueado por Augment'
-                            : isPartyFull
-                              ? 'Troca opcional (6/6)'
-                              : `Escolha 1 entre ${towerChoices.length || 3} opções`}
+                            ? 'Bloqueado'
+                            : isWaitingRewardDraft
+                              ? 'Carregando...'
+                              : isPartyFull
+                                ? 'Troca (6/6)'
+                                : `Escolha 1 de ${towerChoices.length || 3}`}
                       </div>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {isWaitingRewardDraft && (
+                <div
+                  className="rounded border border-[#28313C] bg-[#0B0E14] px-3.5 py-3 flex items-center gap-2.5 text-xs text-[#A9B5C2]"
+                  data-testid="post-battle-choices-loading"
+                >
+                  <Loader2 className="w-4 h-4 text-[#38C8E8] animate-spin shrink-0" />
+                  <span>Carregando opções de recrutamento da Torre...</span>
                 </div>
               )}
 
@@ -787,6 +854,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
             <button
               type="button"
               onClick={handleRequestClose}
+              data-testid="pve-arena-close-btn"
               aria-label={
                 resultSummary
                   ? session.mode === 'tower'
@@ -794,7 +862,11 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                     : 'Fechar arena e ver resultado'
                   : 'Sair da arena PvE'
               }
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8] transition-colors cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer ${
+                resultSummary
+                  ? 'gls-rainbow-close-blink border-2'
+                  : 'text-[#F0F2F5] bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#38C8E8]'
+              }`}
             >
               <X className="w-3.5 h-3.5" />
               <span>{resultSummary ? 'Fechar' : 'Sair'}</span>
@@ -802,7 +874,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           </div>
         </header>
 
-        {/* Faixa de confirmação após o fim da batalha (mesmo padrão do amistoso, sem cortar o último turno) */}
+        {/* Faixa discreta de confirmação após o fim da batalha (sem botão redundante) */}
         {showArenaEndBar && resultSummary && (
           <div
             data-testid="pve-arena-end-banner"
@@ -826,18 +898,6 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                   : `Batalha encerrada · Derrota em ${resultSummary.turns} turnos.`}
               </span>
             </div>
-
-            <button
-              type="button"
-              onClick={openPostBattleSummary}
-              data-testid="pve-return-to-tower-btn"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-[#38C8E8] hover:bg-[#5DD5F0] text-[#080A0E] transition-colors shrink-0 cursor-pointer"
-            >
-              <span>
-                {resultSummary.mode === 'tower' ? 'Voltar à Torre' : 'Ver Resultado'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
         )}
 

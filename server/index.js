@@ -3423,6 +3423,23 @@ app.post('/api/pve/tower/run/pick', async (req, res) => {
   }
 });
 
+app.post('/api/pve/tower/run/starter/reroll', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const result = await pveManager.rerollTowerStarters({ userId });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível sortear novos Pokémon iniciais.',
+    });
+  }
+});
+
 app.post('/api/pve/tower/run/augment/pick', async (req, res) => {
   try {
     const userId = await accountUser(req);
@@ -3605,6 +3622,73 @@ app.post('/api/pve/tower/run/party/ev-kit', async (req, res) => {
     return res.status(400).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Não foi possível trocar o kit de EVs.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/party/nature', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, nature } = req.body ?? {};
+    const result = await pveManager.changeTowerMemberNature({
+      userId,
+      partyIndex,
+      nature,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível trocar a natureza.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/party/reorder', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { fromIndex, toIndex } = req.body ?? {};
+    const result = await pveManager.reorderTowerParty({
+      userId,
+      fromIndex,
+      toIndex,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível reordenar a equipe.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/party/reorder-moves', async (req, res) => {
+  try {
+    const userId = await accountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, fromSlotIndex, toSlotIndex } = req.body ?? {};
+    const result = await pveManager.reorderTowerMoves({
+      userId,
+      partyIndex,
+      fromSlotIndex,
+      toSlotIndex,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível reordenar os golpes.',
     });
   }
 });

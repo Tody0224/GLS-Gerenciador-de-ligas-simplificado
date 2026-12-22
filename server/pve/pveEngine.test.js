@@ -72,7 +72,6 @@ import {
   TOWER_SHOP_STOCK_SIZE,
   TOWER_SIGNATURE_ITEMS,
 } from './roguelikeTowerEngine.js';
-import { auditPvESetCoherence } from './pveSetRules.js';
 
 describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
   it('todos os Pokémon do pool aleatório balanceado têm builds válidas em Singles e Doubles VGC', () => {
@@ -279,46 +278,11 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     }
   });
 
-  it('evolução automática roguelike e random seletivo funcionam conforme progressão', () => {
-    // 3 estágios: Trapinch -> Vibrava (2 vitórias) -> Flygon (4 vitórias)
-    // 2 estágios: Shellos -> Gastrodon (3 vitórias)
-    let party = [
+  it('random seletivo nunca repete linhas da equipe e entrega 3 opções distintas', () => {
+    const party = [
       { lineId: 'trapinch', stageIndex: 0, battlesWon: 0 },
       { lineId: 'shellos', stageIndex: 0, battlesWon: 0 },
     ];
-
-    let step = advancePartyEvolutions({ party, clearedFloor: 1 });
-    expect(step.evolutions).toHaveLength(0);
-    expect(step.pendingBranchEvolutions).toHaveLength(0);
-    party = step.nextParty;
-
-    step = advancePartyEvolutions({ party, clearedFloor: 2 });
-    expect(step.evolutions).toHaveLength(0);
-    expect(step.nextParty[0].stageIndex).toBe(0); // nunca evolui automaticamente
-    expect(step.pendingBranchEvolutions.map((p) => [p.lineId, p.options[0].preview.species])).toEqual([
-      ['trapinch', 'Vibrava'],
-    ]);
-    // Simula jogador aceitando a evolução opcional Trapinch -> Vibrava
-    party = step.nextParty.map((m, i) => (i === 0 ? { ...m, stageIndex: 1 } : m));
-
-    step = advancePartyEvolutions({ party, clearedFloor: 3 });
-    expect(step.evolutions).toHaveLength(0);
-    expect(step.pendingBranchEvolutions.map((p) => [p.lineId, p.options[0].preview.species])).toEqual([
-      ['shellos', 'Gastrodon'],
-    ]);
-    // Simula jogador aceitando a evolução opcional Shellos -> Gastrodon
-    party = step.nextParty.map((m, i) => (i === 1 ? { ...m, stageIndex: 1 } : m));
-
-    step = advancePartyEvolutions({ party, clearedFloor: 4 });
-    expect(step.evolutions).toHaveLength(0);
-    expect(step.pendingBranchEvolutions.map((p) => [p.lineId, p.options[0].preview.species])).toEqual([
-      ['trapinch', 'Flygon'],
-    ]);
-    party = step.nextParty.map((m, i) => (i === 0 ? { ...m, stageIndex: 2 } : m));
-    expect(party[0].stageIndex).toBe(2);
-    expect(party[1].stageIndex).toBe(1);
-
-    // Random seletivo nunca repete linhas da equipe e entrega 3 opções distintas
     const choices = rollSelectiveRandomChoices({
       party,
       floorNumber: 5,
@@ -912,16 +876,16 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(singlesChoice).toBe('move 2');
   });
 
-  it('evoluções ramificadas (Scyther -> Scizor/Kleavor), regra Andar 7+ 100% evoluído, loja de moedas e sprites Hisui', async () => {
+  it('evoluções ramificadas (Scyther -> Scizor/Kleavor), regra Andar 10+ 100% evoluído, loja 3/3 e sprites Hisui', async () => {
     // 1. Sprites Hisui e formas alternativas retornam spriteId exato do Showdown
     const hisuiChecks = [
-      [{ lineId: 'growlithe-hisui', stageIndex: 1, battlesWon: 4 }, 'arcanine-hisui'],
-      [{ lineId: 'oshawott', stageIndex: 2, battlesWon: 6 }, 'samurott-hisui'],
-      [{ lineId: 'goomy', stageIndex: 2, branchId: 'goodra-hisui', battlesWon: 6 }, 'goodra-hisui'],
-      [{ lineId: 'cyndaquil', stageIndex: 2, battlesWon: 6 }, 'typhlosion-hisui'],
-      [{ lineId: 'zorua-hisui', stageIndex: 1, battlesWon: 4 }, 'zoroark-hisui'],
+      [{ lineId: 'growlithe-hisui', stageIndex: 1, battlesWon: 6 }, 'arcanine-hisui'],
+      [{ lineId: 'oshawott', stageIndex: 2, battlesWon: 7 }, 'samurott-hisui'],
+      [{ lineId: 'goomy', stageIndex: 2, branchId: 'goodra-hisui', battlesWon: 8 }, 'goodra-hisui'],
+      [{ lineId: 'cyndaquil', stageIndex: 2, battlesWon: 7 }, 'typhlosion-hisui'],
+      [{ lineId: 'zorua-hisui', stageIndex: 1, battlesWon: 6 }, 'zoroark-hisui'],
       [{ lineId: 'wooper-paldea', stageIndex: 0, battlesWon: 0 }, 'wooper-paldea'],
-      [{ lineId: 'scyther', stageIndex: 1, branchId: 'kleavor', battlesWon: 4 }, 'kleavor'],
+      [{ lineId: 'scyther', stageIndex: 1, branchId: 'kleavor', battlesWon: 6 }, 'kleavor'],
     ];
     for (const [member, expectedSpriteId] of hisuiChecks) {
       const preview = buildMemberPreview(member, 'singles');
@@ -931,13 +895,13 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       expect(parsed[0].spriteId).toBe(expectedSpriteId);
     }
 
-    // 2. Andar 7+: ZERO Pokémon não evoluídos nos chefes da IA e nos recrutamentos
-    for (let floor = 7; floor <= 15; floor++) {
+    // 2. Andares 1-4 base, 5-9 pré-evoluções e Andar 10+: ZERO Pokémon não evoluídos nos chefes da IA
+    for (let floor = 10; floor <= 15; floor++) {
       for (const fmt of ['singles', 'doubles']) {
         const boss = buildRoguelikeBossForFloor({
           floorNumber: floor,
           format: fmt,
-          seedKey: 'floor7-rule-check',
+          seedKey: 'floor10-rule-check',
         });
         for (const mon of boss.preview) {
           const sp = Dex.species.get(mon.species);
@@ -951,7 +915,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
           party: [],
           floorNumber: floor,
           format: fmt,
-          seedKey: `floor7-recruit-${floor}-${fmt}`,
+          seedKey: `floor10-recruit-${floor}-${fmt}`,
           count: 3,
         });
         for (const rec of recruits) {
@@ -964,27 +928,27 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       }
     }
 
-    // 3. Ao concluir o Andar 6 (entrando no Andar 7), membros do jogador NÃO evoluem automaticamente:
-    // tanto lineares (Trapinch) quanto ramificados (Scyther) viram opções opcionais em pendingBranchEvolutions
-    const stepFloor6 = advancePartyEvolutions({
+    // 3. Ao concluir o Andar 7 (entrando no Andar 8), membros do jogador NÃO evoluem automaticamente:
+    // tanto lineares (Trapinch/Vibrava) quanto ramificados (Scyther) viram opções opcionais em pendingBranchEvolutions
+    const stepFloor7 = advancePartyEvolutions({
       party: [
-        { lineId: 'trapinch', stageIndex: 0, battlesWon: 0, customItem: 'Eviolite' },
-        { lineId: 'scyther', stageIndex: 0, battlesWon: 0 },
+        { lineId: 'trapinch', stageIndex: 1, battlesWon: 6, customItem: 'Eviolite' },
+        { lineId: 'scyther', stageIndex: 0, battlesWon: 5 },
       ],
-      clearedFloor: 6,
+      clearedFloor: 7,
       format: 'singles',
     });
-    expect(stepFloor6.evolutions).toHaveLength(0);
-    expect(stepFloor6.nextParty[0].stageIndex).toBe(0); // NÃO evoluiu automaticamente no Andar 7!
-    expect(stepFloor6.nextParty[1].stageIndex).toBe(0);
-    expect(stepFloor6.pendingBranchEvolutions).toHaveLength(2);
-    expect(stepFloor6.pendingBranchEvolutions[0].lineId).toBe('trapinch');
-    expect(stepFloor6.pendingBranchEvolutions[0].isBranched).toBe(false);
-    expect(stepFloor6.pendingBranchEvolutions[0].options).toHaveLength(1);
-    expect(stepFloor6.pendingBranchEvolutions[1].lineId).toBe('scyther');
-    expect(stepFloor6.pendingBranchEvolutions[1].isBranched).toBe(true);
+    expect(stepFloor7.evolutions).toHaveLength(0);
+    expect(stepFloor7.nextParty[0].stageIndex).toBe(1); // NÃO evoluiu automaticamente!
+    expect(stepFloor7.nextParty[1].stageIndex).toBe(0);
+    expect(stepFloor7.pendingBranchEvolutions).toHaveLength(2);
+    expect(stepFloor7.pendingBranchEvolutions[0].lineId).toBe('trapinch');
+    expect(stepFloor7.pendingBranchEvolutions[0].isBranched).toBe(false);
+    expect(stepFloor7.pendingBranchEvolutions[0].options).toHaveLength(1);
+    expect(stepFloor7.pendingBranchEvolutions[1].lineId).toBe('scyther');
+    expect(stepFloor7.pendingBranchEvolutions[1].isBranched).toBe(true);
     expect(
-      stepFloor6.pendingBranchEvolutions[1].options.map((o) => o.preview.species).sort()
+      stepFloor7.pendingBranchEvolutions[1].options.map((o) => o.preview.species).sort()
     ).toEqual(['Kleavor', 'Scizor']);
 
     // 4. Fluxo completo no PvEManager: recusar evolução (manter Eviolite), escolher ramificada + comprar na loja
@@ -1002,27 +966,27 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const manager = new PvEManager({ showdownLocalServer: localServer, storage, aiDecisionDelayMs: 0 });
     await manager.startTowerRun({ userId: 'u-shop', format: 'singles' });
     const profile = await storage.getPvEProfile('u-shop');
-    // Coloca a run em reward_draft com moedas, Trapinch (com Eviolite) e Scyther com evoluções opcionais pendentes
+    // Coloca a run em reward_draft com moedas, Vibrava (com Eviolite) e Scyther com evoluções opcionais pendentes
     profile.towerRun.phase = 'reward_draft';
-    profile.towerRun.currentFloor = 7;
-    profile.towerRun.highestFloorCleared = 6;
-    profile.towerRun.coins = 300;
+    profile.towerRun.currentFloor = 8;
+    profile.towerRun.highestFloorCleared = 7;
+    profile.towerRun.coins = 800;
     profile.towerRun.lastCoinsEarned = 165;
     profile.towerRun.party = [
-      { lineId: 'trapinch', stageIndex: 0, battlesWon: 6, setIndex: 0, customItem: 'Eviolite' },
+      { lineId: 'trapinch', stageIndex: 1, battlesWon: 7, setIndex: 0, customItem: 'Eviolite' },
       { lineId: 'scyther', stageIndex: 0, battlesWon: 6, setIndex: 0 },
     ];
-    profile.towerRun.pendingBranchEvolutions = stepFloor6.pendingBranchEvolutions;
+    profile.towerRun.pendingBranchEvolutions = stepFloor7.pendingBranchEvolutions;
     profile.towerRun.pendingChoices = rollSelectiveRandomChoices({
       party: profile.towerRun.party,
-      floorNumber: 7,
+      floorNumber: 8,
       format: 'singles',
       seedKey: 'shop-test',
       count: 3,
     });
     await storage.savePvEProfile(profile);
 
-    // Recusa evoluir Trapinch -> mantém Trapinch com Eviolite intacto
+    // Recusa evoluir Vibrava -> mantém Vibrava com Eviolite intacto
     const kept = await manager.chooseTowerBranchEvolution({
       userId: 'u-shop',
       partyIndex: 0,
@@ -1031,7 +995,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(kept.skipped).toBe(true);
     expect(kept.towerRun.pendingBranchEvolutions).toHaveLength(1);
-    expect(kept.towerRun.party[0].species).toBe('Trapinch');
+    expect(kept.towerRun.party[0].species).toBe('Vibrava');
     expect(kept.towerRun.party[0].item).toBe('Eviolite');
 
     // Escolhe evoluir Scyther -> Kleavor
@@ -1096,15 +1060,14 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(afterFreeItem.usedFreeRouteReward).toBe(true);
     expect(afterFreeItem.coinsSpent).toBe(0);
-    expect(afterFreeItem.towerRun.coins).toBe(300);
+    expect(afterFreeItem.towerRun.coins).toBe(800);
     expect(afterFreeItem.towerRun.routeFreeRewardClaimed).toBe(true);
     expect(afterFreeItem.towerRun.party[0].item).toBe(buyableItem.name);
+    expect(afterFreeItem.towerRun.shop.itemPurchasesUsed).toBe(1);
+    expect(afterFreeItem.towerRun.shop.itemPurchasesRemaining).toBe(2);
 
-    // Tentar adquirir um 2º item na mesma vitória é bloqueado pelo limite de 1 item por vitória
-    const profBonusItem = await storage.getPvEProfile('u-shop');
-    profBonusItem.towerRun.bonusShopDivision = 'items';
-    await storage.savePvEProfile(profBonusItem);
-    const secondBuyableItem = evolved.towerRun.shop.items.find(
+    // Comprar 2º e 3º itens na mesma vitória é permitido (limite 3 itens por vitória)
+    const secondBuyableItem = afterFreeItem.towerRun.shop.items.find(
       (it) =>
         it.name !== buyableItem.name &&
         it.name !== evolved.towerRun.party[1]?.item &&
@@ -1112,19 +1075,6 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         !it.requiresNotFullyEvolved
     );
     expect(secondBuyableItem).toBeTruthy();
-    await expect(
-      manager.buyTowerShop({
-        userId: 'u-shop',
-        kind: 'item',
-        partyIndex: 0,
-        itemName: secondBuyableItem.name,
-      })
-    ).rejects.toThrow(/1 item por vitória/i);
-
-    // Simula próximo andar (nova vitória libera novamente 1 compra de item) e testa compra paga na Loja Bônus
-    const profPaidFloor = await storage.getPvEProfile('u-shop');
-    profPaidFloor.towerRun.itemPurchasedThisFloor = false;
-    await storage.savePvEProfile(profPaidFloor);
     const afterPaidItem = await manager.buyTowerShop({
       userId: 'u-shop',
       kind: 'item',
@@ -1134,11 +1084,48 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterPaidItem.usedFreeRouteReward).toBe(false);
     expect(afterPaidItem.storedPreviousItem).toBe(buyableItem.name);
     expect(afterPaidItem.towerRun.itemInventory).toContain(buyableItem.name);
-    expect(afterPaidItem.towerRun.coins).toBe(300 - TOWER_SHOP_COSTS.itemSwap);
+    expect(afterPaidItem.towerRun.coins).toBe(800 - TOWER_SHOP_COSTS.itemSwap);
     expect(afterPaidItem.towerRun.party[0].item).toBe(secondBuyableItem.name);
+    expect(afterPaidItem.towerRun.shop.itemPurchasesUsed).toBe(2);
+    expect(afterPaidItem.towerRun.shop.itemPurchasesRemaining).toBe(1);
 
-    // Todas as 3 divisões ficam abertas a cada vitória (1 golpe, 1 habilidade e 1 item por vitória)
-    // Rejeita golpe ilegal na loja (Spore no Trapinch)
+    const thirdBuyableItem = afterPaidItem.towerRun.shop.items.find(
+      (it) =>
+        it.name !== secondBuyableItem.name &&
+        it.name !== evolved.towerRun.party[1]?.item &&
+        it.name !== 'Assault Vest' &&
+        !it.requiresNotFullyEvolved
+    );
+    expect(thirdBuyableItem).toBeTruthy();
+    const afterThirdItem = await manager.buyTowerShop({
+      userId: 'u-shop',
+      kind: 'item',
+      partyIndex: 0,
+      itemName: thirdBuyableItem.name,
+    });
+    expect(afterThirdItem.towerRun.shop.itemPurchasesUsed).toBe(3);
+    expect(afterThirdItem.towerRun.shop.itemPurchasesRemaining).toBe(0);
+    expect(afterThirdItem.towerRun.shop.itemPurchasedThisFloor).toBe(true);
+
+    // 4ª compra de item na mesma vitória é rejeitada pelo limite de 3 itens por vitória
+    const fourthBuyableItem = afterThirdItem.towerRun.shop.items.find(
+      (it) =>
+        it.name !== thirdBuyableItem.name &&
+        it.name !== evolved.towerRun.party[1]?.item &&
+        !it.requiresNotFullyEvolved
+    );
+    expect(fourthBuyableItem).toBeTruthy();
+    await expect(
+      manager.buyTowerShop({
+        userId: 'u-shop',
+        kind: 'item',
+        partyIndex: 0,
+        itemName: fourthBuyableItem.name,
+      })
+    ).rejects.toThrow(/3 itens por vitória/i);
+
+    // Todas as 3 divisões ficam abertas a cada vitória (3 golpes, 3 habilidades e 3 itens por vitória)
+    // Rejeita golpe ilegal na loja (Spore no Vibrava)
     await expect(
       manager.buyTowerShop({
         userId: 'u-shop',
@@ -1149,36 +1136,57 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       })
     ).rejects.toThrow(/não pode aprender/i);
 
-    // Compra golpe legal mesmo fora da rota grátis (90 moedas)
+    // Compra até 3 golpes legais na mesma vitória
     const legalOptions = getCuratedShopMovesForMember(
-      { lineId: 'trapinch', stageIndex: 0, battlesWon: 6, setIndex: 0 },
+      { lineId: 'trapinch', stageIndex: 1, battlesWon: 7, setIndex: 0 },
       'singles'
     );
-    expect(legalOptions.length).toBeGreaterThan(0);
-    const chosenMove = legalOptions[0].name;
-    const afterMove = await manager.buyTowerShop({
+    expect(legalOptions.length).toBeGreaterThanOrEqual(4);
+    const chosenMove1 = legalOptions[0].name;
+    const afterMove1 = await manager.buyTowerShop({
       userId: 'u-shop',
       kind: 'move',
       partyIndex: 0,
       moveSlotIndex: 3,
-      moveName: chosenMove,
+      moveName: chosenMove1,
     });
-    expect(afterMove.towerRun.coins).toBe(300 - TOWER_SHOP_COSTS.itemSwap - TOWER_SHOP_COSTS.moveSwap);
-    expect(afterMove.towerRun.party[0].moves[3]).toBe(chosenMove);
-    expect(afterMove.towerRun.shop.movePurchasedThisFloor).toBe(true);
-    expect(afterMove.towerRun.rewardStepsDone).toContain('moves');
+    expect(afterMove1.towerRun.party[0].moves[3]).toBe(chosenMove1);
+    expect(afterMove1.towerRun.shop.movePurchasesUsed).toBe(1);
+    expect(afterMove1.towerRun.shop.movePurchasedThisFloor).toBe(false);
+    expect(afterMove1.towerRun.rewardStepsDone).toContain('moves');
 
-    // Tentar comprar um 2º golpe na mesma vitória é rejeitado pelo servidor
-    const secondMove = legalOptions.find((m) => m.name !== chosenMove) || legalOptions[0];
+    const chosenMove2 = legalOptions.find((m) => m.name !== chosenMove1).name;
+    await manager.buyTowerShop({
+      userId: 'u-shop',
+      kind: 'move',
+      partyIndex: 0,
+      moveSlotIndex: 2,
+      moveName: chosenMove2,
+    });
+    const chosenMove3 = legalOptions.find((m) => m.name !== chosenMove1 && m.name !== chosenMove2).name;
+    const afterMove3 = await manager.buyTowerShop({
+      userId: 'u-shop',
+      kind: 'move',
+      partyIndex: 0,
+      moveSlotIndex: 1,
+      moveName: chosenMove3,
+    });
+    expect(afterMove3.towerRun.shop.movePurchasesUsed).toBe(3);
+    expect(afterMove3.towerRun.shop.movePurchasedThisFloor).toBe(true);
+
+    // 4º golpe na mesma vitória é rejeitado pelo servidor
+    const chosenMove4 = legalOptions.find(
+      (m) => m.name !== chosenMove1 && m.name !== chosenMove2 && m.name !== chosenMove3
+    ).name;
     await expect(
       manager.buyTowerShop({
         userId: 'u-shop',
         kind: 'move',
         partyIndex: 0,
-        moveSlotIndex: 2,
-        moveName: secondMove.name,
+        moveSlotIndex: 0,
+        moveName: chosenMove4,
       })
-    ).rejects.toThrow(/1 golpe por vitória/i);
+    ).rejects.toThrow(/3 golpes por vitória/i);
 
     // Rejeita habilidade ilegal na loja (Wonder Guard no Kleavor)
     await expect(
@@ -1190,48 +1198,46 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       })
     ).rejects.toThrow(/habilidade/i);
 
-    // Compra troca de habilidade legal mesmo fora da rota grátis (80 moedas)
-    const kleavorAbilities = afterMove.towerRun.shop.abilityOptionsByPartyIndex[1];
+    // Compra até 3 trocas de habilidade legais na mesma vitória
+    const kleavorAbilities = afterMove3.towerRun.shop.abilityOptionsByPartyIndex[1];
     expect(kleavorAbilities.length).toBeGreaterThanOrEqual(2);
-    const currentKleavorAbility = afterMove.towerRun.party[1].ability;
-    const altAbility = kleavorAbilities.find((ab) => ab.name !== currentKleavorAbility);
-    expect(altAbility).toBeTruthy();
-
-    const afterAbility = await manager.buyTowerShop({
+    const abilA = afterMove3.towerRun.party[1].ability;
+    const abilB = kleavorAbilities.find((ab) => ab.name !== abilA).name;
+    await manager.buyTowerShop({ userId: 'u-shop', kind: 'ability', partyIndex: 1, abilityName: abilB });
+    await manager.buyTowerShop({ userId: 'u-shop', kind: 'ability', partyIndex: 1, abilityName: abilA });
+    const afterAbility3 = await manager.buyTowerShop({
       userId: 'u-shop',
       kind: 'ability',
       partyIndex: 1,
-      abilityName: altAbility.name,
+      abilityName: abilB,
     });
-    expect(afterAbility.towerRun.coins).toBe(
-      300 - TOWER_SHOP_COSTS.itemSwap - TOWER_SHOP_COSTS.moveSwap - TOWER_SHOP_COSTS.abilitySwap
-    );
-    expect(afterAbility.towerRun.party[1].ability).toBe(altAbility.name);
-    expect(afterAbility.towerRun.shop.abilityPurchasedThisFloor).toBe(true);
-    expect(afterAbility.towerRun.rewardStepsDone).toContain('abilities');
+    expect(afterAbility3.towerRun.party[1].ability).toBe(abilB);
+    expect(afterAbility3.towerRun.shop.abilityPurchasesUsed).toBe(3);
+    expect(afterAbility3.towerRun.shop.abilityPurchasedThisFloor).toBe(true);
+    expect(afterAbility3.towerRun.rewardStepsDone).toContain('abilities');
 
-    // Tentar comprar uma 2ª habilidade na mesma vitória é rejeitado pelo servidor
+    // Tentar comprar uma 4ª habilidade na mesma vitória é rejeitado pelo servidor
     await expect(
       manager.buyTowerShop({
         userId: 'u-shop',
         kind: 'ability',
         partyIndex: 1,
-        abilityName: currentKleavorAbility,
+        abilityName: abilA,
       })
-    ).rejects.toThrow(/1 habilidade por vitória/i);
+    ).rejects.toThrow(/3 habilidades por vitória/i);
 
     const updatedProfile = await storage.getPvEProfile('u-shop');
     const updatedPaste = buildRoguelikePartyPokePaste(updatedProfile.towerRun.party, 'singles');
-    expect(updatedPaste).toContain(`Ability: ${altAbility.name}`);
+    expect(updatedPaste).toContain(`Ability: ${abilB}`);
     expect(validateTeamAgainstFormat(updatedPaste, ROGUELIKE_SINGLES_FORMAT)).toEqual([]);
 
-    // Recoloca uma evolução opcional pendente no Trapinch para confirmar que NÃO bloqueia recrutamento nem loja nem avanço
+    // Recoloca uma evolução opcional pendente no Vibrava para confirmar que NÃO bloqueia recrutamento nem loja nem avanço
     const profWithOpt = await storage.getPvEProfile('u-shop');
-    profWithOpt.towerRun.pendingBranchEvolutions = [stepFloor6.pendingBranchEvolutions[0]];
+    profWithOpt.towerRun.pendingBranchEvolutions = [stepFloor7.pendingBranchEvolutions[0]];
     await storage.savePvEProfile(profWithOpt);
 
     // Escolher o Pokémon de recrutamento NÃO pula a loja automaticamente e funciona mesmo com evolução opcional pendente
-    const recruitChoiceId = afterAbility.towerRun.pendingChoices[0].choiceId;
+    const recruitChoiceId = afterAbility3.towerRun.pendingChoices[0].choiceId;
     const afterRecruit = await manager.pickTowerChoice({
       userId: 'u-shop',
       choiceId: recruitChoiceId,
@@ -1248,7 +1254,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       proceed: true,
     });
     expect(afterProceed.towerRun.phase).toBe('ready');
-    expect(afterProceed.towerRun.party[0].species).toBe('Trapinch'); // continua sem evoluir!
+    expect(afterProceed.towerRun.party[0].species).toBe('Vibrava'); // continua sem evoluir!
   });
 
   it('batalhas Doubles PvE (Desafio Diário e Torre Roguelike) usam Bring-6 Pick-4 e a IA escolhe exatamente 4 Pokémon', () => {
@@ -1869,15 +1875,16 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         })
       ).rejects.toThrow(/Item Clause/i);
     } else {
-      await manager.buyTowerShop({
+      const boughtFirst = await manager.buyTowerShop({
         userId: 'u-item-clause',
         kind: 'item',
         partyIndex: 0,
         itemName: targetItem.name,
       });
-      const profNext = await storage.getPvEProfile('u-item-clause');
-      profNext.towerRun.itemPurchasedThisFloor = false;
-      await storage.savePvEProfile(profNext);
+      // Item recém-comprado sai do estoque da loja por já estar equipado na equipe
+      expect(
+        boughtFirst.towerRun.shop.items.some((it) => it.name === targetItem.name)
+      ).toBe(false);
       await expect(
         manager.buyTowerShop({
           userId: 'u-item-clause',
@@ -1885,7 +1892,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
           partyIndex: 1,
           itemName: targetItem.name,
         })
-      ).rejects.toThrow(/Item Clause/i);
+      ).rejects.toThrow(/estoque|Item Clause/i);
     }
   });
 
@@ -1950,7 +1957,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
 
     // Todos os 15 andares (inclusive marcos 5, 10 e 15) sempre possuem 3 opções ligadas às 3 divisões
     // e exibem todos os Pokémon do time inimigo (4 no Andar 1, 5 no Andar 2, 6 nos Andares 3-15).
-    // Andar 7+ segue 100% evoluído em todas as 3 opções.
+    // Andares 1-4: Base; Andares 5-9: Pré-evoluções; Andar 10+: 100% evoluído em todas as 3 opções.
     for (let floor = 1; floor <= 15; floor++) {
       const prof = await storage.getPvEProfile('u-map');
       prof.towerRun.phase = 'ready';
@@ -1976,7 +1983,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         expect(opt.keySprites).toHaveLength(expectedTeamSize);
       }
 
-      if (floor >= 7) {
+      if (floor >= 10) {
         for (const tier of ['easy', 'normal', 'hard']) {
           const generated = buildRoguelikeBossForFloor({
             floorNumber: floor,
@@ -2012,6 +2019,15 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       p2Remaining: 0,
     });
 
+    const winStatus = manager.getSessionStatus(winSession.sessionId, { userId: 'u-map' });
+    expect(winStatus.isCompleted).toBe(true);
+    expect(winStatus.resultSummary.tower.coinsEarned).toBeGreaterThan(0);
+    expect(winStatus.resultSummary.tower.chosenShopDivision).toBe(hardOpt.rewardShopDivision);
+    expect(winStatus.towerRun).toBeTruthy();
+    expect(winStatus.towerRun.phase).toBe('reward_draft');
+    expect(winStatus.towerRun.lastCoinsEarned).toBe(winStatus.resultSummary.tower.coinsEarned);
+    expect(winStatus.towerRun.pendingChoices.length).toBeGreaterThan(0);
+
     const afterWin = await manager.getOverviewForUser('u-map', 'MapPlayer');
     expect(afterWin.tower.activeRun.phase).toBe('reward_draft');
     expect(afterWin.tower.activeRun.chosenShopDivision).toBe(hardOpt.rewardShopDivision);
@@ -2020,10 +2036,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterWin.tower.activeRun.bonusShopDivision).not.toBe(hardOpt.rewardShopDivision);
     expect(afterWin.tower.activeRun.routeHistory[0].shopDivision).toBe(hardOpt.rewardShopDivision);
 
-    // As 3 divisões ficam liberadas após a vitória (1 item, 1 golpe e 1 habilidade por vitória)
-    expect(afterWin.tower.activeRun.shop.movePurchasesRemaining).toBe(1);
-    expect(afterWin.tower.activeRun.shop.abilityPurchasesRemaining).toBe(1);
-    expect(afterWin.tower.activeRun.shop.itemPurchasesRemaining).toBe(1);
+    // As 3 divisões ficam liberadas após a vitória (3 itens, 3 golpes e 3 habilidades por vitória)
+    expect(afterWin.tower.activeRun.shop.movePurchasesRemaining).toBe(3);
+    expect(afterWin.tower.activeRun.shop.abilityPurchasesRemaining).toBe(3);
+    expect(afterWin.tower.activeRun.shop.itemPurchasesRemaining).toBe(3);
 
     // Compatibilidade com saves antigos sem chosenShopDivision nem bonusShopDivision
     const profReward = await storage.getPvEProfile('u-map');
@@ -2129,18 +2145,18 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await manager.startTowerRun({ userId: 'u-evo-moves', format: 'singles' });
     const prof = await storage.getPvEProfile('u-evo-moves');
     prof.towerRun.phase = 'reward_draft';
-    prof.towerRun.currentFloor = 5;
-    prof.towerRun.floorsCleared = 4;
+    prof.towerRun.currentFloor = 9;
+    prof.towerRun.floorsCleared = 8;
     prof.towerRun.chosenShopDivision = 'moves';
     prof.towerRun.routeFreeRewardClaimed = false;
     prof.towerRun.bonusShopDivision = 'items';
     prof.towerRun.party = [
-      { lineId: 'scyther', stageIndex: 0, battlesWon: 4, setIndex: 0 },
-      { lineId: 'pawniard', stageIndex: 1, battlesWon: 4, setIndex: 0 },
+      { lineId: 'scyther', stageIndex: 0, battlesWon: 6, setIndex: 0 },
+      { lineId: 'pawniard', stageIndex: 1, battlesWon: 7, setIndex: 0 },
     ];
     const evoStep = advancePartyEvolutions({
       party: prof.towerRun.party,
-      clearedFloor: 4,
+      clearedFloor: 8,
       format: 'singles',
     });
     prof.towerRun.pendingBranchEvolutions = evoStep.pendingBranchEvolutions;
@@ -2243,19 +2259,19 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await manager.startTowerRun({ userId: 'u-mega', format: 'singles' });
     const prof = await storage.getPvEProfile('u-mega');
     prof.towerRun.phase = 'reward_draft';
-    prof.towerRun.currentFloor = 6;
-    prof.towerRun.floorsCleared = 5;
+    prof.towerRun.currentFloor = 8;
+    prof.towerRun.floorsCleared = 7;
     prof.towerRun.coins = 250;
     prof.towerRun.chosenShopDivision = 'moves';
     prof.towerRun.routeFreeRewardClaimed = false;
     prof.towerRun.bonusShopDivision = 'abilities';
     prof.towerRun.party = [
-      { lineId: 'riolu', stageIndex: 0, battlesWon: 4, setIndex: 0 },
-      { lineId: 'trapinch', stageIndex: 2, battlesWon: 5, setIndex: 0 },
+      { lineId: 'riolu', stageIndex: 0, battlesWon: 5, setIndex: 0 },
+      { lineId: 'trapinch', stageIndex: 2, battlesWon: 7, setIndex: 0 },
     ];
     const evoStep = advancePartyEvolutions({
       party: prof.towerRun.party,
-      clearedFloor: 5,
+      clearedFloor: 7,
       format: 'singles',
     });
     prof.towerRun.pendingBranchEvolutions = evoStep.pendingBranchEvolutions;
@@ -2580,27 +2596,27 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     ).rejects.toThrow();
   });
 
-  it('restringe Mega Evoluções inimigas aos chefes de marco (5, 10, 15) e executa mega evolução real no BattleStream', async () => {
+  it('restringe Mega Evoluções inimigas aos chefes de marco com formas finais (10, 15) e executa mega evolução real no BattleStream', async () => {
     const megaStoneNames = new Set(TOWER_MEGA_STONES.map((s) => s.name));
     expect(findBossMegaStoneForSpecies('Garchomp')?.name).toBe('Garchompite');
 
-    // Andares comuns (1-4, 6-9, 11-14) NÃO podem ter Mega Stones nos inimigos
-    for (const floor of [1, 3, 4, 6, 8, 12, 14]) {
+    // Andares sem formas finais ou comuns (1-9, 11-14) NÃO podem ter Mega Stones nos inimigos
+    for (const floor of [1, 3, 4, 5, 6, 8, 12, 14]) {
       for (const tier of ['easy', 'normal', 'hard']) {
         const boss = buildRoguelikeBossForFloor({
           floorNumber: floor,
           format: 'singles',
           seedKey: '2026-12-20',
           tier,
-          allowMega: false,
+          allowMega: floor === 5,
         });
         expect(boss.megaAce).toBeNull();
         expect(boss.preview.some((m) => m.item && megaStoneNames.has(m.item))).toBe(false);
       }
     }
 
-    // Chefes de marco (5, 10, 15) recebem 1 Mega Pedra compatível quando allowMega = true
-    for (const floor of [5, 10, 15]) {
+    // Chefes de marco com formas finais (10, 15) recebem 1 Mega Pedra compatível quando allowMega = true
+    for (const floor of [10, 15]) {
       const boss = buildRoguelikeBossForFloor({
         floorNumber: floor,
         format: 'singles',
@@ -2802,7 +2818,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(discarded.towerRun.itemInventory).toHaveLength(5);
 
-    // Comprar Light Ball (assinatura) no Mercado Mega funciona em Pikachu e bloqueia outra compra de item na mesma vitória
+    // Comprar Light Ball (assinatura) no Mercado Mega funciona em Pikachu e consome 1/3 usos de itens na vitória
     const boughtSig = await manager.buyTowerShop({
       userId: 'u-inv',
       kind: 'mega',
@@ -2810,9 +2826,11 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       itemName: 'Light Ball',
     });
     expect(boughtSig.towerRun.party[0].item).toBe('Light Ball');
-    expect(boughtSig.towerRun.shop.itemPurchasedThisFloor).toBe(true);
+    expect(boughtSig.towerRun.shop.itemPurchasesUsed).toBe(1);
+    expect(boughtSig.towerRun.shop.itemPurchasesRemaining).toBe(2);
+    expect(boughtSig.towerRun.shop.itemPurchasedThisFloor).toBe(false);
 
-    // Golpes continuam liberados mesmo após atingir 1/1 item na vitória
+    // Golpes continuam liberados normalmente (3/3)
     const dojoMoves = getCuratedShopMovesForMember(profAfterStore.towerRun.party[1], 'singles');
     expect(dojoMoves.length).toBeGreaterThan(0);
     const boughtMove = await manager.buyTowerShop({
@@ -2823,6 +2841,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       moveName: dojoMoves[0].name,
     });
     expect(boughtMove.ok).toBe(true);
+    expect(boughtMove.towerRun.shop.movePurchasesUsed).toBe(1);
+    expect(boughtMove.towerRun.shop.movePurchasesRemaining).toBe(2);
   });
 
   it('constrói grafo ramificado completo desde o Andar 1 sem buffs/limitações de rota e bloqueia rotas desconectadas', async () => {
@@ -3289,7 +3309,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
             stageIndex: 1,
             branchId: null,
             setIndex: 0,
-            battlesWon: 2,
+            battlesWon: 7,
           },
         ],
         pendingChoices: [],
@@ -3328,10 +3348,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(paste).toContain('EVs: 252 HP / 4 Def / 252 SpD');
     expect(paste).not.toContain('IVs:');
 
-    // Evolução preserva o customEvKit selecionado tanto na prévia quanto ao confirmar
+    // Evolução preserva o customEvKit selecionado tanto na prévia quanto ao confirmar (Garchomp 600 BST libera no Andar 8)
     const evoResult = advancePartyEvolutions({
       party: rawParty,
-      clearedFloor: 5,
+      clearedFloor: 8,
       format: 'doubles',
     });
     expect(evoResult.pendingBranchEvolutions).toHaveLength(1);
@@ -3369,6 +3389,348 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       manager.changeTowerMemberEvKit({ userId: 'u-ev', partyIndex: 9, evKitId: 'special_fast' })
     ).rejects.toThrow('Pokémon válido');
   });
+
+  it('IA evita repetir Yawn, Future Sight, Leech Seed, Taunt e Substitute quando o efeito já está ativo', () => {
+    const ai = new CompetitiveBattleAI({ side: 'p2', difficulty: 'master', seed: 7 });
+    ai.observeProtocol([
+      '|gametype|singles',
+      '|switch|p1a: Slowking|Slowking, L50, M|170/170',
+      '|switch|p2a: Dondozo|Dondozo, L50, F|225/225',
+      '|-start|p1a: Slowking|move: Yawn|[of] p2a: Dondozo',
+      '|-start|p1a: Slowking|move: Leech Seed',
+      '|-start|p1a: Slowking|move: Taunt',
+      '|-start|p2a: Dondozo|Substitute',
+      '|move|p2a: Dondozo|Future Sight|p1a: Slowking',
+      '|-start|p2a: Dondozo|move: Future Sight',
+      '|turn|1',
+    ]);
+
+    const p1State = ai.tracker.getActiveMon('p1', 0);
+    const p2State = ai.tracker.getActiveMon('p2', 0);
+    expect(p1State.volatiles.has('yawn')).toBe(true);
+    expect(p1State.volatiles.has('leechseed')).toBe(true);
+    expect(p1State.volatiles.has('taunt')).toBe(true);
+    expect(p2State.volatiles.has('substitute')).toBe(true);
+    expect(ai.tracker.getSide('p1').futureAttacks.has(0)).toBe(true);
+
+    const req = {
+      active: [
+        {
+          moves: [
+            { id: 'yawn', move: 'Yawn', pp: 16, maxpp: 16, target: 'normal' },
+            { id: 'futuresight', move: 'Future Sight', pp: 16, maxpp: 16, target: 'normal' },
+            { id: 'leechseed', move: 'Leech Seed', pp: 16, maxpp: 16, target: 'normal' },
+            { id: 'scald', move: 'Scald', pp: 24, maxpp: 24, target: 'normal' },
+          ],
+        },
+      ],
+      side: {
+        id: 'p2',
+        pokemon: [
+          {
+            ident: 'p2a: Dondozo',
+            details: 'Dondozo, L50, F',
+            condition: '225/225',
+            active: true,
+            stats: { atk: 120, def: 135, spa: 85, spd: 85, spe: 55 },
+            moves: ['yawn', 'futuresight', 'leechseed', 'scald'],
+            baseAbility: 'unaware',
+          },
+        ],
+      },
+    };
+    const choice = ai.chooseAction(req);
+    expect(choice).toBe('move 4');
+
+    // Quando o efeito termina (|-end|), volta a limpar o tracker
+    ai.observeProtocol([
+      '|-end|p1a: Slowking|move: Yawn|[silent]',
+      '|-end|p1a: Slowking|move: Future Sight',
+    ]);
+    expect(p1State.volatiles.has('yawn')).toBe(false);
+    expect(ai.tracker.getSide('p1').futureAttacks.has(0)).toBe(false);
+  });
+
+  it('permite 1 reroll grátis dos 6 iniciais, bloqueia o 2º, exclui itens equipados/na mochila da loja e preserva Assault Vest com golpes de Status', async () => {
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async getPvEProfilesForUsers(uids) { return uids.map((u) => profiles.get(u)).filter(Boolean); },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    await manager.startTowerRun({ userId: 'u-reroll', format: 'doubles' });
+
+    const beforeOverview = await manager.getOverviewForUser('u-reroll', 'RerollUser');
+    const initialIds = beforeOverview.tower.activeRun.pendingChoices.map((c) => c.lineId);
+    expect(initialIds).toHaveLength(6);
+    expect(beforeOverview.tower.activeRun.starterRerollsUsed).toBe(0);
+    expect(beforeOverview.tower.activeRun.starterRerollsRemaining).toBe(1);
+
+    const rerolled = await manager.rerollTowerStarters({ userId: 'u-reroll' });
+    expect(rerolled.ok).toBe(true);
+    expect(rerolled.towerRun.starterRerollsUsed).toBe(1);
+    expect(rerolled.towerRun.starterRerollsRemaining).toBe(0);
+    expect(rerolled.towerRun.pendingChoices).toHaveLength(6);
+    const rerolledIds = rerolled.towerRun.pendingChoices.map((c) => c.lineId);
+    expect(rerolledIds.join(',')).not.toBe(initialIds.join(','));
+
+    await expect(manager.rerollTowerStarters({ userId: 'u-reroll' })).rejects.toThrow(/reroll/i);
+
+    // Itens da Mochila (itemInventory) e da equipe NUNCA são sorteados na Loja de Itens
+    const stockWithBag = rollTowerShopItems({
+      seedKey: 'bag-exclusion-seed',
+      format: 'doubles',
+      party: [{ lineId: 'riolu', stageIndex: 1, setIndex: 0, customItem: 'Focus Sash' }],
+      inventoryItems: ['Leftovers', 'Life Orb', 'Assault Vest'],
+      count: 6,
+    });
+    const stockNames = stockWithBag.map((it) => it.name);
+    expect(stockNames).not.toContain('Focus Sash');
+    expect(stockNames).not.toContain('Leftovers');
+    expect(stockNames).not.toContain('Life Orb');
+    expect(stockNames).not.toContain('Assault Vest');
+
+    // Trocar/aprender golpe de Status (Protect) em Pokémon com Assault Vest NÃO remove nem altera o item
+    const garchompLine = ROGUELIKE_EVOLUTION_LINES.find((l) => l.stages.some((s) => s.species === 'Garchomp'));
+    const prof = await storage.getPvEProfile('u-reroll');
+    prof.towerRun.phase = 'reward_draft';
+    prof.towerRun.currentFloor = 10;
+    prof.towerRun.floorsCleared = 9;
+    prof.towerRun.coins = 500;
+    prof.towerRun.party = [
+      {
+        lineId: garchompLine.lineId,
+        stageIndex: 2,
+        setIndex: 0,
+        battlesWon: 9,
+        customItem: 'Assault Vest',
+        customMoves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Iron Head'],
+      },
+    ];
+    prof.towerRun.pendingChoices = [];
+    prof.towerRun.pendingBranchEvolutions = [];
+    prof.towerRun.pendingSignatureMoves = [
+      {
+        partyIndex: 0,
+        lineId: garchompLine.lineId,
+        species: 'Garchomp',
+        moves: [{ name: 'Protect', type: 'Normal', category: 'Status', basePower: 0 }],
+      },
+    ];
+    await storage.savePvEProfile(prof);
+
+    const avMoves = getCuratedShopMovesForMember(prof.towerRun.party[0], 'doubles', 20);
+    const statusOpt = avMoves.find((m) => m.category === 'Status') || { name: 'Protect' };
+    const afterStatusBuy = await manager.buyTowerShop({
+      userId: 'u-reroll',
+      kind: 'move',
+      partyIndex: 0,
+      moveSlotIndex: 3,
+      moveName: statusOpt.name,
+    });
+    expect(afterStatusBuy.towerRun.party[0].moves[3]).toBe(statusOpt.name);
+    expect(afterStatusBuy.towerRun.party[0].item).toBe('Assault Vest');
+
+    const afterSigStatus = await manager.claimTowerSignatureMove({
+      userId: 'u-reroll',
+      partyIndex: 0,
+      moveName: 'Protect',
+      moveSlotIndex: 2,
+    });
+    expect(afterSigStatus.towerRun.party[0].moves[2]).toBe('Protect');
+    expect(afterSigStatus.towerRun.party[0].item).toBe('Assault Vest');
+
+    // Equipar Assault Vest em Pokémon do jogador (sem customMoves explícito) em Doubles NÃO remove Protect
+    const playerAvWithDefaultMoves = getBuildForMember(
+      {
+        lineId: garchompLine.lineId,
+        stageIndex: 2,
+        setIndex: 0,
+        customItem: 'Assault Vest',
+      },
+      'doubles'
+    );
+    expect(playerAvWithDefaultMoves.item).toBe('Assault Vest');
+    expect(playerAvWithDefaultMoves.moves).toContain('Protect');
+
+    // Já em builds inimigas (forbidProtect: true), Assault Vest continua bloqueando golpes de Status/Protect
+    const enemyNoProtectAv = getBuildForMember(
+      {
+        lineId: garchompLine.lineId,
+        stageIndex: 2,
+        setIndex: 0,
+        customItem: 'Assault Vest',
+      },
+      'doubles',
+      { forbidProtect: true }
+    );
+    expect(enemyNoProtectAv.moves).not.toContain('Protect');
+
+    // Atraso +2/+3 na evolução final (BST < 550 vs BST >= 550)
+    const flygonEvoEarly = advancePartyEvolutions({
+      party: [{ lineId: 'trapinch', stageIndex: 1, battlesWon: 5 }],
+      clearedFloor: 6,
+      format: 'singles',
+    });
+    expect(flygonEvoEarly.pendingBranchEvolutions).toHaveLength(0);
+    const flygonEvoReady = advancePartyEvolutions({
+      party: flygonEvoEarly.nextParty,
+      clearedFloor: 7,
+      format: 'singles',
+    });
+    expect(flygonEvoReady.pendingBranchEvolutions).toHaveLength(1);
+
+    const chompEvoTooEarly = advancePartyEvolutions({
+      party: [{ lineId: garchompLine.lineId, stageIndex: 1, battlesWon: 6 }],
+      clearedFloor: 7,
+      format: 'singles',
+    });
+    expect(chompEvoTooEarly.pendingBranchEvolutions).toHaveLength(0); // BST 600 exige 8 batalhas / andar 8
+    const chompEvoReady = advancePartyEvolutions({
+      party: chompEvoTooEarly.nextParty,
+      clearedFloor: 8,
+      format: 'singles',
+    });
+    expect(chompEvoReady.pendingBranchEvolutions).toHaveLength(1);
+  });
+
+  it('progride inimigos Base (1-4), Pré-evo (5-9) e Finais (10+) sem repetir espécies nas 3 rotas, permite proceed livre, troca Nature e reordena Time/Golpes', async () => {
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async getPvEProfilesForUsers(uids) { return uids.map((u) => profiles.get(u)).filter(Boolean); },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    await manager.startTowerRun({ userId: 'u-ux', format: 'doubles' });
+
+    const prof = await storage.getPvEProfile('u-ux');
+    const garchompLine = ROGUELIKE_EVOLUTION_LINES.find((l) => l.stages.some((s) => s.species === 'Garchomp'));
+    const trapinchLine = ROGUELIKE_EVOLUTION_LINES.find((l) => l.lineId === 'trapinch');
+    prof.towerRun.phase = 'ready';
+    prof.towerRun.party = [
+      {
+        lineId: garchompLine.lineId,
+        stageIndex: 2,
+        setIndex: 0,
+        battlesWon: 8,
+        customMoves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Protect'],
+      },
+      {
+        lineId: trapinchLine.lineId,
+        stageIndex: 2,
+        setIndex: 0,
+        battlesWon: 8,
+      },
+    ];
+    await storage.savePvEProfile(prof);
+
+    // 1. Progressão de inimigos por faixa de andar + ZERO espécies repetidas entre as 3 rotas do mesmo andar
+    for (const floor of [1, 4, 5, 8, 9, 10, 15]) {
+      const lanes = manager.buildFloorLaneBossDataList({
+        run: { ...prof.towerRun, currentFloor: floor },
+        floorNum: floor,
+        format: 'doubles',
+        cycleKey: '2026-12-22',
+      });
+      expect(lanes).toHaveLength(3);
+      const seenKeysAcrossLanes = new Set();
+      for (const lane of lanes) {
+        for (const mon of lane.bossData.preview) {
+          const key = getSpeciesDexKey(mon.species);
+          expect(
+            seenKeysAcrossLanes.has(key),
+            `Espécie repetida ${mon.species} nas rotas do Andar ${floor}`
+          ).toBe(false);
+          seenKeysAcrossLanes.add(key);
+
+          const sp = Dex.species.get(mon.species);
+          if (floor <= 4) {
+            expect(mon.stageIndex, `Andar ${floor} esperava Base para ${mon.species}`).toBe(0);
+            expect(sp.evos?.length || 0, `Andar ${floor} trouxe estágio único ${mon.species}`).toBeGreaterThan(0);
+          } else if (floor <= 9) {
+            expect(sp.evos?.length || 0, `Andar ${floor} trouxe estágio final ${mon.species}`).toBeGreaterThan(0);
+            expect(lane.bossData.megaAce).toBeNull();
+          } else {
+            expect(sp.evos?.length || 0, `Andar ${floor} trouxe não evoluído ${mon.species}`).toBe(0);
+          }
+        }
+      }
+    }
+
+    // 2. Troca de Natureza independente do Kit de EVs
+    const natureChanged = await manager.changeTowerMemberNature({
+      userId: 'u-ux',
+      partyIndex: 0,
+      nature: 'Jolly',
+    });
+    expect(natureChanged.ok).toBe(true);
+    expect(natureChanged.towerRun.party[0].nature).toBe('Jolly');
+    expect(natureChanged.towerRun.party[0].naturePlus).toBe('spe');
+    expect(natureChanged.towerRun.party[0].natureMinus).toBe('spa');
+    const pasteJolly = buildRoguelikePartyPokePaste(
+      (await storage.getPvEProfile('u-ux')).towerRun.party,
+      'doubles'
+    );
+    expect(pasteJolly).toContain('Jolly Nature');
+
+    // 3. Reordenar golpes (Slot 0 <-> Slot 2)
+    const moveReordered = await manager.reorderTowerMoves({
+      userId: 'u-ux',
+      partyIndex: 0,
+      fromSlotIndex: 0,
+      toSlotIndex: 2,
+    });
+    expect(moveReordered.ok).toBe(true);
+    expect(moveReordered.towerRun.party[0].moves[0]).toBe('Rock Slide');
+    expect(moveReordered.towerRun.party[0].moves[2]).toBe('Earthquake');
+
+    // 4. Reordenar ordem dos Pokémon no time + sincronizar pendingBranchEvolutions / pendingSignatureMoves
+    const pBeforeOrder = await storage.getPvEProfile('u-ux');
+    pBeforeOrder.towerRun.phase = 'reward_draft';
+    pBeforeOrder.towerRun.party[0].stageIndex = 1; // Gabite pronta para evoluir para Garchomp
+    pBeforeOrder.towerRun.pendingBranchEvolutions = [
+      { partyIndex: 0, lineId: garchompLine.lineId, fromSpecies: 'Gabite', targetStageIndex: 2, isBranched: false },
+    ];
+    pBeforeOrder.towerRun.pendingSignatureMoves = [
+      { partyIndex: 1, lineId: trapinchLine.lineId, species: 'Flygon', moves: [{ name: 'U-turn' }] },
+    ];
+    pBeforeOrder.towerRun.pendingChoices = [
+      { choiceId: 'c-1', lineId: 'riolu', stageIndex: 0, setIndex: 0 },
+    ];
+    await storage.savePvEProfile(pBeforeOrder);
+
+    const partyReordered = await manager.reorderTowerParty({
+      userId: 'u-ux',
+      fromIndex: 0,
+      toIndex: 1,
+    });
+    expect(partyReordered.ok).toBe(true);
+    expect(partyReordered.towerRun.party[0].species).toBe('Flygon');
+    expect(partyReordered.towerRun.party[1].species).toBe('Gabite');
+    expect(partyReordered.towerRun.pendingBranchEvolutions[0].partyIndex).toBe(1);
+    expect(partyReordered.towerRun.pendingSignatureMoves[0].partyIndex).toBe(0);
+
+    // 5. proceed: true avança imediatamente para 'ready' mesmo com recrutamento/evolução/loja pendentes
+    const proceeded = await manager.pickTowerChoice({
+      userId: 'u-ux',
+      proceed: true,
+    });
+    expect(proceeded.towerRun.phase).toBe('ready');
+    expect(proceeded.towerRun.pendingChoices).toEqual([]);
+    expect(proceeded.towerRun.pendingBranchEvolutions).toEqual([]);
+    expect(proceeded.towerRun.pendingSignatureMoves).toEqual([]);
+  });
 });
+
 
 

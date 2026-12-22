@@ -28,6 +28,8 @@ interface TowerVisualItemManagerProps {
   maxInventorySlots?: number;
   mutatingRun?: boolean;
   compact?: boolean;
+  selectedShopIndex?: number;
+  onSelectShopIndex?: (partyIndex: number) => void;
   onSwapItems: (
     fromIndex: number,
     toIndex: number
@@ -74,6 +76,8 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
   maxInventorySlots = 6,
   mutatingRun = false,
   compact = false,
+  selectedShopIndex,
+  onSelectShopIndex,
   onSwapItems,
   onManageInventory,
 }) => {
@@ -83,6 +87,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+  const hasShopSelector = typeof onSelectShopIndex === 'function';
 
   const safeInventory = inventory.slice(0, maxInventorySlots);
   const inventoryFull = safeInventory.length >= maxInventorySlots;
@@ -242,6 +247,10 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
     if (mutatingRun) return;
     setFeedback(null);
     if (!selected) {
+      if (hasShopSelector) {
+        onSelectShopIndex?.(partyIdx);
+        return;
+      }
       setSelected({ kind: 'party', index: partyIdx });
       return;
     }
@@ -254,6 +263,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
       return;
     }
     if (selected.kind === 'inventory') {
+      onSelectShopIndex?.(partyIdx);
       void applyEquipFromInventory(selected.index, partyIdx);
     }
   };
@@ -338,7 +348,9 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
 
   const sourceHint = (() => {
     if (!activeSource) {
-      return 'Arraste um item ou clique na imagem de um Pokémon / slot da Mochila para equipar ou trocar.';
+      return hasShopSelector
+        ? 'Clique em um Pokémon para selecioná-lo para a Vitrine abaixo, ou arraste / use "Trocar" para mover itens entre equipe e Mochila.'
+        : 'Arraste um item ou clique na imagem de um Pokémon / slot da Mochila para equipar ou trocar.';
     }
     if (activeSource.kind === 'party') {
       const mon = party[activeSource.index];
@@ -426,6 +438,8 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
           >
             {party.map((mon, idx) => {
               const isSelected = selected?.kind === 'party' && selected.index === idx;
+              const isShopSelected =
+                hasShopSelector && !activeSource && selectedShopIndex === idx;
               const isDragSource = dragging?.kind === 'party' && dragging.index === idx;
               const isDropHover = dragOverTarget === `party-${idx}`;
               const isTargetMode = Boolean(
@@ -444,6 +458,9 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
                 cardBorder = compat.allowed
                   ? 'border-emerald-500/55 bg-emerald-500/[0.06] hover:border-emerald-400 hover:bg-emerald-500/12'
                   : 'border-[#1F2632] bg-[#080B10] opacity-55';
+              } else if (isShopSelected) {
+                cardBorder =
+                  'border-[#38C8E8] bg-[#102030] ring-2 ring-[#38C8E8]/40';
               }
 
               return (
@@ -541,26 +558,71 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
                     </div>
                   </div>
 
-                  <div
-                    className={`w-full text-center text-[9px] font-mono rounded px-1.5 py-0.5 truncate min-h-[18px] leading-tight transition-opacity ${
-                      !isTargetMode
-                        ? 'opacity-0 pointer-events-none select-none'
-                        : compat.allowed
+                  {isTargetMode ? (
+                    <div
+                      className={`w-full text-center text-[9px] font-mono rounded px-1.5 py-1 truncate leading-tight ${
+                        compat.allowed
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : 'bg-[#141A24] text-[#7A8797]'
-                    }`}
-                    aria-hidden={!isTargetMode}
-                  >
-                    {!isTargetMode
-                      ? '—'
-                      : compat.allowed
+                      }`}
+                    >
+                      {compat.allowed
                         ? activeSource?.kind === 'inventory'
                           ? mon.item
                             ? 'Trocar item'
                             : 'Equipar aqui'
                           : 'Trocar aqui'
                         : compat.reason || 'Incompatível'}
-                  </div>
+                    </div>
+                  ) : hasShopSelector ? (
+                    <div className="w-full flex items-center justify-between gap-1 pt-0.5">
+                      <span
+                        className={`text-[9px] font-mono rounded px-1.5 py-0.5 truncate flex-1 text-center ${
+                          isSelected
+                            ? 'bg-[#38C8E8]/20 text-[#38C8E8]'
+                            : isShopSelected
+                              ? 'bg-[#38C8E8]/18 text-[#38C8E8] font-semibold'
+                              : 'bg-[#141A24] text-[#8793A1]'
+                        }`}
+                      >
+                        {isSelected
+                          ? 'Movendo item...'
+                          : isShopSelected
+                            ? 'Alvo da Vitrine'
+                            : 'Selecionar'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={mutatingRun}
+                        data-testid={`visual-item-swap-btn-${idx}`}
+                        title={`Trocar ou guardar item de ${mon.species}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFeedback(null);
+                          setSelected((prev) =>
+                            prev?.kind === 'party' && prev.index === idx
+                              ? null
+                              : { kind: 'party', index: idx }
+                          );
+                        }}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-[#38C8E8] bg-[#38C8E8]/20 text-[#38C8E8]'
+                            : 'border-[#28313C] bg-[#141A24] text-[#A9B5C2] hover:border-[#38C8E8] hover:text-[#38C8E8]'
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-2.5 h-2.5" />
+                        <span>{isSelected ? 'Cancelar' : 'Trocar'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className="w-full text-center text-[9px] font-mono rounded px-1.5 py-0.5 truncate min-h-[18px] leading-tight opacity-0 pointer-events-none select-none"
+                      aria-hidden="true"
+                    >
+                      —
+                    </div>
+                  )}
                 </div>
               );
             })}

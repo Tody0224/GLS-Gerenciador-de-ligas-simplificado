@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, SlidersHorizontal, X } from 'lucide-react';
+import { Check, CheckCircle2, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey } from '../../../domain/models/pve';
 import {
   getPvESpriteCandidates,
   resolveEvKitDisplay,
   TOWER_EV_KIT_LIST,
+  TOWER_NATURE_LIST,
 } from '../../../domain/pveRules';
 
 interface TowerEvKitManagerProps {
@@ -15,7 +16,19 @@ interface TowerEvKitManagerProps {
     partyIndex: number,
     evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string } | void>;
+  onChangeNature?: (
+    partyIndex: number,
+    nature: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
+
+const STAT_LABEL_SHORT: Record<Exclude<PvEStatKey, 'hp'>, string> = {
+  atk: 'Atk',
+  def: 'Def',
+  spa: 'SpA',
+  spd: 'SpD',
+  spe: 'Spe',
+};
 
 const STAT_COLUMNS: Array<{ key: PvEStatKey; label: string }> = [
   { key: 'hp', label: 'HP' },
@@ -64,6 +77,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   format,
   mutatingRun = false,
   onChangeEvKit,
+  onChangeNature,
 }) => {
   const [selectedPartyIdx, setSelectedPartyIdx] = useState(0);
   const [feedback, setFeedback] = useState<{
@@ -101,6 +115,25 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
         setFeedback({
           type: 'error',
           text: res.error || 'Não foi possível alterar o kit de EVs.',
+        });
+      }
+    }
+  };
+
+  const handleApplyNature = async (natureName: string) => {
+    if (!onChangeNature || natureName === selectedMon.nature) return;
+    setFeedback(null);
+    const res = await onChangeNature(safeIdx, natureName);
+    if (res && typeof res === 'object' && 'ok' in res) {
+      if (res.ok) {
+        setFeedback({
+          type: 'success',
+          text: `Natureza de ${selectedMon.species} alterada para ${natureName}.`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          text: res.error || 'Não foi possível alterar a natureza.',
         });
       }
     }
@@ -295,6 +328,53 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   </div>
                   <div className="text-[11px] font-mono text-[#E6ECF3]">{kit.evs}</div>
                   <div className="text-[10px] text-[#8793A1]">Foco: {kit.shortDesc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Passo 3: Natureza independente do kit de EVs */}
+        <div className="space-y-2 border-t border-[#1D2430] pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+              <span>3. Selecione a Natureza (independente do kit de EVs · gratuito)</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
+            {TOWER_NATURE_LIST.map((nat) => {
+              const isCurrent = selectedMon.nature === nat.name;
+              return (
+                <button
+                  key={nat.name}
+                  type="button"
+                  disabled={mutatingRun || isCurrent || !onChangeNature}
+                  data-testid={`nature-option-${nat.name.toLowerCase()}`}
+                  onClick={() => void handleApplyNature(nat.name)}
+                  className={`rounded border px-2.5 py-2 text-left transition-colors ${
+                    isCurrent
+                      ? 'border-emerald-400 bg-emerald-500/12 cursor-default'
+                      : 'border-[#242E3B] bg-[#0E131B] hover:border-emerald-400/60 hover:bg-[#131B26] cursor-pointer disabled:opacity-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-semibold text-[#F0F2F5] truncate">
+                      {nat.name}
+                    </span>
+                    {isCurrent && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
+                  </div>
+                  <div className="text-[10px] font-mono mt-0.5 leading-none">
+                    {nat.plus && nat.minus ? (
+                      <>
+                        <span className="text-emerald-300">+{STAT_LABEL_SHORT[nat.plus]}</span>
+                        <span className="text-[#5C6877]"> / </span>
+                        <span className="text-rose-300">-{STAT_LABEL_SHORT[nat.minus]}</span>
+                      </>
+                    ) : (
+                      <span className="text-[#8793A1]">Neutra</span>
+                    )}
+                  </div>
                 </button>
               );
             })}

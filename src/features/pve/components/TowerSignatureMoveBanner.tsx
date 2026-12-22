@@ -67,11 +67,9 @@ const SignatureMoveCard: React.FC<{
 
   const currentMoves = member?.moves || [];
   const chosenMove = entry.moves.find((m) => m.name === selectedMoveName) || entry.moves[0];
-  const hasAssaultVest = (member?.item || '').trim().toLowerCase() === 'assault vest';
-  const blockedByAV = Boolean(hasAssaultVest && chosenMove?.category === 'Status');
 
   const handleConfirm = async () => {
-    if (!chosenMove || blockedByAV) return;
+    if (!chosenMove) return;
     setLocalError(null);
     const res = await onClaim({
       partyIndex: entry.partyIndex,
@@ -138,7 +136,6 @@ const SignatureMoveCard: React.FC<{
                 : mv.category === 'Special'
                   ? 'Esp'
                   : 'Status';
-            const mvBlockedByAV = hasAssaultVest && mv.category === 'Status';
             return (
               <button
                 key={mv.name}
@@ -150,9 +147,7 @@ const SignatureMoveCard: React.FC<{
                 }}
                 className={`rounded border px-3 py-2 text-left transition-colors cursor-pointer ${
                   isSelected
-                    ? mvBlockedByAV
-                      ? 'border-amber-400/70 bg-amber-500/10'
-                      : 'border-emerald-400 bg-emerald-500/12'
+                    ? 'border-emerald-400 bg-emerald-500/12'
                     : 'border-[#242E3B] bg-[#101621] hover:border-emerald-400/50'
                 }`}
               >
@@ -174,11 +169,6 @@ const SignatureMoveCard: React.FC<{
                 {mv.shortDesc && (
                   <p className="text-[10px] text-[#9AA6B4] mt-1 line-clamp-2 leading-snug">
                     {mv.shortDesc}
-                  </p>
-                )}
-                {mvBlockedByAV && (
-                  <p className="text-[10px] text-amber-300 mt-1 font-medium">
-                    Assault Vest bloqueia golpes de Status.
                   </p>
                 )}
               </button>
@@ -226,12 +216,12 @@ const SignatureMoveCard: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8793A1]">
           <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span>Não gasta moedas e não consome seu limite 1/1 do Dojo de Golpes.</span>
+          <span>Não gasta moedas e não consome suas trocas do Dojo de Golpes.</span>
         </span>
 
         <button
           type="button"
-          disabled={mutatingRun || !chosenMove || blockedByAV}
+          disabled={mutatingRun || !chosenMove}
           onClick={() => void handleConfirm()}
           data-testid={`claim-signature-move-btn-${entry.partyIndex}`}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-emerald-400 text-[#080A0E] hover:bg-emerald-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
