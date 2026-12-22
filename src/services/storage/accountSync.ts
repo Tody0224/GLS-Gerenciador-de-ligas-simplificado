@@ -115,7 +115,13 @@ export function startAccountSync(userId: string, token?: string): () => void {
       for (let attempt = 0; attempt < 5 && !stopped; attempt++) {
         const headers = { Authorization: `Bearer ${token}` };
         const response = await fetch('/api/account-data', { headers, cache: 'no-store' });
-        if (!response.ok) throw new Error(response.status === 401 ? 'Entre novamente na conta para sincronizar equipes e regulações.' : `Erro ao carregar dados da conta (HTTP ${response.status}).`);
+        if (response.status === 401) {
+          if (!stopped) {
+            useAccountSyncStatus.setState({ error: 'Entre novamente na conta para sincronizar equipes e regulações.' });
+          }
+          return;
+        }
+        if (!response.ok) throw new Error(`Erro ao carregar dados da conta (HTTP ${response.status}).`);
         const payload = await response.json() as { revision: number; data: AccountData };
         if (!Number.isSafeInteger(payload.revision) || !payload.data?.teams || !payload.data?.regulations) {
           throw new Error('O servidor retornou dados da conta inválidos.');

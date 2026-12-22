@@ -660,7 +660,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   );
 
   return (
-    <aside className="gls-panel overflow-hidden h-full flex flex-col">
+    <aside className="gls-panel overflow-hidden tall:h-full flex flex-col">
       <div className="px-4 py-3 border-b border-[#222B36] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[10px] font-mono uppercase tracking-[0.08em] text-[#8793A1]">

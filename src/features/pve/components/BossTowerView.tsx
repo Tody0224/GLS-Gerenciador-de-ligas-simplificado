@@ -910,18 +910,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               />
             </main>
           ) : hasEndedMap && activeRun ? (
-            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0">
-              <TowerRouteMap
-                mapNodes={activeRun.mapNodes || []}
-                currentFloor={activeRun.currentFloor}
-                totalFloors={activeRun.totalFloors}
-                floorsCleared={activeRun.floorsCleared}
-                isVictory={isVictory}
-                isDefeated={!isVictory}
-                compactOnMobile={false}
-                variant="detailed"
-              />
-              {newRunPanel}
+            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start tall:items-stretch min-w-0">
+              <div className="order-2 xl:order-1 min-w-0 tall:h-full">
+                <TowerRouteMap
+                  mapNodes={activeRun.mapNodes || []}
+                  currentFloor={activeRun.currentFloor}
+                  totalFloors={activeRun.totalFloors}
+                  floorsCleared={activeRun.floorsCleared}
+                  isVictory={isVictory}
+                  isDefeated={!isVictory}
+                  compactOnMobile={false}
+                  variant="detailed"
+                />
+              </div>
+              <div className="order-1 xl:order-2 min-w-0">{newRunPanel}</div>
             </main>
           ) : (
             <main className="min-w-0">{newRunPanel}</main>
@@ -1830,35 +1832,39 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </main>
         ) : (
           <main
-            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
+            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start tall:items-stretch min-w-0"
             data-testid="tower-focused-combat-view"
           >
-            <TowerRouteMap
-              mapNodes={mapNodes}
-              currentFloor={activeRun.currentFloor}
-              totalFloors={activeRun.totalFloors}
-              floorsCleared={activeRun.floorsCleared}
-              enemyOptions={enemyOptions}
-              selectedDivision={selectedShopDivision}
-              onSelectTier={onSelectEnemy}
-              interactive
-              variant="detailed"
-            />
+            <div className="order-2 xl:order-1 min-w-0 tall:h-full">
+              <TowerRouteMap
+                mapNodes={mapNodes}
+                currentFloor={activeRun.currentFloor}
+                totalFloors={activeRun.totalFloors}
+                floorsCleared={activeRun.floorsCleared}
+                enemyOptions={enemyOptions}
+                selectedDivision={selectedShopDivision}
+                onSelectTier={onSelectEnemy}
+                interactive
+                variant="detailed"
+              />
+            </div>
 
-            <TowerEnemyPicker
-              floor={activeRun.currentFloor}
-              totalFloors={activeRun.totalFloors}
-              format={activeRun.format}
-              partySize={activeRun.party.length}
-              options={enemyOptions}
-              selectedTier={activeRun.selectedEnemyTier ?? null}
-              itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
-              itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
-              onSelectTier={onSelectEnemy}
-              onStartBattle={onStartBattle}
-              starting={starting}
-              mutatingRun={mutatingRun}
-            />
+            <div className="order-1 xl:order-2 min-w-0 tall:h-full">
+              <TowerEnemyPicker
+                floor={activeRun.currentFloor}
+                totalFloors={activeRun.totalFloors}
+                format={activeRun.format}
+                partySize={activeRun.party.length}
+                options={enemyOptions}
+                selectedTier={activeRun.selectedEnemyTier ?? null}
+                itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
+                itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
+                onSelectTier={onSelectEnemy}
+                onStartBattle={onStartBattle}
+                starting={starting}
+                mutatingRun={mutatingRun}
+              />
+            </div>
           </main>
         )}
       </div>
