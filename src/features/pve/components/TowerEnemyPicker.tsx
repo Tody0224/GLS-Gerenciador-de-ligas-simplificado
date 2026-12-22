@@ -129,7 +129,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   );
 
   return (
-    <section className="gls-panel overflow-hidden tall:h-full flex flex-col">
+    <section className="gls-panel overflow-hidden flex flex-col">
       {isMilestoneFloor && (
         <div className="h-[2px] w-full shrink-0" style={{ background: 'var(--gls-rainbow)' }} />
       )}
@@ -148,14 +148,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
             </h2>
             <p className="text-xs text-[#8793A1]">
               {isFinalFloor
-                ? 'Escolha um dos caminhos finais acessíveis. Chefes de marco possuem Mega Evolução em equipe.'
-                : 'Escolha seu próximo adversário no mapa. Após vencer, você pode mudar até 3 golpes, 3 habilidades e 3 itens no time.'}
+                ? 'Rota final. Chefes usam Mega Evolução.'
+                : 'Ao vencer: até 3 golpes, 3 habilidades e 3 itens.'}
             </p>
           </div>
           <span className="text-[11px] font-mono text-[#6E7C8C]">
-            {isMilestoneFloor
-              ? 'Chefe de Marco · Mega ativa'
-              : '3 rotas · Grafo ramificado'}
+            {isMilestoneFloor ? 'Chefe · Mega' : '3 rotas'}
           </span>
         </div>
 
@@ -304,24 +302,16 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           />
         )}
 
-        <div className="tall:mt-auto border-t border-[#222B36] pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="border-t border-[#222B36] pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-[#8793A1]">
             {activeOption ? (
               <div>
                 {format === 'doubles'
-                  ? `${activeOption.trainerName} · Doubles (traz ${partySize}, escolhe 4) · ${
-                      isFinalFloor
-                        ? 'batalha final da Torre.'
-                        : `até 3 itens, golpes e habilidades ao vencer (${activeOption.rewardShopLabel}).`
-                    }`
-                  : `${activeOption.trainerName} · ${partySize}v${activeOption.teamSize} · ${
-                      isFinalFloor
-                        ? 'batalha final da Torre.'
-                        : `até 3 itens, golpes e habilidades ao vencer (${activeOption.rewardShopLabel}).`
-                    }`}
+                  ? `${activeOption.trainerName} · Doubles (escolhe 4 de ${partySize})`
+                  : `${activeOption.trainerName} · ${partySize}v${activeOption.teamSize}`}
               </div>
             ) : (
-              'Selecione uma das rotas disponíveis acima para iniciar a batalha.'
+              'Escolha uma rota acima.'
             )}
           </div>
 
@@ -340,9 +330,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
               <>
                 <Swords className="w-4 h-4" />
                 <span>
-                  {activeOption
-                    ? `Desafiar ${activeOption.trainerName} · Andar ${floor}`
-                    : 'Escolha uma rota'}
+                  {activeOption ? `Desafiar ${activeOption.trainerName}` : 'Escolha uma rota'}
                 </span>
               </>
             )}

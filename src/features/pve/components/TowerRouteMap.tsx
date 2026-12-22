@@ -191,14 +191,33 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   useEffect(() => {
     const container = scrollRef.current;
     if (!container || safeNodes.length === 0) return;
-    if (container.scrollHeight <= container.clientHeight + 4) return;
-    const frame = window.requestAnimationFrame(() => {
+
+    const scrollToCurrent = () => {
+      if (container.scrollHeight <= container.clientHeight + 4) return;
       const paddingTop = 12;
       const targetCenterY = getBattleY(currentFloor) + paddingTop - 10;
       const targetTop = Math.max(0, targetCenterY - container.clientHeight / 2);
       container.scrollTop = targetTop;
-    });
-    return () => window.cancelAnimationFrame(frame);
+    };
+
+    const frame = window.requestAnimationFrame(scrollToCurrent);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      let lastHeight = container.clientHeight;
+      observer = new ResizeObserver(() => {
+        const nextHeight = container.clientHeight;
+        if (Math.abs(nextHeight - lastHeight) > 8) {
+          lastHeight = nextHeight;
+          scrollToCurrent();
+        }
+      });
+      observer.observe(container);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [currentFloor, totalFloors, safeNodes.length, mobileOpen]);
 
   useEffect(() => {
@@ -255,10 +274,8 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   const mapBody = (
     <div
       ref={scrollRef}
-      className={`relative flex-1 overflow-visible px-2 py-3 ${
-        isDetailed
-          ? 'tall:overflow-y-auto tall:max-h-[470px]'
-          : 'tall:overflow-y-auto tall:max-h-[370px]'
+      className={`relative flex-1 min-h-0 overflow-y-auto px-2 py-3 xl:max-h-none ${
+        isDetailed ? 'max-h-[380px]' : 'max-h-[320px]'
       }`}
       data-testid="tower-route-map"
     >
@@ -660,11 +677,11 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   );
 
   return (
-    <aside className="gls-panel overflow-hidden tall:h-full flex flex-col">
-      <div className="px-4 py-3 border-b border-[#222B36] flex items-center justify-between gap-2">
+    <aside className="gls-panel overflow-hidden flex flex-col xl:h-full">
+      <div className="px-4 py-3 border-b border-[#222B36] flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <div className="text-[10px] font-mono uppercase tracking-[0.08em] text-[#8793A1]">
-            Mapa Ramificado da Torre
+            Mapa da Torre
           </div>
           <div className="font-mono text-xs font-semibold text-[#F0F2F5] tabular-nums">
             {isVictory
@@ -690,7 +707,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
         )}
       </div>
 
-      <div className={compactOnMobile && !mobileOpen ? 'hidden lg:flex lg:flex-1 lg:flex-col' : 'flex flex-1 flex-col'}>
+      <div className={compactOnMobile && !mobileOpen ? 'hidden lg:flex lg:flex-1 lg:min-h-0 lg:flex-col' : 'flex flex-1 min-h-0 flex-col'}>
         {/* Cabeçalho das 3 colunas */}
         <div className="px-2 py-1.5 border-b border-[#1D2430] bg-[#0B0E14]/70">
           <div

@@ -103,6 +103,56 @@ const WEATHER_MOVES = {
   chillyreception: 'Snow',
 };
 
+const TERRAIN_MOVES = {
+  electricterrain: 'electricterrain',
+  grassyterrain: 'grassyterrain',
+  psychicterrain: 'psychicterrain',
+  mistyterrain: 'mistyterrain',
+};
+
+const MAJOR_STATUS_MOVES = new Set([
+  'spore',
+  'sleeppowder',
+  'hypnosis',
+  'yawn',
+  'willowisp',
+  'thunderwave',
+  'toxic',
+]);
+
+const VOLATILE_SINGLE_CONTROL_MOVES = new Set([
+  'fakeout',
+  'taunt',
+  'encore',
+  'disable',
+  'leechseed',
+]);
+
+const SPEED_BOOST_SETUP_MOVES = new Set(['agility', 'rockpolish', 'autotomize']);
+
+const DUPLICATE_FIELD_OR_SUPPORT_MOVES = new Set([
+  'tailwind',
+  'trickroom',
+  'reflect',
+  'lightscreen',
+  'auroraveil',
+  'safeguard',
+  'wideguard',
+  'helpinghand',
+  'followme',
+  'ragepowder',
+  'raindance',
+  'sunnyday',
+  'sandstorm',
+  'snowscape',
+  'electricterrain',
+  'grassyterrain',
+  'psychicterrain',
+  'mistyterrain',
+  'stealthrock',
+  'stickyweb',
+]);
+
 const DIFFICULTY_PROFILES = {
   tactical: {
     lookaheadPlies: 1,
@@ -1483,6 +1533,7 @@ export class CompetitiveBattleAI {
     isDoubles = false,
     allyMon = null,
     allyProtects = false,
+    teamMons = [],
   }) {
     let effectiveAiMon = aiMon;
     if (useMega && aiMon) {
@@ -1523,6 +1574,9 @@ export class CompetitiveBattleAI {
       useMega,
       damageFrac: 0,
       koProb: 0,
+      targetDamages: {},
+      outspeedsTarget: false,
+      aiUnderKoThreat: false,
       isProtect: PROTECT_MOVES.has(moveId),
       isStatus: isStatusMove,
       isHelpingHand: moveId === 'helpinghand',
@@ -1594,8 +1648,10 @@ export class CompetitiveBattleAI {
         let maxKo = 0;
         let anyHit = false;
         let triggeredImmunityPenalty = 0;
-        for (const { mon: foe } of foeMons) {
+        let outspeedsAnyKo = false;
+        for (const { slotIdx: fIdx, mon: foe } of foeMons) {
           const fStats = estimateSpeciesStats(foe.species, foe.level);
+          const fSpeed = getEffectiveSpeed(foe, fStats, foeSideConditions, this.tracker);
           const est = estimateExpectedDamageFrac({
             moveId,
             attacker: activeActor,
@@ -1610,14 +1666,23 @@ export class CompetitiveBattleAI {
           if (est.eff > 0 && est.frac > 0) {
             anyHit = true;
             totalDmgScore += Math.min(foe.hpFrac, est.frac) * 95 + est.koProb * 68;
+            meta.targetDamages[fIdx] = { frac: est.frac, koProb: est.koProb };
+            if (
+              est.koProb >= 0.85 &&
+              ((move.priority || 0) > 0 || (this.tracker.trickRoom > 0 ? aiSpeed < fSpeed : aiSpeed > fSpeed))
+            ) {
+              outspeedsAnyKo = true;
+            }
           } else {
             if (est.healedTarget || est.boostedTarget) triggeredImmunityPenalty += 120;
             else triggeredImmunityPenalty += 25;
+            meta.targetDamages[fIdx] = { frac: 0, koProb: 0 };
           }
           if (est.koProb > maxKo) maxKo = est.koProb;
           meta.damageFrac += est.frac;
         }
         meta.koProb = maxKo;
+        meta.outspeedsTarget = outspeedsAnyKo;
         score += totalDmgScore - triggeredImmunityPenalty;
         if (!anyHit) {
           score -= 240;
@@ -1691,6 +1756,8 @@ export class CompetitiveBattleAI {
         });
         meta.damageFrac = est.frac;
         meta.koProb = est.koProb;
+        const resolvedFoeSlotIdx = Math.max(0, (Number(targetFoeSlot) || 1) - 1);
+        meta.targetDamages[resolvedFoeSlotIdx] = { frac: est.frac, koProb: est.koProb };
 
         if (est.eff === 0 || est.frac <= 0) {
           const extra = est.healedTarget || est.boostedTarget ? -85 : 0;
@@ -1703,6 +1770,11 @@ export class CompetitiveBattleAI {
         const outspeeds =
           (move.priority || 0) > 0 ||
           (this.tracker.trickRoom > 0 ? aiSpeed < foeSpeed : aiSpeed > foeSpeed);
+        meta.outspeedsTarget = outspeeds;
+        if (isDoubles) {
+          const incFromTarget = estimateBestFoeDamageFrac(targetFoe, activeActor, activeActor.stats, aiSideConditions, this.tracker);
+          meta.aiUnderKoThreat = incFromTarget.koProb >= 0.7 || incFromTarget.frac >= activeActor.hpFrac * 0.85;
+        }
 
         // Reward securing a KO before the threat moves
         if (outspeeds && est.koProb >= 0.7) {
@@ -1774,7 +1846,10 @@ export class CompetitiveBattleAI {
         const boosts = SETUP_MOVES[moveId];
         const alreadyHigh = Object.entries(boosts).some(([k]) => (aiMon.boosts?.[k] || 0) >= 3);
         const foeUnaware = !ignoresDefenderAbility && targetAbil === 'unaware';
-        if (alreadyHigh || foeUnaware) {
+        if (SPEED_BOOST_SETUP_MOVES.has(moveId) && this.tracker.trickRoom > 0) {
+          // Nunca aumentar velocidade sob Trick Room ativo
+          score -= 240;
+        } else if (alreadyHigh || foeUnaware) {
           score -= 80;
         } else if (aiMon.hpFrac <= 0.35 || incoming.koProb >= 0.55 || incoming.frac >= aiMon.hpFrac * 0.78) {
           // Nunca fazer setup sob ameaça direta de nocaute ou com HP crítico
@@ -1794,42 +1869,113 @@ export class CompetitiveBattleAI {
           score -= 55;
         }
       } else if (moveId === 'tailwind') {
-        if (aiSideConditions.tailwind > 0) score -= 160;
-        else {
-          const slowerCount = foeMons.filter(({ mon: f }) => {
-            const fSpe = getEffectiveSpeed(f, estimateSpeciesStats(f.species, f.level), foeSideConditions, this.tracker);
-            return fSpe > aiSpeed;
-          }).length;
-          score += (isDoubles ? 54 : 20) + slowerCount * 20;
+        if (aiSideConditions.tailwind > 0 || this.tracker.trickRoom > 0) {
+          // Nunca usar Tailwind se já estiver ativo ou sob Trick Room
+          score -= 320;
+        } else {
+          const myActivePair =
+            isDoubles && allyMon && !allyMon.fainted
+              ? [activeActor, allyMon]
+              : [activeActor];
+          const foeSpeeds = foeMons.map(({ mon: f }) =>
+            getEffectiveSpeed(f, estimateSpeciesStats(f.species, f.level), foeSideConditions, this.tracker)
+          );
+          let flippedPairs = 0;
+          let currentlySlowerPairs = 0;
+          for (const mine of myActivePair) {
+            const mSpe = getEffectiveSpeed(mine, mine.stats, aiSideConditions, this.tracker);
+            for (const fSpe of foeSpeeds) {
+              if (mSpe <= fSpe) {
+                currentlySlowerPairs++;
+                if (mSpe * 2 > fSpe) flippedPairs++;
+              }
+            }
+          }
+          if (foeSpeeds.length > 0 && currentlySlowerPairs === 0) {
+            // Já ultrapassa todos os oponentes ativos; Tailwind é redundante neste turno
+            score -= 45;
+          } else {
+            const baseTw = isDoubles ? 48 : 24;
+            score += baseTw + flippedPairs * 18 + (currentlySlowerPairs - flippedPairs) * 6;
+            if (incoming.koProb >= 0.85) score -= 28;
+          }
         }
       } else if (moveId === 'trickroom') {
+        const foeSpeeds = foeMons.map(({ mon: f }) =>
+          getEffectiveSpeed(f, estimateSpeciesStats(f.species, f.level), foeSideConditions, this.tracker)
+        );
         const avgFoeSpe =
-          foeMons.reduce((acc, { mon: f }) => acc + getEffectiveSpeed(f, estimateSpeciesStats(f.species, f.level), foeSideConditions, this.tracker), 0) /
-          Math.max(1, foeMons.length);
+          foeSpeeds.reduce((acc, s) => acc + s, 0) / Math.max(1, foeSpeeds.length);
+        const myActivePair =
+          isDoubles && allyMon && !allyMon.fainted
+            ? [activeActor, allyMon]
+            : [activeActor];
+        const activeSpeeds = myActivePair.map((m) =>
+          getEffectiveSpeed(m, m.stats, aiSideConditions, this.tracker)
+        );
+        const avgActiveSpe =
+          activeSpeeds.reduce((acc, s) => acc + s, 0) / Math.max(1, activeSpeeds.length);
+        const activeFasterCount = activeSpeeds.filter((s) => s > avgFoeSpe).length;
+        const activeSlowerCount = activeSpeeds.filter((s) => s < avgFoeSpe).length;
+
+        const aliveTeam = Array.isArray(teamMons) && teamMons.length > 0
+          ? teamMons.filter((m) => m && !m.fainted)
+          : myActivePair;
+        const teamSpeeds = aliveTeam.map((m) =>
+          getEffectiveSpeed(m, m.stats, { ...aiSideConditions, tailwind: 0 }, this.tracker)
+        );
+        const avgTeamSpe =
+          teamSpeeds.reduce((acc, s) => acc + s, 0) / Math.max(1, teamSpeeds.length);
+        const fastTeamCount = teamSpeeds.filter((s) => s >= Math.max(avgFoeSpe * 1.05, 100)).length;
+        const slowTeamCount = teamSpeeds.filter((s) => s < avgFoeSpe * 0.92).length;
+
         if (this.tracker.trickRoom > 0) {
-          score += aiSpeed > avgFoeSpe ? 45 : -140;
+          if (aiSideConditions.tailwind > 0) {
+            // Reverter TR inimigo sob nosso Tailwind ajuda nosso time a agir primeiro
+            score += 68;
+          } else if (avgActiveSpe > avgFoeSpe * 1.03 || activeFasterCount > activeSlowerCount) {
+            score += 62;
+          } else {
+            // Nunca desfazer nosso próprio Trick Room quando ele favorece nosso lado
+            score -= 320;
+          }
+        } else if (aiSideConditions.tailwind > 0) {
+          // Nunca usar Trick Room com nosso Tailwind ativo
+          score -= 320;
+        } else if (
+          (!isDoubles && aiSpeed >= avgFoeSpe * 0.95) ||
+          avgActiveSpe >= avgFoeSpe * 0.98 ||
+          (activeFasterCount >= activeSlowerCount && activeFasterCount > 0) ||
+          (avgTeamSpe > avgFoeSpe * 1.05 && fastTeamCount > slowTeamCount)
+        ) {
+          // Nunca ligar Trick Room quando os Pokémon ativos ou a maioria do time são rápidos
+          score -= 260;
+        } else if (avgActiveSpe < avgFoeSpe * 0.92) {
+          const flippedAllies = activeSpeeds.filter((s) => s < avgFoeSpe).length;
+          score += (isDoubles ? 56 : 36) + flippedAllies * 14;
+          if (slowTeamCount > fastTeamCount) score += 14;
         } else {
-          score += aiSpeed < avgFoeSpe ? (isDoubles ? 68 : 34) : -65;
+          score -= 120;
         }
       } else if (moveId === 'reflect' || moveId === 'lightscreen' || moveId === 'auroraveil') {
         const alreadyUp =
           (moveId === 'reflect' && aiSideConditions.reflect > 0) ||
           (moveId === 'lightscreen' && aiSideConditions.lightscreen > 0) ||
           (moveId === 'auroraveil' && aiSideConditions.auroraveil > 0);
-        if (alreadyUp) score -= 140;
+        if (alreadyUp) score -= 260;
         else if (moveId === 'auroraveil' && toId(this.tracker.weather) !== 'snow' && toId(this.tracker.weather) !== 'hail') {
-          score -= 220;
+          score -= 260;
         } else {
           score += isDoubles ? 50 : 38;
         }
       } else if (HAZARD_MOVES.has(moveId)) {
         const foeAlive = this.tracker.countRemaining(this.foeSide);
         const foeMagicBounce = foeMons.some(({ mon }) => getKnownAbilityId(mon) === 'magicbounce');
-        if (foeMagicBounce) score -= 180;
-        else if (moveId === 'stealthrock' && foeSideConditions.stealthrock) score -= 170;
-        else if (moveId === 'spikes' && foeSideConditions.spikes >= 3) score -= 170;
-        else if (moveId === 'toxicspikes' && foeSideConditions.toxicspikes >= 2) score -= 170;
-        else if (moveId === 'stickyweb' && foeSideConditions.stickyweb) score -= 170;
+        if (foeMagicBounce) score -= 260;
+        else if (moveId === 'stealthrock' && foeSideConditions.stealthrock) score -= 260;
+        else if (moveId === 'spikes' && foeSideConditions.spikes >= 3) score -= 260;
+        else if (moveId === 'toxicspikes' && foeSideConditions.toxicspikes >= 2) score -= 260;
+        else if (moveId === 'stickyweb' && foeSideConditions.stickyweb) score -= 260;
         else if (isDoubles) score += 6;
         else score += Math.max(0, foeAlive - 1) * 14 - incoming.frac * 35;
       } else if (HAZARD_CLEAR_MOVES.has(moveId)) {
@@ -1846,15 +1992,7 @@ export class CompetitiveBattleAI {
         score += isDoubles && allyMon && !allyMon.fainted ? 8 : -200;
       } else if (moveId === 'wideguard') {
         score += isDoubles ? 22 : -150;
-      } else if (
-        moveId === 'spore' ||
-        moveId === 'sleeppowder' ||
-        moveId === 'hypnosis' ||
-        moveId === 'yawn' ||
-        moveId === 'willowisp' ||
-        moveId === 'thunderwave' ||
-        moveId === 'toxic'
-      ) {
+      } else if (MAJOR_STATUS_MOVES.has(moveId)) {
         const foeVolatiles = targetFoe?.volatiles;
         const isSleepMove =
           moveId === 'spore' ||
@@ -1877,11 +2015,11 @@ export class CompetitiveBattleAI {
           attackerAbility !== 'infiltrator';
 
         if (!targetFoe || targetFoe.status) {
-          score -= 140;
+          score -= 260;
         } else if (moveId === 'yawn' && foeVolatiles?.has('yawn')) {
-          score -= 210;
+          score -= 260;
         } else if (blockedBySubstitute || terrainBlocksSleep) {
-          score -= 190;
+          score -= 240;
         } else {
           const statusBlocked =
             STATUS_IMMUNE_ABILITIES.has(targetAbil) ||
@@ -1960,7 +2098,9 @@ export class CompetitiveBattleAI {
           score += incoming.frac < aiMon.hpFrac * 0.55 ? 24 : -40;
         }
       } else if (WEATHER_MOVES[moveId]) {
-        score += toId(this.tracker.weather) === toId(WEATHER_MOVES[moveId]) ? -110 : 34;
+        score += toId(this.tracker.weather) === toId(WEATHER_MOVES[moveId]) ? -240 : 34;
+      } else if (TERRAIN_MOVES[moveId]) {
+        score += toId(this.tracker.terrain) === toId(TERRAIN_MOVES[moveId]) ? -240 : 34;
       } else if (moveId === 'taunt' || moveId === 'encore' || moveId === 'partingshot') {
         const foeVolatiles = targetFoe?.volatiles;
         const alreadyActive =
@@ -2047,6 +2187,7 @@ export class CompetitiveBattleAI {
         useTera: false,
         useMega: false,
         isDoubles: false,
+        teamMons: sidePokemon.map((p) => p.snap),
       });
 
       // 2-ply opponent retaliation check (Singles minimax)
@@ -2087,6 +2228,7 @@ export class CompetitiveBattleAI {
           useTera: false,
           useMega: true,
           isDoubles: false,
+          teamMons: sidePokemon.map((p) => p.snap),
         });
         candidates.push({ command: `move ${i + 1} mega`, score: megaEval.score });
       }
@@ -2105,6 +2247,7 @@ export class CompetitiveBattleAI {
           useTera: true,
           useMega: false,
           isDoubles: false,
+          teamMons: sidePokemon.map((p) => p.snap),
         });
         candidates.push({ command: `move ${i + 1} terastallize`, score: teraEval.score });
       }
@@ -2151,6 +2294,7 @@ export class CompetitiveBattleAI {
       return [{ command: 'pass', score: 0, meta: { type: 'pass' } }];
     }
 
+    const teamMons = sidePokemon.map((p) => p.snap);
     const moves = activeSlot.moves || [];
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
@@ -2183,6 +2327,7 @@ export class CompetitiveBattleAI {
             useMega: false,
             isDoubles: true,
             allyMon,
+            teamMons,
           });
           out.push({
             command: `move ${i + 1} ${allyTarget}`,
@@ -2204,6 +2349,7 @@ export class CompetitiveBattleAI {
               useMega: true,
               isDoubles: true,
               allyMon,
+              teamMons,
             });
             out.push({
               command: `move ${i + 1} ${allyTarget} mega`,
@@ -2232,6 +2378,7 @@ export class CompetitiveBattleAI {
             useMega: false,
             isDoubles: true,
             allyMon,
+            teamMons,
           });
           out.push({
             command: `move ${i + 1} ${targetNum}`,
@@ -2254,6 +2401,7 @@ export class CompetitiveBattleAI {
               useMega: true,
               isDoubles: true,
               allyMon,
+              teamMons,
             });
             out.push({
               command: `move ${i + 1} ${targetNum} mega`,
@@ -2277,6 +2425,7 @@ export class CompetitiveBattleAI {
               useMega: false,
               isDoubles: true,
               allyMon,
+              teamMons,
             });
             out.push({
               command: `move ${i + 1} ${targetNum} terastallize`,
@@ -2300,6 +2449,7 @@ export class CompetitiveBattleAI {
           useMega: false,
           isDoubles: true,
           allyMon,
+          teamMons,
         });
         out.push({
           command: `move ${i + 1}`,
@@ -2322,6 +2472,7 @@ export class CompetitiveBattleAI {
             useMega: true,
             isDoubles: true,
             allyMon,
+            teamMons,
           });
           out.push({
             command: `move ${i + 1} mega`,
@@ -2345,6 +2496,7 @@ export class CompetitiveBattleAI {
             useMega: false,
             isDoubles: true,
             allyMon,
+            teamMons,
           });
           out.push({
             command: `move ${i + 1} terastallize`,
@@ -2362,13 +2514,48 @@ export class CompetitiveBattleAI {
         out.push({
           command: `switch ${bench.slotNum}`,
           score: swScore,
-          meta: { type: 'switch', switchSlot: bench.slotNum, useTera: false, useMega: false },
+          meta: { type: 'switch', switchSlot: bench.slotNum, useTera: false, useMega: false, targetDamages: {} },
         });
       }
     }
 
     out.sort((a, b) => b.score - a.score);
-    return out.slice(0, this.profile.doublesSlotKeep);
+
+    // Mantém diversidade de alvos e papéis para o planejador conjunto de duplas
+    // nunca ficar "cego" sem a opção de bater no outro oponente, dar suporte ou proteger.
+    const keepLimit = Math.max(this.profile.doublesSlotKeep, 8);
+    if (out.length <= keepLimit) return out;
+
+    const selected = [];
+    const seenCmd = new Set();
+    const tryAdd = (cand) => {
+      if (!cand || seenCmd.has(cand.command)) return;
+      seenCmd.add(cand.command);
+      selected.push(cand);
+    };
+
+    // 1. Melhor ataque para cada oponente vivo individualmente
+    for (const { slotIdx: fIdx } of foeMons) {
+      tryAdd(
+        out.find(
+          (c) => c.meta.type === 'move' && !c.meta.isStatus && c.meta.targetFoeIdx === fIdx
+        )
+      );
+    }
+    // 2. Melhor golpe de área (spread)
+    tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isSpread));
+    // 3. Melhor golpe de suporte/status/controle/Protect/redirecionamento
+    tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isProtect));
+    tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isStatus && !c.meta.isProtect));
+    // 4. Melhor troca
+    tryAdd(out.find((c) => c.meta.type === 'switch'));
+    // 5. Completa o restante pelos maiores scores
+    for (const cand of out) {
+      if (selected.length >= keepLimit) break;
+      tryAdd(cand);
+    }
+
+    return selected.slice(0, keepLimit);
   }
 
   chooseDoublesTurn(request) {
@@ -2434,10 +2621,35 @@ export class CompetitiveBattleAI {
         // Avoid double-Protect on both slots simultaneously
         if (a.meta.isProtect && b.meta.isProtect) jointScore -= 95;
 
-        // Avoid duplicate speed-control, redirection, Helping Hand or screens in the same turn
+        // Avoid duplicate speed-control, weather, terrain, hazards, redirection, Helping Hand or screens in the same turn
         if (a.meta.moveId && a.meta.moveId === b.meta.moveId) {
-          if (['tailwind', 'trickroom', 'reflect', 'lightscreen', 'auroraveil', 'wideguard', 'helpinghand', 'followme', 'ragepowder'].includes(a.meta.moveId)) {
-            jointScore -= 180;
+          if (DUPLICATE_FIELD_OR_SUPPORT_MOVES.has(a.meta.moveId)) {
+            jointScore -= 240;
+          }
+        }
+
+        // Nunca combinar Tailwind + Trick Room no mesmo turno!
+        if (
+          (a.meta.moveId === 'tailwind' && b.meta.moveId === 'trickroom') ||
+          (a.meta.moveId === 'trickroom' && b.meta.moveId === 'tailwind')
+        ) {
+          jointScore -= 360;
+        }
+
+        // Evitar dois status principais ou controle volátil duplicado no MESMO oponente
+        if (
+          typeof a.meta.targetFoeIdx === 'number' &&
+          a.meta.targetFoeIdx === b.meta.targetFoeIdx &&
+          a.meta.type === 'move' &&
+          b.meta.type === 'move'
+        ) {
+          if (MAJOR_STATUS_MOVES.has(a.meta.moveId) && MAJOR_STATUS_MOVES.has(b.meta.moveId)) {
+            jointScore -= 240;
+          } else if (
+            a.meta.moveId === b.meta.moveId &&
+            VOLATILE_SINGLE_CONTROL_MOVES.has(a.meta.moveId)
+          ) {
+            jointScore -= 240;
           }
         }
 
@@ -2494,21 +2706,78 @@ export class CompetitiveBattleAI {
         if (a.meta.hitsAlly && b.meta.isProtect) jointScore += 115;
         if (b.meta.hitsAlly && a.meta.isProtect) jointScore += 115;
 
-        // Double-target KO synergy (focus fire on a threatening foe)
-        if (
-          typeof a.meta.targetFoeIdx === 'number' &&
-          a.meta.targetFoeIdx === b.meta.targetFoeIdx &&
-          a.meta.type === 'move' &&
-          b.meta.type === 'move'
-        ) {
-          const target = foeMons.find((f) => f.slotIdx === a.meta.targetFoeIdx)?.mon;
-          if (target) {
-            const combined = (a.meta.damageFrac || 0) + (b.meta.damageFrac || 0);
-            if (a.meta.koProb < 0.7 && b.meta.koProb < 0.7 && combined >= target.hpFrac) {
-              jointScore += 48; // Focus fire converts two non-KOs into a clean KO!
-            } else if (a.meta.koProb >= 0.85 && b.meta.koProb >= 0.85 && foeMons.length > 1) {
-              jointScore -= 28; // Avoid overkill waste when another foe is alive
+        // Planejamento conjunto de dano (anti-overkill + focus fire + cobertura dividida + spread overlap)
+        const aIsAttack = a.meta.type === 'move' && !a.meta.isStatus;
+        const bIsAttack = b.meta.type === 'move' && !b.meta.isStatus;
+        if (aIsAttack && bIsAttack) {
+          if (
+            typeof a.meta.targetFoeIdx === 'number' &&
+            a.meta.targetFoeIdx === b.meta.targetFoeIdx
+          ) {
+            const target = foeMons.find((f) => f.slotIdx === a.meta.targetFoeIdx)?.mon;
+            if (target) {
+              const dmgA = a.meta.damageFrac || 0;
+              const dmgB = b.meta.damageFrac || 0;
+              const koA = a.meta.koProb || 0;
+              const koB = b.meta.koProb || 0;
+              const combined = dmgA + dmgB;
+              const aCleanKo = koA >= 0.85 || dmgA >= target.hpFrac * 1.05;
+              const bCleanKo = koB >= 0.85 || dmgB >= target.hpFrac * 1.05;
+
+              if (foeMons.length > 1 && (aCleanKo || bCleanKo)) {
+                // Evita desperdiçar dois golpes no mesmo oponente quando um já resolve sozinho
+                const aSafeKo = aCleanKo && (a.meta.outspeedsTarget || !a.meta.aiUnderKoThreat);
+                const bSafeKo = bCleanKo && (b.meta.outspeedsTarget || !b.meta.aiUnderKoThreat);
+                if (a.meta.moveId === 'fakeout' && bSafeKo) {
+                  jointScore -= 55;
+                } else if (b.meta.moveId === 'fakeout' && aSafeKo) {
+                  jointScore -= 55;
+                } else if (aSafeKo && bSafeKo) {
+                  jointScore -= 140 + Math.min(50, Math.min(dmgA, dmgB) * 50);
+                } else if (aSafeKo || bSafeKo) {
+                  const redundantDmg = aSafeKo ? dmgB : dmgA;
+                  jointScore -= 120 + Math.min(55, redundantDmg * 55);
+                } else if (aCleanKo && bCleanKo) {
+                  jointScore -= 110;
+                }
+              } else if (foeMons.length > 1 && koA >= 0.65 && koB >= 0.65) {
+                jointScore -= 100;
+              } else if (koA < 0.72 && koB < 0.72 && combined >= target.hpFrac) {
+                jointScore += 64; // Focus fire converte dois golpes não-letais em KO limpo!
+              }
             }
+          } else if (
+            foeMons.length > 1 &&
+            typeof a.meta.targetFoeIdx === 'number' &&
+            typeof b.meta.targetFoeIdx === 'number' &&
+            a.meta.targetFoeIdx !== b.meta.targetFoeIdx
+          ) {
+            // Bônus por dividir pressão entre os dois oponentes vivos
+            jointScore += 18;
+            if ((a.meta.damageFrac || 0) >= 0.45 && (b.meta.damageFrac || 0) >= 0.45) {
+              jointScore += 16;
+            }
+          } else if (foeMons.length > 1) {
+            // Sobreposição entre golpe de área (spread) e alvo único
+            const checkSpreadOverlap = (spreadSlot, singleSlot) => {
+              if (!spreadSlot.meta.isSpread || typeof singleSlot.meta.targetFoeIdx !== 'number') return 0;
+              const tIdx = singleSlot.meta.targetFoeIdx;
+              const target = foeMons.find((f) => f.slotIdx === tIdx)?.mon;
+              const spHit = spreadSlot.meta.targetDamages?.[tIdx];
+              if (!target || !spHit) return 0;
+              const spCleanKo = spHit.koProb >= 0.85 || spHit.frac >= target.hpFrac * 1.05;
+              const sgDmg = singleSlot.meta.damageFrac || 0;
+              const sgKo = singleSlot.meta.koProb || 0;
+              if (spCleanKo && (spreadSlot.meta.outspeedsTarget || !spreadSlot.meta.aiUnderKoThreat || sgKo >= 0.5)) {
+                return -115 - Math.min(40, sgDmg * 35);
+              }
+              if (spHit.koProb < 0.72 && sgKo < 0.72 && spHit.frac + sgDmg >= target.hpFrac) {
+                return 48;
+              }
+              return 0;
+            };
+            jointScore += checkSpreadOverlap(a, b);
+            jointScore += checkSpreadOverlap(b, a);
           }
         }
 

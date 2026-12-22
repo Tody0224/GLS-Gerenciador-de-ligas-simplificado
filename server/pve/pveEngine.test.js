@@ -30,7 +30,9 @@ import {
 } from './towerAugments.js';
 import {
   auditPvESetCoherence,
+  getMegaFormInfoForItem,
   isBadAutoMoveForSpecies,
+  isMegaStoneItem,
   isSpecificSinglesProtectBuild,
   NO_PROTECT_ITEMS,
 } from './pveSetRules.js';
@@ -43,7 +45,9 @@ import {
   BALANCED_POKEMON_POOL,
   formatEntryToPokePasteBlock,
   generateDailyBalancedMatchup,
+  getMegaBuildOverrideForForm,
   getMovesetVariantsForPoolEntry,
+  MEGA_BUILD_OVERRIDES,
 } from './balancedRandomTeamBuilder.js';
 import {
   advancePartyEvolutions,
@@ -2259,8 +2263,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await manager.startTowerRun({ userId: 'u-mega', format: 'singles' });
     const prof = await storage.getPvEProfile('u-mega');
     prof.towerRun.phase = 'reward_draft';
-    prof.towerRun.currentFloor = 8;
-    prof.towerRun.floorsCleared = 7;
+    prof.towerRun.currentFloor = 5;
+    prof.towerRun.floorsCleared = 4;
     prof.towerRun.coins = 250;
     prof.towerRun.chosenShopDivision = 'moves';
     prof.towerRun.routeFreeRewardClaimed = false;
@@ -3760,6 +3764,333 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(proceeded.towerRun.pendingChoices).toEqual([]);
     expect(proceeded.towerRun.pendingBranchEvolutions).toEqual([]);
     expect(proceeded.towerRun.pendingSignatureMoves).toEqual([]);
+  });
+
+  it('builds de Mega Evolução do Desafio Diário respeitam a forma Mega (stats, tipo, habilidade) e bloqueiam Trick/Acrobatics em Mega Pedra', () => {
+    // 1. Todas as 35 formas Mega do pool possuem override dedicado legal e coerente
+    expect(Object.keys(MEGA_BUILD_OVERRIDES).length).toBeGreaterThanOrEqual(35);
+
+    const raichuX = getMegaBuildOverrideForForm('Raichu-Mega-X', 'singles');
+    expect(raichuX.nature).toBe('Jolly');
+    expect(raichuX.evs).toContain('252 Atk');
+    expect(raichuX.moves).not.toContain('Thunderbolt');
+    expect(raichuX.moves).not.toContain('Nasty Plot');
+
+    const raichuY = getMegaBuildOverrideForForm('Raichu-Mega-Y', 'doubles');
+    expect(raichuY.nature).toBe('Timid');
+    expect(raichuY.moves).toContain('Thunder');
+    expect(raichuY.moves).toContain('Focus Blast');
+
+    const zardX = getMegaBuildOverrideForForm('Charizard-Mega-X', 'singles');
+    expect(zardX.nature).toBe('Jolly');
+    expect(zardX.moves).toContain('Flare Blitz');
+    expect(zardX.moves).toContain('Dragon Claw');
+
+    const zardY = getMegaBuildOverrideForForm('Charizard-Mega-Y', 'singles');
+    expect(zardY.nature).toBe('Timid');
+    expect(zardY.moves).toContain('Solar Beam');
+    expect(zardY.moves).not.toContain('Hurricane');
+
+    const lucarioZ = getMegaBuildOverrideForForm('Lucario-Mega-Z', 'singles');
+    expect(lucarioZ.nature).toBe('Timid');
+    expect(lucarioZ.moves).toContain('Aura Sphere');
+    expect(lucarioZ.moves).toContain('Flash Cannon');
+
+    const gardevoir = getMegaBuildOverrideForForm('Gardevoir-Mega', 'doubles');
+    expect(gardevoir.moves).toContain('Hyper Voice');
+
+    const heracross = getMegaBuildOverrideForForm('Heracross-Mega', 'singles');
+    expect(heracross.moves).toContain('Pin Missile');
+    expect(heracross.moves).toContain('Rock Blast');
+
+    const hawlucha = getMegaBuildOverrideForForm('Hawlucha-Mega', 'singles');
+    expect(hawlucha.moves).not.toContain('Acrobatics');
+    expect(hawlucha.moves).toContain('High Jump Kick');
+
+    const gengar = getMegaBuildOverrideForForm('Gengar-Mega', 'singles');
+    expect(gengar.moves).not.toContain('Trick');
+
+    // 2. auditPvESetCoherence rejeita Trick/Switcheroo/Bestow/Fling em Mega Pedra
+    expect(
+      auditPvESetCoherence({
+        species: 'Gengar',
+        format: 'singles',
+        item: 'Gengarite',
+        ability: 'Cursed Body',
+        nature: 'Timid',
+        moves: ['Shadow Ball', 'Sludge Wave', 'Focus Blast', 'Trick'],
+      }).some((msg) => /transferência de item/i.test(msg))
+    ).toBe(true);
+
+    // 3. Charizard-Mega-Y com Solar Beam + Blaze (pré-Mega) é reconhecido como coerente via Drought da Mega
+    expect(
+      auditPvESetCoherence({
+        species: 'Charizard',
+        format: 'singles',
+        item: 'Charizardite Y',
+        ability: 'Blaze',
+        nature: 'Timid',
+        moves: ['Fire Blast', 'Solar Beam', 'Scorching Sands', 'Focus Blast'],
+      })
+    ).toEqual([]);
+
+    // 4. Matchups reais gerados do Desafio Diário (oponente + rentals) sempre usam o moveset da Mega forma
+    let sawOpponentMega = 0;
+    let sawRentalMega = 0;
+    for (let i = 1; i <= 25; i++) {
+      for (const fmt of ['singles', 'doubles']) {
+        const matchup = generateDailyBalancedMatchup({
+          seedKey: `mega-audit-2026-12-${i}`,
+          format: fmt,
+        });
+        const aiMons = parseTeamPreviewSummary(matchup.opponentTeamPaste);
+        for (const mon of aiMons) {
+          if (!isMegaStoneItem(mon.item || '')) continue;
+          sawOpponentMega++;
+          const megaSp = getMegaFormInfoForItem(mon.species, mon.item);
+          expect(megaSp).toBeTruthy();
+          const expected = getMegaBuildOverrideForForm(megaSp.name, fmt);
+          expect(expected).toBeTruthy();
+          const issues = auditPvESetCoherence({
+            species: mon.species,
+            format: fmt,
+            item: mon.item,
+            ability: mon.ability,
+            moves: mon.moves,
+          });
+          expect(issues, `${mon.species} @ ${mon.item} (${fmt}): ${mon.moves.join(', ')}`).toEqual([]);
+          expect(mon.moves).not.toContain('Trick');
+          expect(mon.moves).not.toContain('Acrobatics');
+          for (const mv of expected.moves) {
+            expect(mon.moves, `${megaSp.name} (${fmt}) esperava ${mv}`).toContain(mv);
+          }
+        }
+        for (const opt of matchup.rentalOptions || []) {
+          const rentalMons = parseTeamPreviewSummary(opt.pokePasteText);
+          for (const mon of rentalMons) {
+            if (!isMegaStoneItem(mon.item || '')) continue;
+            sawRentalMega++;
+            const issues = auditPvESetCoherence({
+              species: mon.species,
+              format: fmt,
+              item: mon.item,
+              ability: mon.ability,
+              moves: mon.moves,
+            });
+            expect(issues, `Rental ${mon.species} @ ${mon.item} (${fmt}): ${mon.moves.join(', ')}`).toEqual([]);
+            expect(mon.moves).not.toContain('Trick');
+            expect(mon.moves).not.toContain('Acrobatics');
+          }
+        }
+      }
+    }
+    expect(sawOpponentMega).toBeGreaterThanOrEqual(45);
+    expect(sawRentalMega).toBeGreaterThanOrEqual(120);
+  });
+
+  it('IA bloqueia Tailwind/Trick Room sem sentido e planeja duplas evitando overkill, status duplicado e velocidade contraditória', () => {
+    const makeAiWithState = ({
+      difficulty = 'master',
+      trickRoom = 0,
+      aiTailwind = 0,
+      foeMons = [],
+      terrain = '',
+      gameType = 'singles',
+    }) => {
+      const ai = new CompetitiveBattleAI({ side: 'p2', difficulty });
+      ai.tracker.gameType = gameType;
+      ai.tracker.trickRoom = trickRoom;
+      ai.tracker.terrain = terrain;
+      ai.tracker.sides.p2.conditions.tailwind = aiTailwind;
+      for (const f of foeMons) {
+        const mon = ai.tracker.ensureMon('p1', f.species, f.level || 50, f.species);
+        mon.hpFrac = f.hpFrac ?? 1;
+        mon.status = f.status || '';
+        mon.volatiles = new Set(f.volatiles || []);
+        mon.revealedItem = f.item || '';
+        mon.revealedAbility = f.ability || '';
+        ai.tracker.sides.p1.active[f.slotIdx] = mon.id;
+      }
+      return ai;
+    };
+
+    const makeMon = ({ species, ident = 'p2: Test', active = true, hp = '200/200', level = 50, stats, ability = 'Pressure', item = '', moves = [] }) => ({
+      ident,
+      details: `${species}, L${level}`,
+      condition: hp,
+      active,
+      stats: stats || { atk: 140, def: 100, spa: 140, spd: 100, spe: 120 },
+      baseAbility: ability,
+      ability,
+      item,
+      moves,
+    });
+
+    // 1. Nunca usa Tailwind quando Tailwind já está ativo
+    {
+      const ai = makeAiWithState({
+        aiTailwind: 3,
+        foeMons: [{ slotIdx: 0, species: 'Garchomp' }],
+      });
+      const req = {
+        active: [{
+          moves: [
+            { move: 'Tailwind', id: 'tailwind', target: 'allySide' },
+            { move: 'Brave Bird', id: 'bravebird', target: 'normal' },
+          ],
+        }],
+        side: {
+          pokemon: [makeMon({ species: 'Corviknight', moves: ['tailwind', 'bravebird'], stats: { atk: 130, def: 125, spa: 70, spd: 105, spe: 80 } })],
+        },
+      };
+      expect(ai.chooseSinglesTurn(req)).toBe('move 2');
+    }
+
+    // 2. Nunca usa Tailwind quando Trick Room está ativo
+    {
+      const ai = makeAiWithState({
+        trickRoom: 4,
+        foeMons: [{ slotIdx: 0, species: 'Dragapult' }],
+      });
+      const req = {
+        active: [{
+          moves: [
+            { move: 'Tailwind', id: 'tailwind', target: 'allySide' },
+            { move: 'Hurricane', id: 'hurricane', target: 'normal' },
+          ],
+        }],
+        side: {
+          pokemon: [makeMon({ species: 'Tornadus', moves: ['tailwind', 'hurricane'], stats: { atk: 120, def: 90, spa: 145, spd: 100, spe: 110 } })],
+        },
+      };
+      expect(ai.chooseSinglesTurn(req)).toBe('move 2');
+    }
+
+    // 3. Nunca usa Trick Room quando os Pokémon ativos / time são rápidos
+    {
+      const ai = makeAiWithState({
+        foeMons: [
+          { slotIdx: 0, species: 'Torkoal' },
+          { slotIdx: 1, species: 'Ursaluna' },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Psychic', id: 'psychic', target: 'normal' }] },
+          { moves: [{ move: 'Trick Room', id: 'trickroom', target: 'all' }, { move: 'Moonblast', id: 'moonblast', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Dragapult', moves: ['psychic'], stats: { atk: 140, def: 95, spa: 150, spd: 95, spe: 190 } }),
+            makeMon({ species: 'Gardevoir', moves: ['trickroom', 'moonblast'], stats: { atk: 70, def: 85, spa: 165, spd: 135, spe: 155 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      expect(cmd).not.toContain('move 1');
+    }
+
+    // 4. Nunca combina Tailwind + Trick Room no mesmo turno
+    {
+      const ai = makeAiWithState({
+        foeMons: [
+          { slotIdx: 0, species: 'Garchomp' },
+          { slotIdx: 1, species: 'Incineroar' },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Tailwind', id: 'tailwind', target: 'allySide' }, { move: 'Air Slash', id: 'airslash', target: 'normal' }] },
+          { moves: [{ move: 'Trick Room', id: 'trickroom', target: 'all' }, { move: 'Psyshock', id: 'psyshock', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Tornadus', moves: ['tailwind', 'airslash'], stats: { atk: 110, def: 90, spa: 145, spd: 100, spe: 150 } }),
+            makeMon({ species: 'Slowbro', moves: ['trickroom', 'psyshock'], stats: { atk: 80, def: 130, spa: 120, spd: 100, spe: 40 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      const usesTw = /^move 1\b/.test(cmd);
+      const usesTr = /,\s*move 1\b/.test(cmd);
+      expect(usesTw && usesTr).toBe(false);
+    }
+
+    // 5. Evita dois status principais no mesmo alvo (ex.: Will-O-Wisp + Thunder Wave em Garchomp)
+    {
+      const ai = makeAiWithState({
+        foeMons: [
+          { slotIdx: 0, species: 'Garchomp' },
+          { slotIdx: 1, species: 'Tyranitar' },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Will-O-Wisp', id: 'willowisp', target: 'normal' }, { move: 'Shadow Ball', id: 'shadowball', target: 'normal' }] },
+          { moves: [{ move: 'Thunder Wave', id: 'thunderwave', target: 'normal' }, { move: 'Moonblast', id: 'moonblast', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Dragapult', moves: ['willowisp', 'shadowball'], stats: { atk: 120, def: 95, spa: 150, spd: 95, spe: 185 } }),
+            makeMon({ species: 'Grimmsnarl', ability: 'Prankster', moves: ['thunderwave', 'moonblast'], stats: { atk: 110, def: 95, spa: 120, spd: 100, spe: 80 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      expect(cmd).not.toBe('move 1 1, move 1 1');
+    }
+
+    // 6. Anti-overkill: quando ambos batem super efetivo e 1 já dá OHKO limpo em Garchomp,
+    // o parceiro NÃO deve dobrar em Garchomp e deve dividir pressão para o segundo alvo!
+    {
+      const ai = makeAiWithState({
+        foeMons: [
+          { slotIdx: 0, species: 'Garchomp', hpFrac: 1.0 },
+          { slotIdx: 1, species: 'Corviknight', hpFrac: 1.0 },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Ice Beam', id: 'icebeam', target: 'normal' }, { move: 'Thunderbolt', id: 'thunderbolt', target: 'normal' }] },
+          { moves: [{ move: 'Ice Beam', id: 'icebeam', target: 'normal' }, { move: 'Flamethrower', id: 'flamethrower', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Greninja', moves: ['icebeam', 'thunderbolt'], stats: { atk: 100, def: 85, spa: 170, spd: 90, spe: 190 } }),
+            makeMon({ species: 'Ninetales-Alola', moves: ['icebeam', 'flamethrower'], stats: { atk: 80, def: 95, spa: 165, spd: 120, spe: 175 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      const [partA, partB] = cmd.split(',').map((s) => s.trim());
+      const targetA = partA.endsWith(' 1') ? 1 : partA.endsWith(' 2') ? 2 : null;
+      const targetB = partB.endsWith(' 1') ? 1 : partB.endsWith(' 2') ? 2 : null;
+      expect(targetA === 1 && targetB === 1).toBe(false);
+    }
+
+    // 7. Focus fire legítimo: quando nenhum golpe mata sozinho, mas os dois juntos garantem KO, deve focar!
+    {
+      const ai = makeAiWithState({
+        foeMons: [
+          { slotIdx: 0, species: 'Incineroar', hpFrac: 0.78 },
+          { slotIdx: 1, species: 'Amoonguss', hpFrac: 1.0 },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Water Pulse', id: 'waterpulse', target: 'normal' }] },
+          { moves: [{ move: 'Water Pulse', id: 'waterpulse', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Swampert', moves: ['waterpulse'], stats: { atk: 100, def: 110, spa: 115, spd: 110, spe: 80 } }),
+            makeMon({ species: 'Empoleon', moves: ['waterpulse'], stats: { atk: 100, def: 110, spa: 120, spd: 120, spe: 80 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      expect(cmd).toBe('move 1 1, move 1 1');
+    }
   });
 });
 

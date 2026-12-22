@@ -170,7 +170,7 @@ export const PvEPage: React.FC = () => {
               : 'text-[#8793A1] hover:text-[#F0F2F5] border border-transparent'
           }`}
         >
-          Torre Roguelike
+          Torre
         </button>
       </div>
     </div>
@@ -207,13 +207,13 @@ export const PvEPage: React.FC = () => {
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.08em] text-[#38C8E8]">
                 <Shield className="w-3.5 h-3.5" />
-                <span>Arena PvE · Motor Showdown Local</span>
+                <span>Arena PvE</span>
               </div>
               <h1
                 className="text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight"
                 style={{ fontFamily: 'Space Grotesk, sans-serif' }}
               >
-                Desafios Diários & Torre Roguelike
+                Desafio Diário & Torre
               </h1>
             </div>
 

@@ -140,7 +140,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                   )}
                 </div>
                 <div className="text-[11px] text-[#8793A1]">
-                  Novas equipes todo dia à meia-noite
+                  Novas equipes à meia-noite
                 </div>
               </div>
             </div>
@@ -151,12 +151,12 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                 <div className="flex items-center gap-2 text-emerald-300 font-semibold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    Desafio de hoje concluído ({shortFormatLabel}) · você pode jogar novamente para treinar.
+                    Concluído ({shortFormatLabel}) · jogue de novo para treinar.
                   </span>
                 </div>
                 {todayEntry.bestTurns && (
                   <span className="font-mono text-[11px] text-emerald-200/80 tabular-nums">
-                    Melhor vitória: {todayEntry.bestTurns} turnos · {todayEntry.bestRemainingPokemon ?? 0} restantes
+                    Melhor: {todayEntry.bestTurns} turnos · {todayEntry.bestRemainingPokemon ?? 0} restantes
                   </span>
                 )}
               </div>
@@ -166,9 +166,9 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-                  Elenco do Oponente · <span className="text-[#F0F2F5]">{challenge.opponentName}</span>
+                  Oponente · <span className="text-[#F0F2F5]">{challenge.opponentName}</span>
                 </div>
-                <span className="text-[11px] font-mono text-[#6E7C8C]">Aleatório Balanceado</span>
+                <span className="text-[11px] font-mono text-[#6E7C8C]">Aleatório</span>
               </div>
               <PvEPokemonStrip pokemon={challenge.opponentPreview} />
             </div>
@@ -178,11 +178,10 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
-                    Escolha sua Equipe Emprestada (3 opções exclusivas da sua conta hoje)
+                    Sua Equipe (3 opções)
                   </h3>
                   <p className="text-[11px] text-[#6E7C8C] mt-0.5">
-                    3 opções aleatórias sorteadas individualmente para a sua conta hoje em{' '}
-                    {shortFormatLabel}, com builds individuais coerentes e equilibradas.
+                    Sorteadas hoje para {shortFormatLabel}.
                   </p>
                 </div>
 
@@ -252,7 +251,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               {/* Ação principal */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                 <span className="text-xs text-[#8793A1]">
-                  A batalha abre diretamente na arena Pokémon Showdown.
+                  Abre direto na arena Showdown.
                 </span>
 
                 <button

@@ -553,14 +553,13 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
               {resultSummary.mode === 'tower' && resultSummary.tower?.towerCompleted && (
                 <div className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-400">
                   <Trophy className="w-4 h-4" />
-                  <span>Torre Roguelike conquistada por completo!</span>
+                  <span>Torre concluída!</span>
                 </div>
               )}
 
               {resultSummary.mode === 'tower' && !resultSummary.playerWon && (
                 <div className="text-xs text-red-300">
-                  Sua escalada terminou no Andar {resultSummary.tower?.floorNumber ?? 1}.
-                  Inicie uma nova run na Torre Roguelike!
+                  Fim no Andar {resultSummary.tower?.floorNumber ?? 1}. Inicie outra escalada!
                 </div>
               )}
 
@@ -935,8 +934,8 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                 </h3>
                 <p className="text-xs text-[#8793A1] leading-relaxed">
                   {session.mode === 'tower'
-                    ? 'Sair agora conta como derrota e encerra a escalada atual da Torre Roguelike.'
-                    : 'Sair agora encerra esta partida por desistência. Você poderá iniciar uma nova batalha quando quiser.'}
+                    ? 'Sair agora conta como derrota e encerra a escalada.'
+                    : 'Sair agora encerra esta partida por desistência.'}
                 </p>
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button

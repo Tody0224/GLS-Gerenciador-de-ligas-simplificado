@@ -437,6 +437,26 @@ export function isMoveCoherentForAutoSet(moveIdOrName, { species, format = 'sing
   return true;
 }
 
+const ITEM_TRANSFER_MOVE_IDS = new Set(['trick', 'switcheroo', 'bestow', 'fling']);
+
+export function getMegaFormInfoForItem(species, itemName) {
+  const itemObj = Dex.items.get(String(itemName || '').trim());
+  if (!itemObj?.exists || !itemObj.megaStone || typeof itemObj.megaStone !== 'object') return null;
+  const baseSp = Dex.species.get(species || '');
+  if (!baseSp?.exists) return null;
+  const targetName =
+    itemObj.megaStone[baseSp.name] ||
+    Object.entries(itemObj.megaStone).find(([k]) => Dex.toID(k) === baseSp.id)?.[1];
+  if (!targetName) return null;
+  const megaSp = Dex.species.get(targetName);
+  return megaSp?.exists ? megaSp : null;
+}
+
+export function isMegaStoneItem(itemName) {
+  const itemObj = Dex.items.get(String(itemName || '').trim());
+  return Boolean(itemObj?.exists && itemObj.megaStone && typeof itemObj.megaStone === 'object');
+}
+
 /**
  * Verifica se um item é 100% compatível com a espécie, habilidade e golpes do Pokémon.
  */
@@ -445,11 +465,18 @@ export function isItemCompatibleWithSet(itemName, { species, ability = '', moves
   if (!item) return true;
 
   const sp = Dex.species.get(species || '');
+  const megaSp = getMegaFormInfoForItem(species, item);
+  const effectiveAbility = megaSp?.abilities?.[0] || ability;
   const moveObjs = (moves || []).map((m) => Dex.moves.get(m)).filter((m) => m && m.exists);
   const moveIds = new Set(moveObjs.map((m) => m.id));
   const hasStatus = moveObjs.some((m) => m.category === 'Status');
   const hasBerry = isBerryItem(item);
   const hasConsumable = isConsumableItem(item);
+
+  // Mega Pedras não podem ser trocadas, doadas nem arremessadas
+  if (isMegaStoneItem(item) && moveObjs.some((m) => ITEM_TRANSFER_MOVE_IDS.has(m.id))) {
+    return false;
+  }
 
   // Golpes que exigem Berry, consumível ou Power Herb
   if ((moveIds.has('belch') || moveIds.has('stuffcheeks') || moveIds.has('naturalgift')) && !hasBerry) {
@@ -464,11 +491,19 @@ export function isItemCompatibleWithSet(itemName, { species, ability = '', moves
   ) {
     return false;
   }
-  const hasSun = ability === 'Drought' || ability === 'Orichalcum Pulse' || moveIds.has('sunnyday');
+  const hasSun =
+    ability === 'Drought' ||
+    ability === 'Orichalcum Pulse' ||
+    effectiveAbility === 'Drought' ||
+    effectiveAbility === 'Orichalcum Pulse' ||
+    moveIds.has('sunnyday');
   if ((moveIds.has('solarbeam') || moveIds.has('solarblade')) && !hasSun && item !== 'Power Herb') {
     return false;
   }
-  const hasRain = ability === 'Drizzle' || moveIds.has('raindance');
+  const hasRain =
+    ability === 'Drizzle' ||
+    effectiveAbility === 'Drizzle' ||
+    moveIds.has('raindance');
   if (moveIds.has('electroshot') && !hasRain && item !== 'Power Herb') {
     return false;
   }
@@ -576,8 +611,25 @@ export function auditPvESetCoherence({ species, format = 'singles', item = '', a
     issues.push('Spit Up/Swallow sem Stockpile');
   }
 
-  const hasSun = ability === 'Drought' || ability === 'Orichalcum Pulse' || moveIds.has('sunnyday');
-  const hasRain = ability === 'Drizzle' || moveIds.has('raindance');
+  if (isMegaStoneItem(item)) {
+    const badTransfer = moveObjs.filter((m) => ITEM_TRANSFER_MOVE_IDS.has(m.id));
+    if (badTransfer.length > 0) {
+      issues.push(`${item} com golpe de transferência de item: ${badTransfer.map((m) => m.name).join(', ')}`);
+    }
+  }
+
+  const megaSp = getMegaFormInfoForItem(species, item);
+  const effectiveAbility = megaSp?.abilities?.[0] || ability;
+  const hasSun =
+    ability === 'Drought' ||
+    ability === 'Orichalcum Pulse' ||
+    effectiveAbility === 'Drought' ||
+    effectiveAbility === 'Orichalcum Pulse' ||
+    moveIds.has('sunnyday');
+  const hasRain =
+    ability === 'Drizzle' ||
+    effectiveAbility === 'Drizzle' ||
+    moveIds.has('raindance');
   if ((moveIds.has('solarbeam') || moveIds.has('solarblade')) && !hasSun && item !== 'Power Herb') {
     issues.push('Solar Beam/Blade sem Sol ou Power Herb');
   }

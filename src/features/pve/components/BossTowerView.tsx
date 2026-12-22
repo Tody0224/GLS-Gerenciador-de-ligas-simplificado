@@ -483,17 +483,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               <div className="space-y-0.5">
                 <div className="text-sm font-bold text-[#F0F2F5]">
                   {isVictory
-                    ? 'Torre Roguelike Conquistada!'
+                    ? 'Torre Conquistada!'
                     : `Escalada encerrada no Andar ${activeRun.currentFloor}`}
                 </div>
                 <div className="text-xs text-[#C3CCD6]">
-                  Você venceu{' '}
                   <span className="font-mono font-semibold text-[#F0F2F5]">
                     {activeRun.floorsCleared}/{totalFloors}
                   </span>{' '}
-                  andares em {activeRun.formatLabel}
-                  {activeRun.towerMode === 'augments' ? ' · Modo Augments' : ''} · Consulte seu
-                  time completo na aba <strong className="text-[#38C8E8]">Time</strong>.
+                  andares vencidos · {activeRun.formatLabel}
+                  {activeRun.towerMode === 'augments' ? ' · Augments' : ''}
                 </div>
               </div>
             </div>
@@ -540,7 +538,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <div
                   className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#080B10] p-0.5"
                   role="tablist"
-                  aria-label="Modo da Torre Roguelike"
+                  aria-label="Modo da Torre"
                 >
                   <button
                     type="button"
@@ -580,7 +578,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <div
                   className="inline-grid grid-cols-2 border border-[#28313C] rounded bg-[#080B10] p-0.5"
                   role="tablist"
-                  aria-label="Formato da Torre Roguelike"
+                  aria-label="Formato da Torre"
                 >
                   <button
                     type="button"
@@ -639,15 +637,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                             ? 'Nova Torre Augments'
                             : 'Iniciar Torre Augments'
                           : isEndedRun
-                            ? 'Nova Escalada Roguelike'
-                            : 'Iniciar Escalada Roguelike'}
+                            ? 'Nova Escalada'
+                            : 'Iniciar Escalada'}
                     </span>
                   </>
                 )}
               </button>
               {isSavesFull && (
                 <span className="text-[11px] text-amber-300">
-                  Apague um dos {maxSaves} saves abaixo para iniciar uma nova run.
+                  Apague 1 save para iniciar outra escalada.
                 </span>
               )}
             </div>
@@ -657,10 +655,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <div className="border-t border-[#222B36] pt-3 flex items-start gap-2.5 text-xs">
               <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
               <p className="text-[#9BA7B6] leading-relaxed">
-                <strong className="text-[#F0F2F5]">Modo Augments:</strong> escolha 1 de 3 cartas
-                com reroll individual gratuito nos andares{' '}
-                <span className="font-mono text-amber-300">1, 5 e 10</span>. Chefes marco (andares
-                5, 10 e 15) também recebem Augments visíveis antes da luta.
+                <strong className="text-[#F0F2F5]">Augments:</strong> 1 de 3 cartas nos andares{' '}
+                <span className="font-mono text-amber-300">1, 5 e 10</span>. Chefes marco também
+                usam Augments.
               </p>
             </div>
           )}
@@ -669,29 +666,21 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         {/* 3 regras-chave compactas */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">1. Draft Inicial 4 de 6 Base</div>
+            <div className="text-xs font-semibold text-[#F0F2F5]">1. Draft Inicial</div>
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Escolha 4 entre 6 Pokémon Base sorteados para você. A subida começa 4v4, vai para 5v5
-              no Andar 2 e chega a 6v6 no Andar 3.
+              Escolha 4 de 6 iniciais. Começa 4v4, vai a 5v5 no Andar 2 e 6v6 no Andar 3.
             </p>
           </div>
           <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">
-              2. Evolução Opcional &amp; Ramificações
-            </div>
+            <div className="text-xs font-semibold text-[#F0F2F5]">2. Evoluções</div>
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Após cada vitória você escolhe se evolui cada Pokémon elegível ou mantém a forma atual.
-              A partir do Andar 10, todos os inimigos entram 100% evoluídos.
+              Evolua ao vencer ou mantenha a forma. No Andar 10+, todos os inimigos são finais.
             </p>
           </div>
           <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">
-              3. Melhorias por Vitória &amp; Rota
-            </div>
+            <div className="text-xs font-semibold text-[#F0F2F5]">3. Melhorias</div>
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Cada vitória libera abas separadas para ajustar seu time: até 3 itens, 3 golpes e 3
-              habilidades por andar (com 1 melhoria grátis da rota escolhida), além de +1
-              recrutamento sem Terastallization.
+              Por vitória: até 3 itens, 3 golpes, 3 habilidades e +1 Pokémon (sem Tera).
             </p>
           </div>
         </div>
@@ -705,15 +694,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 Saves da Torre ({savesCount}/{maxSaves})
               </span>
             </div>
-            <span className="text-[11px] text-[#8793A1]">
-              Seu progresso salva automaticamente (inclusive runs de outros dias).
-            </span>
+            <span className="text-[11px] text-[#8793A1]">Salvo automaticamente na conta.</span>
           </div>
 
           {savedRuns.length === 0 ? (
             <div className="rounded border border-dashed border-[#28313C] bg-[#0B0E14]/70 px-4 py-3 text-xs text-[#6E7C8C]">
-              Nenhum save em andamento. Ao iniciar uma escalada, ela fica salva na sua conta caso
-              feche o site e volte depois (até {maxSaves} saves simultâneos).
+              Nenhum save em andamento (limite de {maxSaves}).
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -848,22 +834,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 · {activeRun.floorsCleared}/{totalFloors} andares · {activeRun.formatLabel}
               </span>
             ) : (
-              <span className="text-[#38C8E8]">
-                TORRE ROGUELIKE DIÁRIA · RANDOM SELETIVO &amp; EVOLUÇÃO
-              </span>
+              <span className="text-[#38C8E8]">TORRE DIÁRIA · 15 ANDARES</span>
             )
           }
           title={
             isEndedRun
               ? isVictory
-                ? 'Torre Roguelike Conquistada!'
-                : 'Resumo da Escalada & Nova Tentativa'
-              : 'Suba a Torre do Dia evoluindo sua equipe do zero'
+                ? 'Torre Conquistada!'
+                : 'Escalada Encerrada'
+              : 'Torre do Dia'
           }
           subtitle={
             isEndedRun
-              ? 'Veja seu mapa final e equipe anterior na aba Time, ou inicie uma nova subida.'
-              : 'Escolha 4 de 6 Pokémon Base sorteados para sua conta. Chefes e rotas renovam todos os dias.'
+              ? 'Confira seu time final ou comece outra subida.'
+              : 'Escolha 4 de 6 iniciais e enfrente 15 andares. Rotas renovam todo dia.'
           }
           progressPercent={
             isEndedRun && activeRun
@@ -910,18 +894,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               />
             </main>
           ) : hasEndedMap && activeRun ? (
-            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start tall:items-stretch min-w-0">
-              <div className="order-2 xl:order-1 min-w-0 tall:h-full">
-                <TowerRouteMap
-                  mapNodes={activeRun.mapNodes || []}
-                  currentFloor={activeRun.currentFloor}
-                  totalFloors={activeRun.totalFloors}
-                  floorsCleared={activeRun.floorsCleared}
-                  isVictory={isVictory}
-                  isDefeated={!isVictory}
-                  compactOnMobile={false}
-                  variant="detailed"
-                />
+            <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0">
+              <div className="order-2 xl:order-1 min-w-0 xl:relative">
+                <div className="xl:absolute xl:inset-0 min-w-0">
+                  <TowerRouteMap
+                    mapNodes={activeRun.mapNodes || []}
+                    currentFloor={activeRun.currentFloor}
+                    totalFloors={activeRun.totalFloors}
+                    floorsCleared={activeRun.floorsCleared}
+                    isVictory={isVictory}
+                    isDefeated={!isVictory}
+                    compactOnMobile={false}
+                    variant="detailed"
+                  />
+                </div>
               </div>
               <div className="order-1 xl:order-2 min-w-0">{newRunPanel}</div>
             </main>
@@ -1040,11 +1026,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               )}
             </>
           }
-          title={`Escolha ${starterTarget} de ${poolSize} Pokémon Base para iniciar`}
+          title={`Escolha ${starterTarget} de ${poolSize} iniciais`}
           subtitle={
             activeRun.towerMode === 'augments'
-              ? `Pool sorteado aleatoriamente para a sua conta. Após confirmar seus ${starterTarget} iniciais, você escolherá seu 1º Augment antes da batalha do Andar 1.`
-              : `Pool sorteado aleatoriamente para a sua conta. Seus ${starterTarget} escolhidos começam no Andar 1 (4v4) e você escolhe se quer evoluí-los após vencer andares.`
+              ? 'Depois escolha seu 1º Augment.'
+              : 'Você começa 4v4 no Andar 1.'
           }
           progressPercent={Math.round((selectedStarterIds.length / Math.max(1, starterTarget)) * 100)}
           savesCount={savesCount}
@@ -1081,9 +1067,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <span className="text-[#8793A1]">
                   {isComplete
                     ? activeRun.towerMode === 'augments'
-                      ? 'Equipe inicial pronta! Confirme para escolher seu 1º Augment no Andar 1.'
-                      : 'Equipe inicial pronta! Confirme para entrar no Andar 1.'
-                    : `Selecione mais ${starterTarget - selectedStarterIds.length} Pokémon.`}
+                      ? 'Pronto! Confirme para escolher seu Augment.'
+                      : 'Pronto! Confirme para ir ao Andar 1.'
+                    : `Faltam ${starterTarget - selectedStarterIds.length}.`}
                 </span>
               </div>
 
@@ -1819,7 +1805,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 <span>Alteração de EVs &amp; Natureza</span>
               </div>
               <p className="text-xs text-[#8793A1]">
-                Ajuste gratuitamente o kit de EVs e a natureza de qualquer Pokémon da equipe. Todos os IVs permanecem maximizados (31 em tudo).
+                Troque EVs e natureza de graça. IVs sempre 31.
               </p>
             </div>
             <TowerEvKitManager
@@ -1832,24 +1818,26 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </main>
         ) : (
           <main
-            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start tall:items-stretch min-w-0"
+            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
             data-testid="tower-focused-combat-view"
           >
-            <div className="order-2 xl:order-1 min-w-0 tall:h-full">
-              <TowerRouteMap
-                mapNodes={mapNodes}
-                currentFloor={activeRun.currentFloor}
-                totalFloors={activeRun.totalFloors}
-                floorsCleared={activeRun.floorsCleared}
-                enemyOptions={enemyOptions}
-                selectedDivision={selectedShopDivision}
-                onSelectTier={onSelectEnemy}
-                interactive
-                variant="detailed"
-              />
+            <div className="order-2 xl:order-1 min-w-0 xl:relative">
+              <div className="xl:absolute xl:inset-0 min-w-0">
+                <TowerRouteMap
+                  mapNodes={mapNodes}
+                  currentFloor={activeRun.currentFloor}
+                  totalFloors={activeRun.totalFloors}
+                  floorsCleared={activeRun.floorsCleared}
+                  enemyOptions={enemyOptions}
+                  selectedDivision={selectedShopDivision}
+                  onSelectTier={onSelectEnemy}
+                  interactive
+                  variant="detailed"
+                />
+              </div>
             </div>
 
-            <div className="order-1 xl:order-2 min-w-0 tall:h-full">
+            <div className="order-1 xl:order-2 min-w-0">
               <TowerEnemyPicker
                 floor={activeRun.currentFloor}
                 totalFloors={activeRun.totalFloors}

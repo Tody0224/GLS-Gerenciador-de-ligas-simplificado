@@ -1928,27 +1928,207 @@ const MEGA_STONES_BY_SPECIES_KEY = (() => {
   return map;
 })();
 
+export const MEGA_BUILD_OVERRIDES = {
+  'Lucario-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Meteor Mash', 'Extreme Speed', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Meteor Mash', 'Bullet Punch', 'Swords Dance'] },
+  },
+  'Lucario-Mega-Z': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Aura Sphere', 'Flash Cannon', 'Dark Pulse', 'Nasty Plot'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Aura Sphere', 'Flash Cannon', 'Vacuum Wave', 'Nasty Plot'] },
+  },
+  'Scizor-Mega': {
+    role: 'physical',
+    singles: { evs: '248 HP / 252 Atk / 8 SpD', nature: 'Adamant', moves: ['Bullet Punch', 'U-turn', 'Close Combat', 'Swords Dance'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Bullet Punch', 'Bug Bite', 'Close Combat', 'Swords Dance'] },
+  },
+  'Heracross-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Pin Missile', 'Rock Blast', 'Close Combat', 'Bullet Seed'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Pin Missile', 'Rock Blast', 'Close Combat', 'Bullet Seed'] },
+  },
+  'Staraptor-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'U-turn', 'Double-Edge'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'U-turn', 'Tailwind'] },
+  },
+  'Gallade-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Sacred Sword', 'Psycho Cut', 'Knock Off', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Sacred Sword', 'Psycho Cut', 'Wide Guard', 'Knock Off'] },
+  },
+  'Gardevoir-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Hyper Voice', 'Psyshock', 'Mystical Fire', 'Calm Mind'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Hyper Voice', 'Psychic', 'Mystical Fire', 'Trick Room'] },
+  },
+  'Chandelure-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Shadow Ball', 'Fire Blast', 'Energy Ball', 'Calm Mind'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Heat Wave', 'Shadow Ball', 'Energy Ball', 'Trick Room'] },
+  },
+  'Gengar-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Shadow Ball', 'Sludge Wave', 'Focus Blast', 'Nasty Plot'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Shadow Ball', 'Sludge Bomb', 'Icy Wind', 'Taunt'] },
+  },
+  'Slowbro-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 Def / 4 SpA', nature: 'Bold', moves: ['Scald', 'Psychic Noise', 'Calm Mind', 'Slack Off'] },
+    doubles: { evs: '252 HP / 4 Def / 252 SpA', nature: 'Quiet', moves: ['Scald', 'Psychic', 'Flamethrower', 'Trick Room'] },
+  },
+  'Raichu-Mega-X': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Wild Charge', 'Play Rough', 'Trailblaze', 'Knock Off'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Fake Out', 'Wild Charge', 'Play Rough', 'Knock Off'] },
+  },
+  'Raichu-Mega-Y': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Thunder', 'Focus Blast', 'Surf', 'Nasty Plot'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Fake Out', 'Thunder', 'Focus Blast', 'Volt Switch'] },
+  },
+  'Sableye-Mega': {
+    role: 'support',
+    singles: { evs: '252 HP / 4 Def / 252 SpD', nature: 'Careful', moves: ['Knock Off', 'Will-O-Wisp', 'Recover', 'Encore'] },
+    doubles: { evs: '252 HP / 4 Def / 252 SpD', nature: 'Careful', moves: ['Fake Out', 'Knock Off', 'Will-O-Wisp', 'Recover'] },
+  },
+  'Clefable-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Flamethrower', 'Calm Mind', 'Moonlight'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Flamethrower', 'Follow Me', 'Moonlight'] },
+  },
+  'Garchomp-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Earthquake', 'Scale Shot', 'Fire Fang', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Swords Dance'] },
+  },
+  'Garchomp-Mega-Z': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Draco Meteor', 'Earth Power', 'Fire Blast', 'Stealth Rock'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Draco Meteor', 'Earth Power', 'Fire Blast', 'Dragon Pulse'] },
+  },
+  'Dragonite-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Draco Meteor', 'Hurricane', 'Fire Blast', 'Roost'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Draco Meteor', 'Heat Wave', 'Hurricane', 'Tailwind'] },
+  },
+  'Metagross-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Meteor Mash', 'Psychic Fangs', 'Ice Punch', 'Bullet Punch'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Meteor Mash', 'Psychic Fangs', 'Ice Punch', 'Bullet Punch'] },
+  },
+  'Tyranitar-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Stone Edge', 'Knock Off', 'Earthquake', 'Dragon Dance'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Rock Slide', 'Knock Off', 'Low Kick', 'Dragon Dance'] },
+  },
+  'Baxcalibur-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Icicle Spear', 'Glaive Rush', 'Earthquake', 'Dragon Dance'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Icicle Crash', 'Glaive Rush', 'Ice Shard', 'High Horsepower'] },
+  },
+  'Excadrill-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Earthquake', 'Iron Head', 'Rock Slide', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['High Horsepower', 'Iron Head', 'Rock Slide', 'Swords Dance'] },
+  },
+  'Blaziken-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Flare Blitz', 'Close Combat', 'Knock Off', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Flare Blitz', 'Close Combat', 'Thunder Punch', 'Swords Dance'] },
+  },
+  'Feraligatr-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Liquidation', 'Body Slam', 'Ice Punch', 'Dragon Dance'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'Body Slam', 'Ice Punch', 'Dragon Dance'] },
+  },
+  'Hawlucha-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['High Jump Kick', 'Brave Bird', 'Swords Dance', 'Encore'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['High Jump Kick', 'Brave Bird', 'Taunt', 'Encore'] },
+  },
+  'Greninja-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Hydro Pump', 'Dark Pulse', 'Ice Beam', 'Sludge Wave'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Surf', 'Dark Pulse', 'Ice Beam', 'Taunt'] },
+  },
+  'Charizard-Mega-X': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Flare Blitz', 'Dragon Claw', 'Earthquake', 'Dragon Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Flare Blitz', 'Dragon Claw', 'Thunder Punch', 'Dragon Dance'] },
+  },
+  'Charizard-Mega-Y': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Fire Blast', 'Solar Beam', 'Scorching Sands', 'Focus Blast'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Heat Wave', 'Solar Beam', 'Scorching Sands', 'Will-O-Wisp'] },
+  },
+  'Venusaur-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Giga Drain', 'Sludge Bomb', 'Earth Power', 'Synthesis'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Giga Drain', 'Sludge Bomb', 'Earth Power', 'Sleep Powder'] },
+  },
+  'Glimmora-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Power Gem', 'Sludge Wave', 'Earth Power', 'Energy Ball'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Power Gem', 'Sludge Bomb', 'Earth Power', 'Mortal Spin'] },
+  },
+  'Delphox-Mega': {
+    role: 'special',
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Fire Blast', 'Psychic', 'Dazzling Gleam', 'Nasty Plot'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Heat Wave', 'Psychic', 'Dazzling Gleam', 'Nasty Plot'] },
+  },
+  'Dragalge-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Draco Meteor', 'Sludge Wave', 'Focus Blast', 'Flip Turn'] },
+    doubles: { evs: '252 HP / 4 Def / 252 SpA', nature: 'Quiet', moves: ['Draco Meteor', 'Sludge Bomb', 'Focus Blast', 'Flip Turn'] },
+  },
+  'Skarmory-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Swords Dance', 'Roost'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Tailwind', 'Swords Dance'] },
+  },
+  'Swampert-Mega': {
+    role: 'physical',
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Liquidation', 'Earthquake', 'Ice Punch', 'Flip Turn'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'Earthquake', 'Ice Punch', 'Rain Dance'] },
+  },
+  'Chesnaught-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 Def / 4 Atk', nature: 'Impish', moves: ['Body Press', 'Wood Hammer', 'Iron Defense', 'Synthesis'] },
+    doubles: { evs: '252 HP / 252 Def / 4 Atk', nature: 'Impish', moves: ['Drain Punch', 'Wood Hammer', 'Bulk Up', 'Wide Guard'] },
+  },
+  'Scrafty-Mega': {
+    role: 'bulky',
+    singles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Drain Punch', 'Knock Off', 'Iron Head', 'Bulk Up'] },
+    doubles: { evs: '252 HP / 4 Atk / 252 SpD', nature: 'Careful', moves: ['Fake Out', 'Drain Punch', 'Knock Off', 'Snarl'] },
+  },
+};
+
+export function getMegaBuildOverrideForForm(megaFormSpecies, format = 'singles') {
+  const override = MEGA_BUILD_OVERRIDES[megaFormSpecies];
+  if (!override) return null;
+  const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
+  const fmtBuild = override[normalizedFormat] || override.singles;
+  if (!fmtBuild) return null;
+  return {
+    role: override.role || 'physical',
+    evs: fmtBuild.evs,
+    nature: fmtBuild.nature,
+    moves: [...fmtBuild.moves],
+  };
+}
+
 function getMegaStoneOptionsForSpecies(species) {
   return MEGA_STONES_BY_SPECIES_KEY.get(Dex.toID(species)) || [];
 }
 
-function pickBestMegaStoneForBuild(entry, build, rng) {
+function pickBestMegaOptionForSpecies(entry, rng) {
   const options = getMegaStoneOptionsForSpecies(entry.species);
   if (options.length === 0) return null;
-  if (options.length === 1) return options[0].stoneName;
-  const bias = inferBuildAttackBias({
-    species: entry.species,
-    nature: build?.nature,
-    evs: build?.evs,
-    moves: build?.moves || [],
-  });
-  if (bias === 'physical') {
-    return [...options].sort((a, b) => b.atk - a.atk)[0].stoneName;
-  }
-  if (bias === 'special') {
-    return [...options].sort((a, b) => b.spa - a.spa)[0].stoneName;
-  }
-  return options[Math.floor(rng() * options.length)]?.stoneName || options[0].stoneName;
+  if (options.length === 1) return options[0];
+  return options[Math.floor(rng() * options.length)] || options[0];
 }
 
 function getRoleQuotaForFormat(format) {
@@ -2028,20 +2208,17 @@ function pickBalancedSingleTeam({
 
   // Garante exatamente 1 Mega Pedra compatível no time quando guaranteeMega estiver ativo
   let megaHolderIdx = -1;
-  let megaStoneName = null;
+  let megaOption = null;
   if (guaranteeMega) {
     const eligibleIndices = picked
       .map((entry, idx) => (getMegaStoneOptionsForSpecies(entry.species).length > 0 ? idx : -1))
       .filter((idx) => idx >= 0);
     if (eligibleIndices.length > 0) {
       megaHolderIdx = eligibleIndices[Math.floor(rng() * eligibleIndices.length)];
-      megaStoneName = pickBestMegaStoneForBuild(
-        picked[megaHolderIdx],
-        chosenRawBuilds[megaHolderIdx],
-        rng
-      );
+      megaOption = pickBestMegaOptionForSpecies(picked[megaHolderIdx], rng);
     }
   }
+  const megaStoneName = megaOption?.stoneName || null;
 
   const usedItems = new Set();
   if (megaStoneName) {
@@ -2049,22 +2226,34 @@ function pickBalancedSingleTeam({
   }
 
   const blocks = picked.map((entry, idx) => {
-    const rawBuild = chosenRawBuilds[idx];
-    const chosenItem =
-      idx === megaHolderIdx && megaStoneName
-        ? megaStoneName
-        : pickUniqueItemForBuild(entry, rawBuild, usedItems);
+    const isMegaHolder = idx === megaHolderIdx && Boolean(megaOption);
+    const megaOverride = isMegaHolder
+      ? getMegaBuildOverrideForForm(megaOption.megaFormSpecies, format)
+      : null;
+    const baseRawBuild = chosenRawBuilds[idx];
+    const effectiveBuild = megaOverride
+      ? {
+          ...baseRawBuild,
+          evs: megaOverride.evs,
+          nature: megaOverride.nature,
+          moves: megaOverride.moves,
+        }
+      : baseRawBuild;
+    const effectiveRole = megaOverride?.role || entry.role || 'physical';
+    const chosenItem = isMegaHolder
+      ? megaStoneName
+      : pickUniqueItemForBuild(entry, effectiveBuild, usedItems);
     const chosenBuild = {
-      ...rawBuild,
+      ...effectiveBuild,
       moves: enforceFormatProtectAndSupportMoves({
         species: entry.species,
-        role: entry.role || 'physical',
+        role: effectiveRole,
         format,
         item: chosenItem,
-        ability: rawBuild.ability,
-        nature: rawBuild.nature,
-        evs: rawBuild.evs,
-        moves: rawBuild.moves,
+        ability: effectiveBuild.ability,
+        nature: effectiveBuild.nature,
+        evs: effectiveBuild.evs,
+        moves: effectiveBuild.moves,
         legalMoveIds: getLearnsetMoveIdsForSpecies(entry.species),
         forbidProtect,
       }),

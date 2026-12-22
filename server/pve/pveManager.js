@@ -1379,7 +1379,7 @@ export class PvEManager {
 
   async startTowerRun({ userId, format = 'singles', towerMode = 'classic' }) {
     if (!userId) {
-      throw new Error('Sessão inválida para iniciar a Torre Roguelike.');
+      throw new Error('Sessão inválida para iniciar a Torre.');
     }
 
     const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
@@ -1478,7 +1478,7 @@ export class PvEManager {
       (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
     const run = profile.towerRun ? { ...profile.towerRun } : null;
     if (!run) {
-      throw new Error('Nenhuma escalada ativa na Torre Roguelike.');
+      throw new Error('Nenhuma escalada ativa na Torre.');
     }
     if (run.phase !== 'drafting_starter' && run.phase !== 'reward_draft') {
       throw new Error('Não há escolha de Pokémon pendente nesta etapa.');
@@ -1967,7 +1967,7 @@ export class PvEManager {
       (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
     const run = profile.towerRun ? { ...profile.towerRun } : null;
     if (!run) {
-      throw new Error('Nenhuma escalada ativa na Torre Roguelike.');
+      throw new Error('Nenhuma escalada ativa na Torre.');
     }
 
     const todayDateKey = getTodayDateKey();
@@ -2139,7 +2139,7 @@ export class PvEManager {
       (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
     const run = profile.towerRun ? { ...profile.towerRun } : null;
     if (!run || !['reward_draft', 'ready', 'augment_draft'].includes(run.phase)) {
-      throw new Error('Nenhuma escalada ativa na Torre Roguelike.');
+      throw new Error('Nenhuma escalada ativa na Torre.');
     }
 
     const idx = Number(partyIndex);
@@ -3393,7 +3393,7 @@ export class PvEManager {
         throw new Error(
           run?.phase === 'augment_draft'
             ? 'Escolha seu Augment antes de iniciar a batalha deste andar.'
-            : 'Inicie a Torre Roguelike e escolha seus 4 Pokémon iniciais antes de batalhar.'
+            : 'Inicie a Torre e escolha seus 4 iniciais antes de batalhar.'
         );
       }
       const runCycleKey = run.dateKey || run.weekKey;
@@ -3425,8 +3425,8 @@ export class PvEManager {
       });
       finalTeamName =
         towerMode === 'augments'
-          ? `Equipe Roguelike · Augments (${run.party.length} Pokémon)`
-          : `Equipe Roguelike (${run.party.length} Pokémon)`;
+          ? `Equipe da Torre · Augments (${run.party.length} Pokémon)`
+          : `Equipe da Torre (${run.party.length} Pokémon)`;
       playerTeamSize = run.party.length;
       aiTeamSize = bossData.teamSize;
       runId = run.runId;
@@ -3441,10 +3441,10 @@ export class PvEManager {
           runFormat === 'doubles'
             ? towerMode === 'augments'
               ? `Doubles Augments (Escolhe 4 de ${run.party.length})`
-              : `Doubles Roguelike (Escolhe 4 de ${run.party.length} · Nv. 50)`
+              : `Doubles (Escolhe 4 de ${run.party.length} · Nv. 50)`
             : towerMode === 'augments'
               ? `Singles Augments (${run.party.length}v${bossData.teamSize})`
-              : `Singles Roguelike (${run.party.length}v${bossData.teamSize})`,
+              : `Singles (${run.party.length}v${bossData.teamSize})`,
         showdownFormat,
         difficulty: floorMeta.difficulty,
         difficultyLabel: floorMeta.difficultyLabel,

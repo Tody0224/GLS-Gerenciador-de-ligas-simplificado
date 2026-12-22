@@ -250,7 +250,7 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       });
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
-        const msg = data?.error || 'Não foi possível iniciar a Torre Roguelike.';
+        const msg = data?.error || 'Não foi possível iniciar a Torre.';
         set({ mutatingRun: false, error: msg });
         return { ok: false, error: msg };
       }
@@ -278,7 +278,7 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       }
       return { ok: true };
     } catch {
-      const msg = 'Falha de rede ao iniciar a Torre Roguelike.';
+      const msg = 'Falha de rede ao iniciar a Torre.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }
