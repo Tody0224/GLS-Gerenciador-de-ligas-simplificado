@@ -7,6 +7,8 @@ import { buildExtraRoguelikeLinesBatch5 } from './roguelikeExtraLinesBatch5.js';
 import { buildExtraRoguelikeLinesBatch6 } from './roguelikeExtraLinesBatch6.js';
 import { buildExtraRoguelikeLinesBatch7 } from './roguelikeExtraLinesBatch7.js';
 import { buildExtraRoguelikeLinesBatch8 } from './roguelikeExtraLinesBatch8.js';
+import { buildExtraRoguelikeLinesBatch9 } from './roguelikeExtraLinesBatch9.js';
+import { buildExtraRoguelikeLinesBatch10 } from './roguelikeExtraLinesBatch10.js';
 import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
@@ -196,7 +198,7 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', bui
       continue;
     }
     if (mv.category !== 'Status' && mv.basePower < 40 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) continue;
-    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && mv.id !== 'focusblast' && mv.id !== 'hurricane' && mv.id !== 'blizzard' && mv.id !== 'hydropump') continue;
+    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'thunder', 'zapcannon', 'dynamicpunch', 'inferno'].includes(mv.id)) continue;
 
     let score = 0;
     const isStab = sp.types?.includes(mv.type);
@@ -2019,6 +2021,8 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   ...buildExtraRoguelikeLinesBatch6({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch7({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch8({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch9({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch10({ makeStage, makeBranchedStage }),
   ...buildRoguelikeMegaLines({ makeStage, makeBranchedStage }),
 ];
 
@@ -3491,7 +3495,7 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
         typeof mv.accuracy === 'number' &&
         mv.accuracy < 75 &&
         !isRecommendedForStage &&
-        !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'tripleaxel', 'populationbomb'].includes(mv.id)
+        !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'tripleaxel', 'populationbomb', 'thunder', 'zapcannon', 'dynamicpunch', 'inferno'].includes(mv.id)
       ) {
         continue;
       }

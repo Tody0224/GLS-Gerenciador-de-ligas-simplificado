@@ -1327,6 +1327,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {megaEvent.items.map((stone) => {
                       const isSignature = Boolean(stone.isSignatureItem);
+                      const isPurchased = Boolean(stone.purchased);
                       const isRegularItem = Boolean(stone.isRegularShopItem);
                       const entryCost =
                         stone.cost ??
@@ -1353,31 +1354,35 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             (m, idx) => idx !== safeShopPartyIdx && m.item === stone.name
                           )
                       );
-                      const canAfford = coins >= entryCost;
-                      const canBuy = shopTargetBag
-                        ? !itemPurchasedThisFloor &&
-                          !inventoryFull &&
-                          canAfford &&
-                          !mutatingRun
-                        : Boolean(shopMember) &&
+                      const canEquipOnSelected = Boolean(
+                        !shopTargetBag &&
+                          shopMember &&
                           compatibleWithSelectedMon &&
-                          !itemPurchasedThisFloor &&
                           !isAlreadyHeld &&
-                          !isUsedByOther &&
-                          canAfford &&
-                          !mutatingRun;
+                          !isUsedByOther
+                      );
+                      const willSendToBag = shopTargetBag || !canEquipOnSelected;
+                      const canAfford = coins >= entryCost;
+                      const canBuy =
+                        !isPurchased &&
+                        !itemPurchasedThisFloor &&
+                        canAfford &&
+                        !mutatingRun &&
+                        (willSendToBag ? !inventoryFull : true);
 
                       return (
                         <div
                           key={stone.name}
                           className={`rounded border p-3 flex flex-col justify-between gap-3 ${
-                            shopTargetBag || compatibleWithSelectedMon
-                              ? isSignature
-                                ? 'border-amber-400/45 bg-[#0B0E14]'
-                                : isRegularItem
-                                  ? 'border-cyan-400/40 bg-[#0B0E14]'
-                                  : 'border-fuchsia-400/40 bg-[#0B0E14]'
-                              : 'border-[#242E3B] bg-[#090C11]/85 opacity-85'
+                            isPurchased
+                              ? 'border-emerald-500/30 bg-[#090C11]/70 opacity-65'
+                              : canEquipOnSelected || willSendToBag
+                                ? isSignature
+                                  ? 'border-amber-400/45 bg-[#0B0E14]'
+                                  : isRegularItem
+                                    ? 'border-cyan-400/40 bg-[#0B0E14]'
+                                    : 'border-fuchsia-400/40 bg-[#0B0E14]'
+                                : 'border-[#242E3B] bg-[#090C11]/85 opacity-85'
                           }`}
                         >
                           <div className="space-y-2">
@@ -1445,17 +1450,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             onClick={() => {
                               void handleBuyMegaStone(
                                 stone.name,
-                                shopTargetBag ? null : safeShopPartyIdx,
+                                willSendToBag ? null : safeShopPartyIdx,
                                 isSignature,
-                                shopTargetBag,
+                                willSendToBag,
                                 isRegularItem
                               );
                             }}
                             className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold transition-colors ${
-                              isAlreadyHeld
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
+                              isPurchased
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 cursor-not-allowed'
                                 : canBuy
-                                  ? shopTargetBag
+                                  ? willSendToBag
                                     ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer'
                                     : isSignature
                                       ? 'bg-amber-400 text-[#080A0E] hover:bg-amber-300 cursor-pointer'
@@ -1465,16 +1470,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   : 'bg-[#141A24] text-[#6E7C8C] border border-[#242E3B] cursor-not-allowed'
                             }`}
                           >
-                            {isAlreadyHeld ? (
+                            {isPurchased ? (
                               <>
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Equipado</span>
+                                <span>Comprado</span>
                               </>
                             ) : itemPurchasedThisFloor ? (
                               <span>Limite {itemUsed}/{itemMax} atingido</span>
-                            ) : shopTargetBag ? (
+                            ) : willSendToBag ? (
                               inventoryFull ? (
-                                <span>Mochila cheia ({maxInventorySlots}/{maxInventorySlots})</span>
+                                <span>
+                                  {firstCompatibleMon && !shopTargetBag
+                                    ? `Mochila cheia · Compatível c/ ${firstCompatibleMon.species}`
+                                    : `Mochila cheia (${maxInventorySlots}/{maxInventorySlots})`}
+                                </span>
                               ) : (
                                 <>
                                   <Backpack className="w-3.5 h-3.5" />
@@ -1485,9 +1494,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   </span>
                                 </>
                               )
-                            ) : isUsedByOther ? (
-                              <span>Em uso na equipe</span>
-                            ) : compatibleWithSelectedMon && shopMember ? (
+                            ) : shopMember ? (
                               <>
                                 <Coins className="w-3.5 h-3.5" />
                                 <span>
@@ -1496,10 +1503,8 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                     : `Faltam ${entryCost - coins}`}
                                 </span>
                               </>
-                            ) : firstCompatibleMon ? (
-                              <span>Compatível c/ {firstCompatibleMon.species}</span>
                             ) : (
-                              <span>Incompatível · Use a Mochila</span>
+                              <span>Selecione um destino</span>
                             )}
                           </button>
                         </div>

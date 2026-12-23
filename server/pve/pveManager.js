@@ -1110,25 +1110,50 @@ export class PvEManager {
 
   getMegaEventForRun(run, format = 'singles', floorNum = null, modsOverride = null) {
     const safeFloor = Math.max(1, Number(floorNum ?? run?.currentFloor) || 1);
+    const clearedCount = Math.max(0, Number(run?.floorsCleared) || 0);
     const mods = modsOverride || this.computeEffectiveTowerModifiers(run);
     const floorUsage = run?.augmentRuntime?.floorUsage;
     const rerollsUsed =
       floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
-    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${Number(run?.floorsCleared) || 0}:r${rerollsUsed}`;
-    const rolled = rollTowerMegaEventForFloor({
-      seedKey,
-      floorNumber: safeFloor,
-      floorsCleared: Number(run?.floorsCleared) || 0,
-      format,
-      party: run?.party || [],
-      inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
-      count: 6,
-      forceActive: Boolean(run?.forceMegaEvent || mods.forceMegaEvent),
-    });
-    if (!rolled.active) {
+    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${clearedCount}:r${rerollsUsed}`;
+    const stockKey = `${seedKey}:fmt:${format}`;
+
+    const cached =
+      run?.megaEventStock && run.megaEventStock.key === stockKey && Array.isArray(run.megaEventStock.items)
+        ? run.megaEventStock
+        : null;
+
+    let stock = cached;
+    if (!stock) {
+      const rolled = rollTowerMegaEventForFloor({
+        seedKey,
+        floorNumber: safeFloor,
+        floorsCleared: clearedCount,
+        format,
+        party: run?.party || [],
+        inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
+        count: 6,
+        forceActive: Boolean(run?.forceMegaEvent || mods.forceMegaEvent),
+      });
+      stock = {
+        key: stockKey,
+        active: Boolean(rolled.active),
+        isMilestoneSpecial: Boolean(rolled.isMilestoneSpecial),
+        isThreeTurnSpecial: Boolean(rolled.isThreeTurnSpecial),
+        title: rolled.title || 'Mercado Mega',
+        subtitle: rolled.subtitle || '',
+        items: Array.isArray(rolled.items) ? rolled.items : [],
+        purchasedNames: [],
+      };
+      if (run && typeof run === 'object') {
+        run.megaEventStock = stock;
+      }
+    }
+
+    if (!stock.active) {
       return {
         active: false,
-        title: rolled.title,
+        title: stock.title,
         subtitle: '',
         cost: mods.shopCosts.megaStone,
         baseCost: mods.shopCosts.baseMegaStone,
@@ -1139,7 +1164,11 @@ export class PvEManager {
       };
     }
 
-    const enrichedItems = rolled.items.map((item) => {
+    const purchasedSet = new Set(
+      (Array.isArray(stock.purchasedNames) ? stock.purchasedNames : []).map((n) => Dex.toID(n))
+    );
+
+    const enrichedItems = stock.items.map((item) => {
       const matchingPartyIndices = [];
       const readyPartyIndices = [];
       (run?.party || []).forEach((m, idx) => {
@@ -1177,6 +1206,7 @@ export class PvEManager {
           : mods.shopCosts.baseItemSwap;
       return {
         ...item,
+        purchased: purchasedSet.has(Dex.toID(item.name)),
         cost,
         baseCost,
         matchingPartyIndices,
@@ -1186,10 +1216,10 @@ export class PvEManager {
 
     return {
       active: true,
-      isMilestoneSpecial: Boolean(rolled.isMilestoneSpecial),
-      isThreeTurnSpecial: Boolean(rolled.isThreeTurnSpecial),
-      title: rolled.title,
-      subtitle: rolled.subtitle,
+      isMilestoneSpecial: Boolean(stock.isMilestoneSpecial),
+      isThreeTurnSpecial: Boolean(stock.isThreeTurnSpecial),
+      title: stock.title,
+      subtitle: stock.subtitle,
       cost: mods.shopCosts.megaStone,
       baseCost: mods.shopCosts.baseMegaStone,
       signatureCost: mods.shopCosts.signatureItem,
@@ -1926,6 +1956,7 @@ export class PvEManager {
     const runtime = this.ensureFloorUsage(run, run.currentFloor);
     runtime.floorUsage.shopRerollsUsed = (Number(runtime.floorUsage.shopRerollsUsed) || 0) + 1;
     run.augmentRuntime = runtime;
+    run.megaEventStock = null;
     run.updatedAt = new Date().toISOString();
 
     const nextProfile = this.applyTowerRunState(profile, run);
@@ -2425,13 +2456,32 @@ export class PvEManager {
         );
       }
 
+      if (entry.purchased) {
+        throw new Error('Este item já foi comprado na Loja Especial.');
+      }
+
       const cost = Number.isFinite(Number(entry.cost)) ? Number(entry.cost) : megaEvent.cost;
       if (currentCoins < cost) {
         throw new Error(`Moedas insuficientes (${currentCoins}/${cost}).`);
       }
 
+      const markMegaStockPurchased = () => {
+        if (run.megaEventStock && Array.isArray(run.megaEventStock.items)) {
+          const prevPurchased = Array.isArray(run.megaEventStock.purchasedNames)
+            ? run.megaEventStock.purchasedNames
+            : [];
+          if (!prevPurchased.some((n) => Dex.toID(n) === Dex.toID(entry.name))) {
+            run.megaEventStock = {
+              ...run.megaEventStock,
+              purchasedNames: [...prevPurchased, entry.name],
+            };
+          }
+        }
+      };
+
       if (sendToBag) {
         addPurchasedItemToBag(entry.name);
+        markMegaStockPurchased();
         run.coins = currentCoins - cost;
         run.itemPurchasedThisFloor = itemCount + 1;
         {
@@ -2498,6 +2548,7 @@ export class PvEManager {
       const storedPreviousItem = storeDisplacedItem(effectiveMemberItem);
       member.customItem = entry.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
+      markMegaStockPurchased();
       run.coins = currentCoins - cost;
       run.itemPurchasedThisFloor = itemCount + 1;
       {
@@ -3894,6 +3945,7 @@ export class PvEManager {
           run.chosenShopDivision = unlockedShopDivision;
           run.routeFreeRewardClaimed = false;
           run.itemPurchasedThisFloor = 0;
+          run.megaEventStock = null;
           run.movePurchasedThisFloor = 0;
           run.abilityPurchasedThisFloor = 0;
           run.rewardStepsDone = [];

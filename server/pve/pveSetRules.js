@@ -1177,7 +1177,7 @@ function scoreProtectReplacementCandidate({
   if (
     typeof moveObj.accuracy === 'number' &&
     moveObj.accuracy < 75 &&
-    !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge'].includes(moveObj.id)
+    !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'thunder', 'zapcannon', 'dynamicpunch', 'inferno'].includes(moveObj.id)
   ) {
     return -Infinity;
   }

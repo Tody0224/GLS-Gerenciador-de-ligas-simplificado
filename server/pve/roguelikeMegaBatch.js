@@ -96,15 +96,23 @@ export function buildRoguelikeMegaLines({ makeStage }) {
           ['Charge Beam', 'Knock Off', 'Thunder Wave', 'Spark'],
           ['Charge Beam', 'Knock Off', 'Thunder Wave', 'Spark'],
           {
-            altSingles: { item: 'Focus Sash', moves: ['Charge Beam', 'Charge', 'Thunder Wave', 'Tackle'] },
-            altDoubles: { item: 'Focus Sash', moves: ['Charge Beam', 'Magnet Rise', 'Thunder Wave', 'Spark'] },
+            altSingles: { item: 'Focus Sash', moves: ['Spark', 'Knock Off', 'Thunder Wave', 'Charge'] },
+            altDoubles: { item: 'Focus Sash', moves: ['Charge Beam', 'Spark', 'Knock Off', 'Charge'] },
           }),
         S('Eelektrik', 'Levitate', 'Modest', EV_SPEC_BULKY, 'Eviolite', 'Eviolite',
           ['Discharge', 'Giga Drain', 'Knock Off', 'Volt Switch'],
-          ['Discharge', 'Giga Drain', 'Eerie Impulse', 'Protect']),
+          ['Discharge', 'Giga Drain', 'Eerie Impulse', 'Protect'],
+          {
+            altSingles: { item: 'Life Orb', moves: ['Thunder', 'Volt Switch', 'Giga Drain', 'Knock Off'] },
+            altDoubles: { item: 'Sitrus Berry', moves: ['Thunder', 'Giga Drain', 'Knock Off', 'Protect'] },
+          }),
         S('Eelektross', 'Levitate', 'Modest', EV_SPEC_BULKY, 'Assault Vest', 'Assault Vest',
           ['Thunderbolt', 'Flamethrower', 'Giga Drain', 'Volt Switch'],
-          ['Thunderbolt', 'Flamethrower', 'Giga Drain', 'Drain Punch']),
+          ['Thunderbolt', 'Flamethrower', 'Giga Drain', 'Volt Switch'],
+          {
+            altSingles: { item: 'Assault Vest', moves: ['Zap Cannon', 'Thunder', 'Flamethrower', 'Giga Drain'] },
+            altDoubles: { item: 'Assault Vest', moves: ['Thunder', 'Flamethrower', 'Giga Drain', 'Acid Spray'] },
+          }),
       ],
     },
     {

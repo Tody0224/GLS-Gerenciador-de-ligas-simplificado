@@ -387,6 +387,7 @@ export interface PvETowerMegaStoneOption {
   megaDexNum?: number;
   megaSpriteId?: string;
   description: string;
+  purchased?: boolean;
   matchingPartyIndices: number[];
   readyPartyIndices: number[];
 }

@@ -416,6 +416,7 @@ export function computeTowerRewardStepsState(
     const maxInv = run.maxInventorySlots ?? 6;
     const hasBagSpace = inventory.length < maxInv;
     const eligibleEntries = (megaEvent.items || []).filter((stone) => {
+      if (stone.purchased) return false;
       const hasMatchingMember = (stone.matchingPartyIndices || []).some((idx) =>
         Boolean(run.party[idx])
       );

@@ -2923,6 +2923,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(boughtSig.towerRun.shop.itemPurchasedThisFloor).toBe(false);
 
     // Comprar da Loja Especial (kind: 'mega') direto para a Mochila funciona até com Mega Pedra sem portador no time
+    const specialNamesBefore = specialStock.map((it) => it.name);
     const specialStone = specialStock.find((it) => it.isMegaStone) || specialStock[0];
     const boughtMegaToBag = await manager.buyTowerShop({
       userId: 'u-inv',
@@ -2934,6 +2935,20 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(boughtMegaToBag.purchasedItem).toBe(specialStone.name);
     expect(boughtMegaToBag.towerRun.itemInventory).toContain(specialStone.name);
     expect(boughtMegaToBag.towerRun.itemInventory).toHaveLength(6);
+
+    // Estoque da Loja Especial NÃO substitui itens comprados no mesmo turno; ficam marcados como purchased
+    const specialStockAfter = boughtMegaToBag.towerRun.shop.megaEvent.items;
+    expect(specialStockAfter.map((it) => it.name)).toEqual(specialNamesBefore);
+    expect(specialStockAfter.find((it) => it.name === 'Light Ball')?.purchased).toBe(true);
+    expect(specialStockAfter.find((it) => it.name === specialStone.name)?.purchased).toBe(true);
+    await expect(
+      manager.buyTowerShop({
+        userId: 'u-inv',
+        kind: 'mega',
+        partyIndex: 0,
+        itemName: 'Light Ball',
+      })
+    ).rejects.toThrow(/já foi comprado/i);
 
     // Libera 1 espaço na Mochila e compra da Loja de Itens comum (kind: 'item') direto para a Mochila
     await manager.manageTowerInventory({
@@ -4335,6 +4350,41 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       const cmd = ai.chooseDoublesTurn(req);
       expect(cmd).not.toMatch(/^move 1 [12]/);
       expect(cmd).not.toMatch(/,\s*move 1\b/);
+    }
+  });
+
+  it('permite Thunder e Zap Cannon no Dojo, corrige linha Tynamo e conclui Lote 10 (445 linhas únicas)', () => {
+    const eelektrossDojo = getCuratedShopMovesForMember(
+      { lineId: 'tynamo', stageIndex: 2, moves: ['Volt Switch'] },
+      'singles',
+      80
+    );
+    expect(eelektrossDojo.some((m) => m.name === 'Thunder')).toBe(true);
+    expect(eelektrossDojo.some((m) => m.name === 'Zap Cannon')).toBe(true);
+
+    const magnezoneDojo = getCuratedShopMovesForMember(
+      { lineId: 'magnemite', stageIndex: 2, moves: ['Volt Switch'] },
+      'singles',
+      80
+    );
+    expect(magnezoneDojo.some((m) => m.name === 'Thunder')).toBe(true);
+    expect(magnezoneDojo.some((m) => m.name === 'Zap Cannon')).toBe(true);
+
+    const tynamoLine = getEvolutionLine('tynamo');
+    expect(tynamoLine).toBeTruthy();
+    const tynamoStage = tynamoLine.stages[0];
+    const allTynamoMoves = [
+      ...tynamoStage.singlesSets.flatMap((s) => s.moves),
+      ...tynamoStage.doublesSets.flatMap((s) => s.moves),
+    ];
+    expect(allTynamoMoves).not.toContain('Magnet Rise');
+    expect(allTynamoMoves).not.toContain('Tackle');
+
+    const ids = ROGUELIKE_EVOLUTION_LINES.map((l) => l.lineId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(445);
+    for (const id of ['mimikyu', 'minior', 'dhelmise', 'dracovish', 'dracozolt', 'indeedee', 'cyclizar', 'orthworm', 'dondozo']) {
+      expect(getEvolutionLine(id)).toBeTruthy();
     }
   });
 });

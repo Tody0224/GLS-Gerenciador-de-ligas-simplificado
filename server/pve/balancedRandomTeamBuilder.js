@@ -1718,7 +1718,7 @@ function buildAutoAltPoolBuild(entry, format) {
     ) {
       continue;
     }
-    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && mv.id !== 'focusblast' && mv.id !== 'hurricane' && mv.id !== 'hydropump') continue;
+    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'thunder'].includes(mv.id)) continue;
 
     let score = 0;
     const isStab = sp.types?.includes(mv.type);
