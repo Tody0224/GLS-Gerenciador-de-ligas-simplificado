@@ -55,6 +55,14 @@ function hashSeed(text) {
 
 const LEARNSET_CACHE = new Map();
 
+const DISALLOWED_NONSTANDARD_MOVES = new Set(['CAP', 'Future', 'Custom', 'LGPE', 'Unobtainable']);
+
+function isAllowedNatDexMove(mv) {
+  if (!mv || !mv.exists || mv.id === 'terablast' || mv.isZ || mv.isMax) return false;
+  if (mv.isNonstandard && DISALLOWED_NONSTANDARD_MOVES.has(mv.isNonstandard)) return false;
+  return true;
+}
+
 export function getLearnsetMoveIdsForSpecies(speciesName) {
   const sp = Dex.species.get(speciesName);
   if (!sp || !sp.exists) return new Set();
@@ -85,32 +93,17 @@ export function getLearnsetMoveIdsForSpecies(speciesName) {
   };
   walkChain(sp);
 
+  // Base National Dex: coleta golpes de todas as gerações em toda a cadeia evolutiva
+  // (mesma filosofia da National Dex do site, incluindo herança de pré-evoluções).
   const collected = new Set();
-  // Passo 1: coleta estritamente golpes marcados para a Geração 9 em toda a cadeia evolutiva
   for (const curr of chain) {
     const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
     if (!ls) continue;
-    for (const [moveId, sources] of Object.entries(ls)) {
+    for (const moveId of Object.keys(ls)) {
       if (moveId === 'terablast') continue;
       const mv = Dex.moves.get(moveId);
-      if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
-      if (Array.isArray(sources) && sources.some((s) => String(s).startsWith('9'))) {
-        collected.add(moveId);
-      }
-    }
-  }
-
-  // Passo 2: fallback apenas se a cadeia inteira tiver menos de 12 golpes marcados como '9'
-  if (collected.size < 12) {
-    for (const curr of chain) {
-      const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
-      if (!ls) continue;
-      for (const moveId of Object.keys(ls)) {
-        if (moveId === 'terablast') continue;
-        const mv = Dex.moves.get(moveId);
-        if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
-        collected.add(moveId);
-      }
+      if (!isAllowedNatDexMove(mv)) continue;
+      collected.add(moveId);
     }
   }
 
@@ -120,7 +113,7 @@ export function getLearnsetMoveIdsForSpecies(speciesName) {
 
 export function isMoveLegalForSpecies(speciesName, moveName) {
   const mv = Dex.moves.get(moveName);
-  if (!mv || !mv.exists || mv.id === 'terablast' || mv.isNonstandard || mv.isZ || mv.isMax) {
+  if (!isAllowedNatDexMove(mv)) {
     return false;
   }
   const legal = getLearnsetMoveIdsForSpecies(speciesName);
@@ -3399,7 +3392,7 @@ export function getSignatureMovesForFinalSpecies(
     if (!fams || fams.size !== 1) continue;
 
     const mv = Dex.moves.get(moveId);
-    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax) continue;
+    if (!isAllowedNatDexMove(mv)) continue;
     if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
     if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
 
@@ -3469,7 +3462,7 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
     if (currentMoveIds.has(moveId)) continue;
     if (FORBIDDEN_COMPLEX_AI_MOVES.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
-    if (!mv || !mv.exists || mv.isNonstandard || mv.isZ || mv.isMax || mv.id === 'terablast') continue;
+    if (!isAllowedNatDexMove(mv)) continue;
     if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
     if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
 

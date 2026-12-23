@@ -969,7 +969,7 @@ export class PvEManager {
       maxAbilityPurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
       megaEvent,
       moveOptionsByPartyIndex: shopAvailable
-        ? (run.party || []).map((member) => getCuratedShopMovesForMember(member, format, 30))
+        ? (run.party || []).map((member) => getCuratedShopMovesForMember(member, format, 200))
         : [],
       abilityOptionsByPartyIndex: shopAvailable
         ? (run.party || []).map((member) => getLegalAbilitiesForMember(member, format))

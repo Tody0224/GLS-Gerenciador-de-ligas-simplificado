@@ -4370,6 +4370,18 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(magnezoneDojo.some((m) => m.name === 'Thunder')).toBe(true);
     expect(magnezoneDojo.some((m) => m.name === 'Zap Cannon')).toBe(true);
 
+    const raichuDojo = getCuratedShopMovesForMember(
+      { lineId: 'pichu', stageIndex: 2, moves: ['Thunderbolt', 'Volt Switch', 'Surf', 'Nasty Plot'] },
+      'singles',
+      200
+    );
+    expect(raichuDojo.some((m) => m.name === 'Zap Cannon')).toBe(true);
+    expect(raichuDojo.some((m) => m.name === 'Focus Blast')).toBe(true);
+    expect(raichuDojo.some((m) => m.name === 'Rising Voltage')).toBe(true);
+    expect(isMoveLegalForSpecies('Raichu', 'Zap Cannon')).toBe(true);
+    expect(isMoveLegalForSpecies('Raichu', 'Focus Blast')).toBe(true);
+    expect(isMoveLegalForSpecies('Pikachu', 'Zap Cannon')).toBe(true);
+
     const tynamoLine = getEvolutionLine('tynamo');
     expect(tynamoLine).toBeTruthy();
     const tynamoStage = tynamoLine.stages[0];
