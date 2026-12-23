@@ -191,7 +191,7 @@ function pickVerifiedAltMoves(speciesName, primaryMoves, format = 'singles', bui
       continue;
     }
     if (mv.category !== 'Status' && mv.basePower < 40 && !HIGH_VALUE_PRIORITY_OR_MULTI_MOVES.has(mv.id)) continue;
-    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'thunder', 'zapcannon', 'dynamicpunch', 'inferno'].includes(mv.id)) continue;
+    if (typeof mv.accuracy === 'number' && mv.accuracy < 75 && !['focusblast', 'hurricane', 'blizzard', 'hydropump', 'stoneedge', 'thunder'].includes(mv.id)) continue;
 
     let score = 0;
     const isStab = sp.types?.includes(mv.type);
@@ -548,8 +548,8 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         evs: '252 Atk / 4 SpD / 252 Spe',
         singlesItem: 'Eviolite',
         doublesItem: 'Eviolite',
-        singlesMoves: ['Earthquake', 'Dragon Claw', 'U-turn', 'Earth Power'],
-        doublesMoves: ['Scorching Sands', 'Dragon Claw', 'Tailwind', 'Protect'],
+        singlesMoves: ['Earthquake', 'Dragon Claw', 'U-turn', 'Rock Slide'],
+        doublesMoves: ['Earthquake', 'Dragon Claw', 'Tailwind', 'Protect'],
       }),
       makeStage({
         species: 'Flygon',
@@ -560,7 +560,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         singlesItem: 'Choice Scarf',
         doublesItem: 'Clear Amulet',
         singlesMoves: ['Earthquake', 'Outrage', 'U-turn', 'Stone Edge'],
-        doublesMoves: ['Scorching Sands', 'Dragon Claw', 'Rock Slide', 'Protect'],
+        doublesMoves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Protect'],
       }),
     ],
   },

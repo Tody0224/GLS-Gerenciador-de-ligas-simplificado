@@ -137,7 +137,7 @@ export function buildExtraRoguelikeLinesBatch10({ makeStage }) {
       stages: [
         S('Arctozolt', 'Slush Rush', 'Adamant', EV_PHYS_BULKY, 'Heavy-Duty Boots', 'Life Orb',
           ['Wild Charge', 'Icicle Crash', 'Stomping Tantrum', 'Low Kick'],
-          ['Wild Charge', 'Icicle Crash', 'Blizzard', 'Protect']),
+          ['Wild Charge', 'Icicle Crash', 'Stomping Tantrum', 'Protect']),
       ],
     },
     {
@@ -156,7 +156,7 @@ export function buildExtraRoguelikeLinesBatch10({ makeStage }) {
       stages: [
         S('Arctovish', 'Slush Rush', 'Adamant', EV_PHYS_BULKY, 'Heavy-Duty Boots', 'Assault Vest',
           ['Liquidation', 'Icicle Crash', 'Crunch', 'Psychic Fangs'],
-          ['Liquidation', 'Icicle Crash', 'Freeze-Dry', 'Psychic Fangs']),
+          ['Liquidation', 'Icicle Crash', 'Crunch', 'Psychic Fangs']),
       ],
     },
     {

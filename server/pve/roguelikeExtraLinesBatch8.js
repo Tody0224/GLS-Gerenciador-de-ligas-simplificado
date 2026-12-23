@@ -162,10 +162,10 @@ export function buildExtraRoguelikeLinesBatch8({ makeStage, makeBranchedStage })
       role: 'special',
       stages: [
         S('Wailmer', 'Water Veil', 'Modest', EV_SPEC_BULKY, 'Eviolite', 'Eviolite',
-          ['Water Spout', 'Surf', 'Ice Beam', 'Body Slam'],
+          ['Water Spout', 'Surf', 'Ice Beam', 'Icy Wind'],
           ['Water Spout', 'Ice Beam', 'Icy Wind', 'Protect']),
         S('Wailord', 'Water Veil', 'Modest', EV_SPEC_FAST, 'Choice Scarf', 'Choice Specs',
-          ['Water Spout', 'Hydro Pump', 'Ice Beam', 'Self-Destruct'],
+          ['Water Spout', 'Hydro Pump', 'Ice Beam', 'Surf'],
           ['Water Spout', 'Hydro Pump', 'Ice Beam', 'Hyper Voice']),
       ],
     },

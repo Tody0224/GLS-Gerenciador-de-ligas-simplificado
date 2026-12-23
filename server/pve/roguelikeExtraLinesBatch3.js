@@ -148,10 +148,10 @@ export function buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage })
       stages: [
         S('Barboach', 'Oblivious', 'Adamant', EV_PHYS_BULKY, 'Eviolite', 'Eviolite',
           ['Earthquake', 'Waterfall', 'Dragon Dance', 'Zen Headbutt'],
-          ['Earthquake', 'Liquidation', 'Ice Beam', 'Helping Hand']),
+          ['Earthquake', 'Liquidation', 'Rock Slide', 'Helping Hand']),
         S('Whiscash', 'Oblivious', 'Adamant', EV_PHYS_BULKY, 'Leftovers', 'Sitrus Berry',
           ['Earthquake', 'Liquidation', 'Dragon Dance', 'Stone Edge'],
-          ['Earthquake', 'Liquidation', 'Ice Beam', 'Helping Hand']),
+          ['Earthquake', 'Liquidation', 'Rock Slide', 'Helping Hand']),
       ],
     },
 
@@ -442,7 +442,7 @@ export function buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage })
         makeBranchedStage('marowak', {
           marowak: S('Marowak', 'Rock Head', 'Adamant', EV_PHYS_BULKY, 'Thick Club', 'Thick Club',
             ['Earthquake', 'Knock Off', 'Rock Slide', 'Double-Edge'],
-            ['Stomping Tantrum', 'Knock Off', 'Rock Slide', 'Ice Beam']),
+            ['Stomping Tantrum', 'Knock Off', 'Rock Slide', 'Protect']),
           'marowak-alola': S('Marowak-Alola', 'Rock Head', 'Adamant', EV_PHYS_BULKY, 'Thick Club', 'Thick Club',
             ['Flare Blitz', 'Poltergeist', 'Earthquake', 'Swords Dance'],
             ['Flare Blitz', 'Poltergeist', 'Stomping Tantrum', 'Will-O-Wisp']),
