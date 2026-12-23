@@ -3350,6 +3350,8 @@ function getSignatureMoveFamiliesMap() {
   return moveFamilies;
 }
 
+const SHARED_FINAL_SIGNATURE_MOVES = new Set(['revivalblessing', 'lastrespects']);
+
 /**
  * Detecta golpes assinatura exclusivos da linha evolutiva quando o Pokémon atinge
  * a forma final (priorizando golpes exclusivos do estágio final).
@@ -3388,15 +3390,18 @@ export function getSignatureMovesForFinalSpecies(
     if (moveId === 'terablast') continue;
     if (FORBIDDEN_COMPLEX_AI_MOVES.has(moveId)) continue;
 
+    const isFinalOnly = prevoIds.size > 0 && !prevoIds.has(moveId);
     const fams = moveFamilies.get(moveId);
-    if (!fams || fams.size !== 1) continue;
+    const isExclusiveFamily = Boolean(fams && fams.size === 1);
+    const isSharedFinalSig = SHARED_FINAL_SIGNATURE_MOVES.has(moveId);
+    if (!isExclusiveFamily && !isSharedFinalSig) continue;
 
     const mv = Dex.moves.get(moveId);
     if (!isAllowedNatDexMove(mv)) continue;
-    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    // Golpes assinatura exclusivos com charge/recharge (ex.: Electro Shot, Meteor Assault) são permitidos na evolução.
+    if (mv.ohko || mv.selfdestruct) continue;
     if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
 
-    const isFinalOnly = prevoIds.size > 0 && !prevoIds.has(moveId);
     const entry = {
       name: mv.name,
       type: mv.type,
@@ -3457,19 +3462,26 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
   const preferPhysical = stats.atk >= stats.spa + 15;
   const preferSpecial = stats.spa >= stats.atk + 15;
 
+  const moveFamilies = getSignatureMoveFamiliesMap();
   const list = [];
   for (const moveId of legalIds) {
     if (currentMoveIds.has(moveId)) continue;
     if (FORBIDDEN_COMPLEX_AI_MOVES.has(moveId)) continue;
     const mv = Dex.moves.get(moveId);
     if (!isAllowedNatDexMove(mv)) continue;
-    if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) continue;
+    if (mv.ohko || mv.selfdestruct) continue;
     if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
 
-    const isRecommendedForStage = recommendedStageMoveIds.has(mv.id);
-    if (UNSAFE_AUTO_MOVES.has(mv.id) && !isRecommendedForStage) continue;
-    if (isBadAutoMoveForSpecies(mv, { species: sp.name, ability: resolved.ability, format }) && !isRecommendedForStage) continue;
     const isEvolutionMove = Boolean(prevoMoveIds && prevoMoveIds.size > 0 && !prevoMoveIds.has(mv.id));
+    const fams = moveFamilies.get(moveId);
+    const isSignatureMove = Boolean(
+      (fams && fams.size === 1) || (SHARED_FINAL_SIGNATURE_MOVES.has(moveId) && isEvolutionMove)
+    );
+    if (!isSignatureMove && (mv.flags?.charge || mv.flags?.recharge)) continue;
+
+    const isRecommendedForStage = recommendedStageMoveIds.has(mv.id);
+    if (UNSAFE_AUTO_MOVES.has(mv.id) && !isRecommendedForStage && !isSignatureMove) continue;
+    if (isBadAutoMoveForSpecies(mv, { species: sp.name, ability: resolved.ability, format }) && !isRecommendedForStage && !isSignatureMove) continue;
 
     let score = 0;
     const isStab = sp.types?.includes(mv.type);

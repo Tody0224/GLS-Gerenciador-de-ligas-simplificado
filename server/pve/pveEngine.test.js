@@ -3181,6 +3181,27 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const skelSigs = getSignatureMovesForFinalSpecies('Skeledirge', 'Crocalor', ['Shadow Ball', 'Slack Off', 'Will-O-Wisp', 'Protect'], 'doubles');
     expect(skelSigs.some((m) => m.name === 'Torch Song')).toBe(true);
 
+    const archSigs = getSignatureMovesForFinalSpecies('Archaludon', 'Duraludon', ['Body Press', 'Flash Cannon', 'Dragon Pulse', 'Stealth Rock'], 'singles');
+    expect(archSigs.some((m) => m.name === 'Electro Shot')).toBe(true);
+    const archDojo = getCuratedShopMovesForMember(
+      { lineId: 'duraludon', stageIndex: 1, moves: ['Body Press', 'Flash Cannon', 'Dragon Pulse', 'Stealth Rock'] },
+      'singles',
+      200
+    );
+    expect(archDojo.some((m) => m.name === 'Electro Shot')).toBe(true);
+
+    const sirSigs = getSignatureMovesForFinalSpecies("Sirfetch'd", "Farfetch'd-Galar", ['Close Combat', 'Knock Off', 'Brave Bird', 'First Impression'], 'singles');
+    expect(sirSigs.some((m) => m.name === 'Meteor Assault')).toBe(true);
+
+    const houndSigs = getSignatureMovesForFinalSpecies('Houndstone', 'Greavard', ['Play Rough', 'Shadow Sneak', 'Body Press', 'Will-O-Wisp'], 'singles');
+    expect(houndSigs.some((m) => m.name === 'Last Respects')).toBe(true);
+
+    const bascSigs = getSignatureMovesForFinalSpecies('Basculegion', 'Basculin-White-Striped', ['Wave Crash', 'Flip Turn', 'Aqua Jet', 'Crunch'], 'singles');
+    expect(bascSigs.some((m) => m.name === 'Last Respects')).toBe(true);
+
+    const rabSigs = getSignatureMovesForFinalSpecies('Rabsca', 'Rellor', ['Psychic', 'Bug Buzz', 'Recover', 'Trick Room'], 'doubles');
+    expect(rabSigs.some((m) => m.name === 'Revival Blessing')).toBe(true);
+
     // Se já conhece o golpe assinatura, não oferece duplicado
     const meowDup = getSignatureMovesForFinalSpecies('Meowscarada', 'Floragato', ['Flower Trick', 'Knock Off', 'U-turn', 'Play Rough'], 'singles');
     expect(meowDup.some((m) => m.name === 'Flower Trick')).toBe(false);
