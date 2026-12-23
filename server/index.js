@@ -3542,6 +3542,7 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
       moveName,
       abilityName,
       replaceInventoryIndex,
+      targetBag,
     } = req.body ?? {};
     const result = await pveManager.buyTowerShop({
       userId,
@@ -3552,6 +3553,7 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
       moveName,
       abilityName,
       replaceInventoryIndex,
+      targetBag: Boolean(targetBag),
     });
     return res.json(result);
   } catch (err) {

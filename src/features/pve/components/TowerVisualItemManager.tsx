@@ -29,7 +29,9 @@ interface TowerVisualItemManagerProps {
   mutatingRun?: boolean;
   compact?: boolean;
   selectedShopIndex?: number;
+  shopTargetBackpack?: boolean;
   onSelectShopIndex?: (partyIndex: number) => void;
+  onSelectShopBackpack?: () => void;
   onSwapItems: (
     fromIndex: number,
     toIndex: number
@@ -77,7 +79,9 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
   mutatingRun = false,
   compact = false,
   selectedShopIndex,
+  shopTargetBackpack = false,
   onSelectShopIndex,
+  onSelectShopBackpack,
   onSwapItems,
   onManageInventory,
 }) => {
@@ -348,8 +352,11 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
 
   const sourceHint = (() => {
     if (!activeSource) {
+      if (hasShopSelector && shopTargetBackpack) {
+        return 'Destino da Vitrine: Mochila — itens comprados abaixo serão guardados na Mochila.';
+      }
       return hasShopSelector
-        ? 'Clique em um Pokémon para selecioná-lo para a Vitrine abaixo, ou arraste / use "Trocar" para mover itens entre equipe e Mochila.'
+        ? 'Clique em um Pokémon ou selecione "Alvo: Mochila" para escolher o destino da Vitrine abaixo, ou use "Trocar" para mover itens.'
         : 'Arraste um item ou clique na imagem de um Pokémon / slot da Mochila para equipar ou trocar.';
     }
     if (activeSource.kind === 'party') {
@@ -439,7 +446,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
             {party.map((mon, idx) => {
               const isSelected = selected?.kind === 'party' && selected.index === idx;
               const isShopSelected =
-                hasShopSelector && !activeSource && selectedShopIndex === idx;
+                hasShopSelector && !shopTargetBackpack && !activeSource && selectedShopIndex === idx;
               const isDragSource = dragging?.kind === 'party' && dragging.index === idx;
               const isDropHover = dragOverTarget === `party-${idx}`;
               const isTargetMode = Boolean(
@@ -646,7 +653,9 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
           className={`rounded border p-3 space-y-2.5 transition-colors ${
             dragOverTarget === 'backpack' && backpackDropState.allowed
               ? 'border-amber-400 bg-amber-500/12 ring-2 ring-amber-400/40'
-              : 'border-[#28313C] bg-[#0B0E14]'
+              : hasShopSelector && shopTargetBackpack && !activeSource
+                ? 'border-[#38C8E8] bg-[#102030] ring-2 ring-[#38C8E8]/40'
+                : 'border-[#28313C] bg-[#0B0E14]'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -656,7 +665,27 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
                 Mochila ({safeInventory.length}/{maxInventorySlots})
               </span>
             </div>
-            <span className="text-[10px] text-[#6E7C8C]">Livre</span>
+            {hasShopSelector && onSelectShopBackpack ? (
+              <button
+                type="button"
+                disabled={mutatingRun}
+                data-testid="select-shop-backpack-btn"
+                onClick={() => {
+                  setSelected(null);
+                  setFeedback(null);
+                  onSelectShopBackpack();
+                }}
+                className={`text-[9px] font-mono rounded px-2 py-0.5 border transition-colors cursor-pointer ${
+                  shopTargetBackpack && !activeSource
+                    ? 'border-[#38C8E8] bg-[#38C8E8]/20 text-[#38C8E8] font-semibold'
+                    : 'border-[#28313C] bg-[#141A24] text-[#9AA6B4] hover:border-[#38C8E8] hover:text-[#38C8E8]'
+                }`}
+              >
+                {shopTargetBackpack && !activeSource ? 'Alvo da Vitrine' : 'Comprar p/ Mochila'}
+              </button>
+            ) : (
+              <span className="text-[10px] text-[#6E7C8C]">Livre</span>
+            )}
           </div>
 
           <div className="grid grid-cols-3 xl:grid-cols-2 gap-2">

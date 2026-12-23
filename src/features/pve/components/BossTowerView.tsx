@@ -81,7 +81,13 @@ interface BossTowerViewProps {
   ) => Promise<{ ok: boolean; error?: string; learnedMove?: string } | void>;
   onBuyShop: (
     params: BuyTowerShopParams
-  ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    storedPreviousItem?: string | null;
+    purchasedToBag?: boolean;
+    purchasedItem?: string | null;
+  }>;
   onSkipRewardStep?: (
     step: PvETowerRewardStep
   ) => Promise<{ ok: boolean; error?: string }>;

@@ -1122,7 +1122,7 @@ export class PvEManager {
       format,
       party: run?.party || [],
       inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
-      count: 3,
+      count: 6,
       forceActive: Boolean(run?.forceMegaEvent || mods.forceMegaEvent),
     });
     if (!rolled.active) {
@@ -1133,6 +1133,8 @@ export class PvEManager {
         cost: mods.shopCosts.megaStone,
         baseCost: mods.shopCosts.baseMegaStone,
         signatureCost: mods.shopCosts.signatureItem,
+        itemCost: mods.shopCosts.itemSwap,
+        baseItemCost: mods.shopCosts.baseItemSwap,
         items: [],
       };
     }
@@ -1141,20 +1143,42 @@ export class PvEManager {
       const matchingPartyIndices = [];
       const readyPartyIndices = [];
       (run?.party || []).forEach((m, idx) => {
-        const compat = item.isSignatureItem
-          ? isSignatureItemCompatibleWithMember(m, item.name, format)
-          : isMegaStoneCompatibleWithMember(m, item.name, format);
-        if (compat.compatible) {
-          matchingPartyIndices.push(idx);
-          if (compat.readyNow) readyPartyIndices.push(idx);
+        if (item.isSignatureItem) {
+          const compat = isSignatureItemCompatibleWithMember(m, item.name, format);
+          if (compat.compatible) {
+            matchingPartyIndices.push(idx);
+            if (compat.readyNow) readyPartyIndices.push(idx);
+          }
+        } else if (item.isMegaStone) {
+          const compat = isMegaStoneCompatibleWithMember(m, item.name, format);
+          if (compat.compatible) {
+            matchingPartyIndices.push(idx);
+            if (compat.readyNow) readyPartyIndices.push(idx);
+          }
+        } else {
+          const built = getBuildForMember(m, format);
+          const line = getEvolutionLine(m.lineId);
+          const isFinal = line ? (built?.stageIdx ?? 0) >= line.stages.length - 1 : true;
+          if (!item.requiresNotFullyEvolved || !isFinal) {
+            matchingPartyIndices.push(idx);
+            readyPartyIndices.push(idx);
+          }
         }
       });
+      const cost = item.isSignatureItem
+        ? mods.shopCosts.signatureItem
+        : item.isMegaStone
+          ? mods.shopCosts.megaStone
+          : mods.shopCosts.itemSwap;
+      const baseCost = item.isSignatureItem
+        ? mods.shopCosts.baseSignatureItem
+        : item.isMegaStone
+          ? mods.shopCosts.baseMegaStone
+          : mods.shopCosts.baseItemSwap;
       return {
         ...item,
-        cost: item.isSignatureItem ? mods.shopCosts.signatureItem : mods.shopCosts.megaStone,
-        baseCost: item.isSignatureItem
-          ? mods.shopCosts.baseSignatureItem
-          : mods.shopCosts.baseMegaStone,
+        cost,
+        baseCost,
         matchingPartyIndices,
         readyPartyIndices,
       };
@@ -1163,11 +1187,14 @@ export class PvEManager {
     return {
       active: true,
       isMilestoneSpecial: Boolean(rolled.isMilestoneSpecial),
+      isThreeTurnSpecial: Boolean(rolled.isThreeTurnSpecial),
       title: rolled.title,
       subtitle: rolled.subtitle,
       cost: mods.shopCosts.megaStone,
       baseCost: mods.shopCosts.baseMegaStone,
       signatureCost: mods.shopCosts.signatureItem,
+      itemCost: mods.shopCosts.itemSwap,
+      baseItemCost: mods.shopCosts.baseItemSwap,
       items: enrichedItems,
     };
   }
@@ -1489,6 +1516,7 @@ export class PvEManager {
     const mods = computeAugmentModifiers(run);
     const nextParty = Array.isArray(run.party) ? run.party.map((m) => ({ ...m })) : [];
     const now = new Date().toISOString();
+    let storedReplacedItem = null;
 
     if (run.phase === 'drafting_starter') {
       const requestedIds = Array.isArray(choiceIds)
@@ -1635,6 +1663,20 @@ export class PvEManager {
           if (hasDuplicate) {
             throw new Error('Outro Pokémon da sua equipe já é desta espécie.');
           }
+          const uniqueBeforeReplace = resolveUniqueTeamBuilds(nextParty, format);
+          const replacedBuild =
+            uniqueBeforeReplace[idx]?.resolved || getBuildForMember(nextParty[idx], format);
+          const oldItem = replacedBuild?.item || null;
+          if (oldItem && oldItem !== TOWER_ITEMLESS_SENTINEL) {
+            const inv = Array.isArray(run.itemInventory)
+              ? run.itemInventory.filter(Boolean).slice(0, MAX_TOWER_INVENTORY_SLOTS)
+              : [];
+            if (inv.length < MAX_TOWER_INVENTORY_SLOTS) {
+              inv.push(oldItem);
+              run.itemInventory = inv;
+              storedReplacedItem = oldItem;
+            }
+          }
           nextParty[idx] = newMember;
           // Remove eventual evolução opcional pendente do Pokémon substituído
           if (Array.isArray(run.pendingBranchEvolutions)) {
@@ -1663,6 +1705,7 @@ export class PvEManager {
 
     return {
       ok: true,
+      storedReplacedItem,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,
@@ -2271,6 +2314,7 @@ export class PvEManager {
     moveName,
     abilityName,
     replaceInventoryIndex = null,
+    targetBag = false,
   }) {
     if (!userId) {
       throw new Error('Sessão inválida para usar a Loja da Torre.');
@@ -2284,17 +2328,21 @@ export class PvEManager {
     }
 
     const todayDateKey = getTodayDateKey();
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const sendToBag = Boolean(targetBag) && (kind === 'item' || kind === 'mega');
 
     const idx = Number(partyIndex);
-    if (!Number.isInteger(idx) || !Array.isArray(run.party) || idx < 0 || idx >= run.party.length) {
-      throw new Error('Selecione um Pokémon válido da sua equipe.');
-    }
-
-    const format = run.format === 'doubles' ? 'doubles' : 'singles';
-    const member = { ...run.party[idx] };
-    const resolved = getBuildForMember(member, format);
-    if (!resolved) {
-      throw new Error('Não foi possível resolver os dados deste Pokémon.');
+    let member = null;
+    let resolved = null;
+    if (!sendToBag) {
+      if (!Number.isInteger(idx) || !Array.isArray(run.party) || idx < 0 || idx >= run.party.length) {
+        throw new Error('Selecione um Pokémon válido da sua equipe.');
+      }
+      member = { ...run.party[idx] };
+      resolved = getBuildForMember(member, format);
+      if (!resolved) {
+        throw new Error('Não foi possível resolver os dados deste Pokémon.');
+      }
     }
 
     const mods = this.computeEffectiveTowerModifiers(run);
@@ -2321,7 +2369,30 @@ export class PvEManager {
       return null;
     };
 
-    // Evento Especial: Mercado Mega (Mega Pedras + Item Assinatura da equipe)
+    const addPurchasedItemToBag = (boughtItemName) => {
+      const inv = Array.isArray(run.itemInventory)
+        ? run.itemInventory.filter(Boolean).slice(0, MAX_TOWER_INVENTORY_SLOTS)
+        : [];
+      const repIdx =
+        replaceInventoryIndex !== null && replaceInventoryIndex !== undefined
+          ? Number(replaceInventoryIndex)
+          : -1;
+      if (Number.isInteger(repIdx) && repIdx >= 0 && repIdx < inv.length) {
+        inv[repIdx] = boughtItemName;
+        run.itemInventory = inv;
+        return boughtItemName;
+      }
+      if (inv.length >= MAX_TOWER_INVENTORY_SLOTS) {
+        throw new Error(
+          `Mochila cheia (${MAX_TOWER_INVENTORY_SLOTS}/${MAX_TOWER_INVENTORY_SLOTS}). Descarte ou equipe um item antes.`
+        );
+      }
+      inv.push(boughtItemName);
+      run.itemInventory = inv;
+      return boughtItemName;
+    };
+
+    // Loja Especial a cada 3 turnos / Marco (Mega Pedras + Itens Assinatura + Itens)
     if (kind === 'mega') {
       const itemCount = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
       if (itemCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
@@ -2337,7 +2408,7 @@ export class PvEManager {
       const floorNum = Math.max(1, Number(run.currentFloor) || 1);
       const megaEvent = this.getMegaEventForRun(run, format, floorNum, mods);
       if (!megaEvent.active) {
-        throw new Error('O Evento Especial Mercado Mega não está ativo neste andar.');
+        throw new Error('A Loja Especial não está aberta neste andar.');
       }
 
       const requestedItemName = String(itemName || '').trim();
@@ -2345,10 +2416,11 @@ export class PvEManager {
       if (!entry) {
         const existsGlobal =
           TOWER_MEGA_STONES.some((it) => it.name === requestedItemName) ||
-          Boolean(getTowerSignatureItemByName(requestedItemName));
+          Boolean(getTowerSignatureItemByName(requestedItemName)) ||
+          TOWER_SHOP_ITEMS.some((it) => it.name === requestedItemName);
         throw new Error(
           existsGlobal
-            ? 'Este item não está disponível no evento especial deste andar.'
+            ? 'Este item não está disponível na loja especial deste andar.'
             : 'Item selecionado não existe no catálogo da Torre.'
         );
       }
@@ -2358,6 +2430,36 @@ export class PvEManager {
         throw new Error(`Moedas insuficientes (${currentCoins}/${cost}).`);
       }
 
+      if (sendToBag) {
+        addPurchasedItemToBag(entry.name);
+        run.coins = currentCoins - cost;
+        run.itemPurchasedThisFloor = itemCount + 1;
+        {
+          const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
+          if (!prevDone.includes('loja')) run.rewardStepsDone = [...prevDone, 'loja'];
+          if (Array.isArray(run.rewardStepsSkipped)) {
+            run.rewardStepsSkipped = run.rewardStepsSkipped.filter((s) => s !== 'loja');
+          }
+        }
+        run.updatedAt = now;
+
+        const nextProfile = this.applyTowerRunState(profile, run);
+        await this.storage.savePvEProfile(nextProfile);
+
+        return {
+          ok: true,
+          coinsSpent: cost,
+          usedFreeRouteReward: false,
+          isMegaEventPurchase: true,
+          purchasedToBag: true,
+          purchasedItem: entry.name,
+          storedPreviousItem: null,
+          towerRun: this.serializeTowerRun(run, todayDateKey),
+          savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+          maxSaves: MAX_TOWER_SAVES,
+        };
+      }
+
       if (entry.isSignatureItem) {
         const compatSig = isSignatureItemCompatibleWithMember(member, entry.name, format);
         if (!compatSig.compatible) {
@@ -2365,13 +2467,15 @@ export class PvEManager {
             `${entry.name} é um item assinatura de ${(entry.signatureTargetSpecies || []).join(' / ')}.`
           );
         }
-      } else {
+      } else if (entry.isMegaStone) {
         const compat = isMegaStoneCompatibleWithMember(member, entry.name, format);
         if (!compat.compatible) {
           throw new Error(
             `${entry.name} só pode ser equipada em ${entry.megaTargetSpecies} (ou na sua linha evolutiva).`
           );
         }
+      } else {
+        this.validateTowerItemForMember(member, resolved, entry.name, format);
       }
 
       const uniquePartyBuilds = resolveUniqueTeamBuilds(run.party, format);
@@ -2413,6 +2517,8 @@ export class PvEManager {
         coinsSpent: cost,
         usedFreeRouteReward: false,
         isMegaEventPurchase: true,
+        purchasedToBag: false,
+        purchasedItem: entry.name,
         storedPreviousItem,
         towerRun: this.serializeTowerRun(run, todayDateKey),
         savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
@@ -2463,6 +2569,50 @@ export class PvEManager {
         );
       }
 
+      const consumeFreeRewardUsage = () => {
+        if (isFreeRouteReward) {
+          run.routeFreeRewardClaimed = true;
+        } else if (mods.freeItemSwapRemaining > 0) {
+          const runtime = this.ensureFloorUsage(run, run.currentFloor);
+          runtime.floorUsage.freeItemUsed = (Number(runtime.floorUsage.freeItemUsed) || 0) + 1;
+          run.augmentRuntime = runtime;
+        } else if (mods.freeAnyShopRemaining > 0) {
+          const runtime = this.ensureFloorUsage(run, run.currentFloor);
+          runtime.floorUsage.freeAnyUsed = (Number(runtime.floorUsage.freeAnyUsed) || 0) + 1;
+          run.augmentRuntime = runtime;
+        }
+      };
+
+      if (sendToBag) {
+        addPurchasedItemToBag(catalogEntry.name);
+        consumeFreeRewardUsage();
+        run.coins = currentCoins - cost;
+        run.itemPurchasedThisFloor = itemCount + 1;
+        {
+          const prevDone = Array.isArray(run.rewardStepsDone) ? run.rewardStepsDone : [];
+          if (!prevDone.includes('items')) run.rewardStepsDone = [...prevDone, 'items'];
+          if (Array.isArray(run.rewardStepsSkipped)) {
+            run.rewardStepsSkipped = run.rewardStepsSkipped.filter((s) => s !== 'items');
+          }
+        }
+        run.updatedAt = now;
+
+        const nextProfile = this.applyTowerRunState(profile, run);
+        await this.storage.savePvEProfile(nextProfile);
+
+        return {
+          ok: true,
+          coinsSpent: cost,
+          usedFreeRouteReward: isFreeRouteReward,
+          purchasedToBag: true,
+          purchasedItem: catalogEntry.name,
+          storedPreviousItem: null,
+          towerRun: this.serializeTowerRun(run, todayDateKey),
+          savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+          maxSaves: MAX_TOWER_SAVES,
+        };
+      }
+
       this.validateTowerItemForMember(member, resolved, catalogEntry.name, format);
 
       const uniquePartyBuilds = resolveUniqueTeamBuilds(run.party, format);
@@ -2482,18 +2632,7 @@ export class PvEManager {
         );
       }
 
-      if (isFreeRouteReward) {
-        run.routeFreeRewardClaimed = true;
-      } else if (mods.freeItemSwapRemaining > 0) {
-        const runtime = this.ensureFloorUsage(run, run.currentFloor);
-        runtime.floorUsage.freeItemUsed = (Number(runtime.floorUsage.freeItemUsed) || 0) + 1;
-        run.augmentRuntime = runtime;
-      } else if (mods.freeAnyShopRemaining > 0) {
-        const runtime = this.ensureFloorUsage(run, run.currentFloor);
-        runtime.floorUsage.freeAnyUsed = (Number(runtime.floorUsage.freeAnyUsed) || 0) + 1;
-        run.augmentRuntime = runtime;
-      }
-
+      consumeFreeRewardUsage();
       const storedPreviousItem = storeDisplacedItem(effectiveMemberItem);
       member.customItem = catalogEntry.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
@@ -2515,6 +2654,8 @@ export class PvEManager {
         ok: true,
         coinsSpent: cost,
         usedFreeRouteReward: isFreeRouteReward,
+        purchasedToBag: false,
+        purchasedItem: catalogEntry.name,
         storedPreviousItem,
         towerRun: this.serializeTowerRun(run, todayDateKey),
         savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),

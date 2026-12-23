@@ -292,6 +292,49 @@ describe('pveRules', () => {
     const afterSkipItems = computeTowerRewardStepsState(midCoinsRun, ['time', 'abilities', 'items']);
     expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, true)).toBe('time');
     expect(getNextRewardTabAfterSkip('items', afterSkipItems.statuses, false)).toBe('combate');
+
+    // Com 85 moedas, espaço na mochila e item regular (70) na loja especial: 'loja' fica pendente
+    const bagSpecialState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 85,
+        itemInventory: [],
+        maxInventorySlots: 6,
+        shop: {
+          available: true,
+          costs: { itemSwap: 70, moveSwap: 90, abilitySwap: 80, megaStone: 140 },
+          items: [],
+          megaEvent: {
+            active: true,
+            title: 'Loja Especial (A cada 3 vitórias)',
+            subtitle: 'Misto',
+            cost: 140,
+            signatureCost: 95,
+            itemCost: 70,
+            items: [
+              {
+                name: 'Charizardite Y',
+                category: 'Mega Pedra',
+                isMegaStone: true,
+                description: 'Mega',
+                matchingPartyIndices: [],
+                readyPartyIndices: [],
+              },
+              {
+                name: 'Flame Orb',
+                category: 'Utilitário',
+                isRegularShopItem: true,
+                description: 'Regular',
+                matchingPartyIndices: [0],
+                readyPartyIndices: [0],
+              },
+            ],
+          },
+          moveOptionsByPartyIndex: [[]],
+          abilityOptionsByPartyIndex: [[]],
+        },
+      })
+    );
+    expect(bagSpecialState.statuses.loja).toBe('pending');
   });
 
   it('resolve títulos claros e específicos de kits de EVs a partir de evKitId ou evsMap', () => {

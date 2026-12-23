@@ -30,7 +30,8 @@ interface PickTowerChoiceParams {
 
 export interface BuyTowerShopParams {
   kind: 'item' | 'move' | 'ability' | 'mega';
-  partyIndex: number;
+  partyIndex?: number;
+  targetBag?: boolean;
   itemName?: string;
   moveSlotIndex?: number;
   moveName?: string;
@@ -87,7 +88,13 @@ interface PvEState {
   ) => Promise<{ ok: boolean; error?: string; learnedMove?: string }>;
   buyTowerShop: (
     params: BuyTowerShopParams
-  ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    storedPreviousItem?: string | null;
+    purchasedToBag?: boolean;
+    purchasedItem?: string | null;
+  }>;
   skipTowerRewardStep: (
     step: PvETowerRewardStep
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -582,7 +589,12 @@ export const usePvEStore = create<PvEState>((set, get) => ({
         set({ mutatingRun: false, error: null });
         await get().fetchOverview(true);
       }
-      return { ok: true, storedPreviousItem: data.storedPreviousItem ?? null };
+      return {
+        ok: true,
+        storedPreviousItem: data.storedPreviousItem ?? null,
+        purchasedToBag: Boolean(data.purchasedToBag),
+        purchasedItem: data.purchasedItem ?? null,
+      };
     } catch {
       const msg = 'Falha de rede ao comprar na Loja da Torre.';
       set({ mutatingRun: false, error: msg });

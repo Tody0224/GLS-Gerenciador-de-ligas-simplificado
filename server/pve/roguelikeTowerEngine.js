@@ -2096,6 +2096,8 @@ export const TOWER_SHOP_ITEMS = [
   { name: 'Eject Pack', category: 'Suporte', description: 'Troca imediatamente de campo ao ter qualquer atributo reduzido.' },
   { name: 'Red Card', category: 'Defensivo', description: 'Força o atacante inimigo a sair de campo após causar dano.' },
   { name: 'Black Sludge', category: 'Sustentação', description: 'Recupera 1/16 do HP por turno em Pokémon do tipo Poison.' },
+  { name: 'Flame Orb', category: 'Utilitário', description: 'Causa queimadura ao portador após 1 turno; ativa habilidades como Guts, Flare Boost e Marvel Scale.' },
+  { name: 'Toxic Orb', category: 'Utilitário', description: 'Causa envenenamento grave após 1 turno; ativa Poison Heal e outros combos de status.' },
   { name: 'Yache Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Ice super eficaz.' },
   { name: 'Shuca Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Ground super eficaz.' },
   { name: 'Occa Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Fire super eficaz.' },
@@ -2292,20 +2294,12 @@ export const TOWER_SIGNATURE_ITEMS = [
     description: 'Item assinatura de Clamperl: dobra a Defesa Especial.',
   },
   {
-    name: 'Toxic Orb',
+    name: 'Soul Dew',
     category: 'Item Assinatura',
     isSignatureItem: true,
-    strictSpeciesLock: false,
-    targetSpecies: ['Shroomish', 'Breloom', 'Gliscor'],
-    description: 'Orbe assinatura de Poison Heal: ativa envenenamento para sustentar HP e imunidade a outros status.',
-  },
-  {
-    name: 'Flame Orb',
-    category: 'Item Assinatura',
-    isSignatureItem: true,
-    strictSpeciesLock: false,
-    targetSpecies: ['Timburr', 'Gurdurr', 'Conkeldurr', 'Teddiursa', 'Ursaring', 'Ursaluna', 'Makuhita', 'Hariyama', 'Milotic', 'Flareon', 'Drifblim', 'Luxray'],
-    description: 'Orbe assinatura de Guts / Marvel Scale / Flare Boost: ativa boost ofensivo ou defensivo no usuário.',
+    strictSpeciesLock: true,
+    targetSpecies: ['Latias', 'Latios'],
+    description: 'Item assinatura de Latias e Latios: +20% de dano em golpes Psychic e Dragon.',
   },
 ];
 
@@ -2403,13 +2397,15 @@ export function rollTowerMegaEventForFloor({
   const ownedItemIds = new Set();
   for (const m of party || []) {
     const built = getBuildForMember(m, format);
-    if (built?.item) ownedItemIds.add(Dex.toID(built.item));
+    if (built?.item && built.item !== TOWER_ITEMLESS_SENTINEL) ownedItemIds.add(Dex.toID(built.item));
+    if (m?.customItem && m.customItem !== TOWER_ITEMLESS_SENTINEL) ownedItemIds.add(Dex.toID(m.customItem));
   }
   for (const invItem of inventoryItems || []) {
-    if (invItem) ownedItemIds.add(Dex.toID(invItem));
+    if (invItem && invItem !== TOWER_ITEMLESS_SENTINEL) ownedItemIds.add(Dex.toID(invItem));
   }
 
   const partyMatchingSignatureItems = [];
+  const otherSignatureItems = [];
   const seenSigNames = new Set();
   for (const sig of TOWER_SIGNATURE_ITEMS) {
     if (ownedItemIds.has(Dex.toID(sig.name))) continue;
@@ -2425,10 +2421,22 @@ export function rollTowerMegaEventForFloor({
         signatureTargetSpecies: sig.targetSpecies,
         signatureMatchSpecies: compat.matchedSpecies || sig.targetSpecies[0],
       });
+    } else if (!seenSigNames.has(sig.name)) {
+      seenSigNames.add(sig.name);
+      otherSignatureItems.push({
+        ...sig,
+        isMegaStone: false,
+        signatureTargetSpecies: sig.targetSpecies,
+        signatureMatchSpecies: sig.targetSpecies[0],
+      });
     }
   }
 
-  if (!forceActive && cleared < 2 && floor < 3 && partyMatchingSignatureItems.length === 0) {
+  const isEveryThreeTurns = cleared > 0 && cleared % 3 === 0;
+  const isMilestoneShop = cleared === 5 || cleared === 10;
+  const active = Boolean(forceActive || isEveryThreeTurns || isMilestoneShop);
+
+  if (!active) {
     return {
       active: false,
       title: 'Mercado Mega',
@@ -2439,7 +2447,6 @@ export function rollTowerMegaEventForFloor({
 
   const partyMatchingStones = [];
   const seenPartyStoneNames = new Set();
-
   for (const stone of TOWER_MEGA_STONES) {
     if (ownedItemIds.has(Dex.toID(stone.name))) continue;
     const hasMatch = (party || []).some(
@@ -2449,23 +2456,6 @@ export function rollTowerMegaEventForFloor({
       seenPartyStoneNames.add(stone.name);
       partyMatchingStones.push({ ...stone, isSignatureItem: false });
     }
-  }
-
-  const isMilestoneShop = cleared === 5 || cleared === 10;
-  const triggerRng = createSeededRng(hashSeed(`mega-event-trigger:${seedKey}:f${floor}:c${cleared}`));
-  const triggerChance =
-    partyMatchingStones.length > 0 || partyMatchingSignatureItems.length > 0 ? 0.55 : 0.3;
-  const active = Boolean(
-    forceActive || isMilestoneShop || triggerRng() < triggerChance
-  );
-
-  if (!active) {
-    return {
-      active: false,
-      title: 'Mercado Mega',
-      subtitle: '',
-      items: [],
-    };
   }
 
   const stockRng = createSeededRng(hashSeed(`mega-event-stock:${seedKey}:f${floor}:c${cleared}`));
@@ -2478,62 +2468,102 @@ export function rollTowerMegaEventForFloor({
     return copy;
   };
 
-  const hasSignatureSlot = partyMatchingSignatureItems.length > 0 && count >= 2;
-  const megaSlotsTarget = hasSignatureSlot ? Math.max(1, count - 1) : count;
+  const targetTotal = Math.max(3, Number(count) || 3);
+  const megaQuota = Math.max(1, Math.round(targetTotal / 3));
+  const sigQuota = Math.max(1, Math.round(targetTotal / 3));
+  const itemQuota = Math.max(1, targetTotal - megaQuota - sigQuota);
 
-  const picked = [];
+  const pickedMegas = [];
+  const pickedSigs = [];
+  const pickedRegulars = [];
   const usedNames = new Set();
   const usedTargetSpecies = new Set();
 
-  // Prioriza Mega Pedras compatíveis com a equipe atual do jogador (incluindo pré-evoluções)
+  // 1. Mega Pedras (prioriza compatíveis com a equipe atual)
   for (const st of shuffle(partyMatchingStones)) {
-    if (picked.length >= megaSlotsTarget) break;
+    if (pickedMegas.length >= megaQuota) break;
     if (usedNames.has(st.name)) continue;
-    picked.push(st);
+    pickedMegas.push(st);
     usedNames.add(st.name);
     usedTargetSpecies.add(st.megaTargetSpecies);
   }
-
-  // Completa os slots de Mega Pedra com opções do catálogo
-  const remainingPool = shuffle(
+  const remainingMegaPool = shuffle(
     TOWER_MEGA_STONES.filter((st) => !usedNames.has(st.name) && !ownedItemIds.has(Dex.toID(st.name)))
   );
-  for (const st of remainingPool) {
-    if (picked.length >= megaSlotsTarget) break;
-    if (usedTargetSpecies.has(st.megaTargetSpecies) && remainingPool.length > megaSlotsTarget) continue;
-    picked.push({ ...st, isSignatureItem: false });
+  for (const st of remainingMegaPool) {
+    if (pickedMegas.length >= megaQuota) break;
+    if (usedTargetSpecies.has(st.megaTargetSpecies) && remainingMegaPool.length > megaQuota) continue;
+    pickedMegas.push({ ...st, isSignatureItem: false });
     usedNames.add(st.name);
     usedTargetSpecies.add(st.megaTargetSpecies);
   }
 
-  // Se houver item assinatura compatível com algum Pokémon do time, substitui 1 slot da loja de Mega por ele
-  if (hasSignatureSlot) {
-    const shuffledSigs = shuffle(partyMatchingSignatureItems);
-    const sigPick = shuffledSigs.find((it) => !usedNames.has(it.name));
-    if (sigPick) {
-      picked.push(sigPick);
-      usedNames.add(sigPick.name);
-    }
+  // 2. Itens Assinatura (prioriza compatíveis com a equipe atual, depois completa catálogo)
+  for (const sig of shuffle(partyMatchingSignatureItems)) {
+    if (pickedSigs.length >= sigQuota) break;
+    if (usedNames.has(sig.name)) continue;
+    pickedSigs.push(sig);
+    usedNames.add(sig.name);
+  }
+  for (const sig of shuffle(otherSignatureItems)) {
+    if (pickedSigs.length >= sigQuota) break;
+    if (usedNames.has(sig.name)) continue;
+    pickedSigs.push(sig);
+    usedNames.add(sig.name);
   }
 
-  while (picked.length < count) {
-    const extraMega = remainingPool.find((st) => !usedNames.has(st.name));
-    if (!extraMega) break;
-    picked.push({ ...extraMega, isSignatureItem: false });
-    usedNames.add(extraMega.name);
+  // 3. Itens competitivos regulares
+  const hasPreEvo = (party || []).some((m) => {
+    const line = getEvolutionLine(m.lineId);
+    return line ? (Number(m.stageIndex) || 0) < line.stages.length - 1 : false;
+  });
+  let regularPool = TOWER_SHOP_ITEMS.filter(
+    (it) => (!it.requiresNotFullyEvolved || hasPreEvo) && !usedNames.has(it.name)
+  );
+  const nonOwnedRegulars = regularPool.filter((it) => !ownedItemIds.has(Dex.toID(it.name)));
+  if (nonOwnedRegulars.length >= itemQuota) {
+    regularPool = nonOwnedRegulars;
+  }
+  for (const reg of shuffle(regularPool)) {
+    if (pickedRegulars.length >= itemQuota) break;
+    if (usedNames.has(reg.name)) continue;
+    pickedRegulars.push({
+      ...reg,
+      isMegaStone: false,
+      isSignatureItem: false,
+      isRegularShopItem: true,
+    });
+    usedNames.add(reg.name);
   }
 
-  const hasSigInResult = picked.some((it) => it.isSignatureItem);
+  const picked = [...pickedMegas, ...pickedSigs, ...pickedRegulars];
+  for (const reg of shuffle(regularPool)) {
+    if (picked.length >= targetTotal) break;
+    if (usedNames.has(reg.name)) continue;
+    picked.push({
+      ...reg,
+      isMegaStone: false,
+      isSignatureItem: false,
+      isRegularShopItem: true,
+    });
+    usedNames.add(reg.name);
+  }
+  for (const st of remainingMegaPool) {
+    if (picked.length >= targetTotal) break;
+    if (usedNames.has(st.name)) continue;
+    picked.push({ ...st, isSignatureItem: false });
+    usedNames.add(st.name);
+  }
 
   return {
     active: true,
     isMilestoneSpecial: isMilestoneShop,
-    title: isMilestoneShop ? 'Evento Especial de Marco · Mercado Mega' : 'Evento Especial · Mercado Mega',
-    subtitle: hasSigInResult
-      ? 'Mega Pedras e um Item Assinatura compatível com a sua equipe apareceram neste andar!'
-      : partyMatchingStones.length > 0
-        ? 'Mega Pedras raras apareceram na loja de moedas — compatíveis com Pokémon da sua equipe!'
-        : 'Mega Pedras raras apareceram na loja de moedas neste andar! Recrute ou evolua o Pokémon compatível para Mega Evoluir em batalha.',
+    isThreeTurnSpecial: isEveryThreeTurns,
+    title: isMilestoneShop
+      ? 'Loja Especial de Marco · Mega, Assinaturas & Itens'
+      : 'Loja Especial (A cada 3 vitórias)',
+    subtitle:
+      'Mega Pedras, Itens Assinatura e Itens competitivos disponíveis para equipar ou guardar na Mochila!',
     items: picked,
   };
 }

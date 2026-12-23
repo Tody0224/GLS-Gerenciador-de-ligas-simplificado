@@ -2239,7 +2239,25 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(milestoneRoll.active).toBe(true);
     expect(milestoneRoll.isMilestoneSpecial).toBe(true);
     expect(milestoneRoll.items).toHaveLength(3);
-    expect(milestoneRoll.items.some((s) => s.name === 'Lucarionite')).toBe(true);
+    expect(milestoneRoll.items.some((s) => s.isMegaStone && s.megaTargetSpecies === 'Lucario')).toBe(true);
+    expect(milestoneRoll.items.some((s) => s.isSignatureItem)).toBe(true);
+    expect(milestoneRoll.items.some((s) => s.isRegularShopItem)).toBe(true);
+
+    // Cadência a cada 3 vitórias (3, 6, 9, 12) também abre a Loja Especial com Mega + Assinatura + Item regular
+    for (const clearedCount of [3, 6, 9, 12]) {
+      const cadenceRoll = rollTowerMegaEventForFloor({
+        seedKey: 'mega-test-seed',
+        floorNumber: clearedCount + 1,
+        floorsCleared: clearedCount,
+        format: 'singles',
+        party: [{ lineId: 'riolu', stageIndex: 0, battlesWon: 4 }],
+      });
+      expect(cadenceRoll.active).toBe(true);
+      expect(cadenceRoll.isThreeTurnSpecial).toBe(true);
+      expect(cadenceRoll.items.some((s) => s.isMegaStone)).toBe(true);
+      expect(cadenceRoll.items.some((s) => s.isSignatureItem)).toBe(true);
+      expect(cadenceRoll.items.some((s) => s.isRegularShopItem)).toBe(true);
+    }
 
     // Compatibilidade: Lucarionite compatível com Riolu (pré-evo) e Lucario (pronto), nunca com Flygon
     expect(
@@ -2762,27 +2780,37 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const sigItems = TOWER_SIGNATURE_ITEMS.map((s) => s.name);
     expect(sigItems).toContain('Light Ball');
     expect(sigItems).toContain('Thick Club');
+    expect(sigItems).toContain('Soul Dew');
+    expect(sigItems).not.toContain('Flame Orb');
+    expect(sigItems).not.toContain('Toxic Orb');
 
-    // Mercado Mega substitui 1 dos 3 slots por Item Assinatura quando há Pokémon elegível no time
+    const regularShopNames = TOWER_SHOP_ITEMS.map((it) => it.name);
+    expect(regularShopNames).toContain('Flame Orb');
+    expect(regularShopNames).toContain('Toxic Orb');
+
+    // Loja Especial a cada 3 turnos inclui Mega Pedra + Item Assinatura + Item regular
     const partyWithPika = [
       { lineId: 'pichu', stageIndex: 1, setIndex: 0, customItem: 'Focus Sash', battlesWon: 4 },
       { lineId: 'gible', stageIndex: 2, setIndex: 0, customItem: 'Life Orb', battlesWon: 4 },
     ];
     const event = rollTowerMegaEventForFloor({
       seedKey: '2026-12-20',
-      floorNumber: 5,
+      floorNumber: 4,
+      floorsCleared: 3,
       party: partyWithPika,
       format: 'singles',
-      forceActive: true,
     });
     expect(event.active).toBe(true);
+    expect(event.isThreeTurnSpecial).toBe(true);
     expect(event.items).toHaveLength(3);
     const sigEntry = event.items.find((it) => it.isSignatureItem);
     expect(sigEntry).toBeTruthy();
     expect(sigEntry.name).toBe('Light Ball');
     expect(sigEntry.signatureMatchSpecies).toBe('Pikachu');
+    expect(event.items.some((it) => it.isMegaStone)).toBe(true);
+    expect(event.items.some((it) => it.isRegularShopItem)).toBe(true);
 
-    // Testa Mochila de Itens (6 slots), itemless validado no Showdown, troca e limite de 1 item/vitória
+    // Testa Mochila de Itens (6 slots), compras diretas para Mochila em ambas as lojas e preservação ao substituir Pokémon
     const profiles = new Map();
     const storage = {
       async getPvEProfile(uid) { return profiles.get(uid) || null; },
@@ -2804,10 +2832,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       towerMode: 'classic',
       format: 'singles',
       phase: 'reward_draft',
-      currentFloor: 5,
+      currentFloor: 4,
       totalFloors: 15,
-      floorsCleared: 4,
-      coins: 500,
+      floorsCleared: 3,
+      coins: 800,
       chosenShopDivision: 'items',
       routeFreeRewardClaimed: true,
       bonusShopDivision: 'moves',
@@ -2819,7 +2847,15 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         { lineId: 'trapinch', stageIndex: 2, setIndex: 0, customItem: 'Sitrus Berry', battlesWon: 4 },
         { lineId: 'riolu', stageIndex: 1, setIndex: 0, customItem: 'Rocky Helmet', battlesWon: 4 },
       ],
-      pendingChoices: [],
+      pendingChoices: [
+        {
+          choiceId: 'swap-choice-1',
+          kind: 'recruit',
+          lineId: 'charmander',
+          stageIndex: 1,
+          setIndex: 0,
+        },
+      ],
       pendingBranchEvolutions: [],
       lastEvolutions: [],
       startedAt: new Date().toISOString(),
@@ -2845,7 +2881,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const paste = buildRoguelikePartyPokePaste(profAfterStore.towerRun.party, 'singles');
     expect(validateTeamAgainstFormat(paste, ROGUELIKE_SINGLES_FORMAT)).toEqual([]);
 
-    // Mochila cheia (6/6) rejeita novo store, mas permite equip (substituindo item em Marowak e devolvendo Sitrus Berry à Mochila)
+    // Mochila cheia (6/6) rejeita novo store, mas permite equip (substituindo item em Flygon e devolvendo Sitrus Berry à Mochila)
     await expect(
       manager.manageTowerInventory({ userId: 'u-inv', action: 'store', partyIndex: 1 })
     ).rejects.toThrow(/Mochila cheia/i);
@@ -2854,7 +2890,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       userId: 'u-inv',
       action: 'equip',
       inventoryIndex: 0, // Leftovers
-      partyIndex: 2, // Marowak segurando Sitrus Berry
+      partyIndex: 2, // Flygon segurando Sitrus Berry
     });
     expect(equipped.towerRun.party[2].item).toBe('Leftovers');
     expect(equipped.towerRun.itemInventory[0]).toBe('Sitrus Berry');
@@ -2868,7 +2904,13 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(discarded.towerRun.itemInventory).toHaveLength(5);
 
-    // Comprar Light Ball (assinatura) no Mercado Mega funciona em Pikachu e consome 1/3 usos de itens na vitória
+    // Loja Especial de 3 turnos traz Mega Pedras + Itens Assinatura + Itens Regulares
+    const specialStock = discarded.towerRun.shop.megaEvent.items;
+    expect(specialStock.some((it) => it.isMegaStone)).toBe(true);
+    expect(specialStock.some((it) => it.isSignatureItem)).toBe(true);
+    expect(specialStock.some((it) => it.isRegularShopItem)).toBe(true);
+
+    // Comprar Light Ball (assinatura) no Mercado Especial funciona em Pikachu e consome 1/3 usos de itens na vitória
     const boughtSig = await manager.buyTowerShop({
       userId: 'u-inv',
       kind: 'mega',
@@ -2880,8 +2922,62 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(boughtSig.towerRun.shop.itemPurchasesRemaining).toBe(2);
     expect(boughtSig.towerRun.shop.itemPurchasedThisFloor).toBe(false);
 
+    // Comprar da Loja Especial (kind: 'mega') direto para a Mochila funciona até com Mega Pedra sem portador no time
+    const specialStone = specialStock.find((it) => it.isMegaStone) || specialStock[0];
+    const boughtMegaToBag = await manager.buyTowerShop({
+      userId: 'u-inv',
+      kind: 'mega',
+      targetBag: true,
+      itemName: specialStone.name,
+    });
+    expect(boughtMegaToBag.purchasedToBag).toBe(true);
+    expect(boughtMegaToBag.purchasedItem).toBe(specialStone.name);
+    expect(boughtMegaToBag.towerRun.itemInventory).toContain(specialStone.name);
+    expect(boughtMegaToBag.towerRun.itemInventory).toHaveLength(6);
+
+    // Libera 1 espaço na Mochila e compra da Loja de Itens comum (kind: 'item') direto para a Mochila
+    await manager.manageTowerInventory({
+      userId: 'u-inv',
+      action: 'discard',
+      inventoryIndex: 5,
+    });
+    const regularShopItem = boughtMegaToBag.towerRun.shop.items[0];
+    expect(regularShopItem).toBeTruthy();
+    const boughtItemToBag = await manager.buyTowerShop({
+      userId: 'u-inv',
+      kind: 'item',
+      targetBag: true,
+      itemName: regularShopItem.name,
+    });
+    expect(boughtItemToBag.purchasedToBag).toBe(true);
+    expect(boughtItemToBag.purchasedItem).toBe(regularShopItem.name);
+    expect(boughtItemToBag.towerRun.itemInventory).toContain(regularShopItem.name);
+    expect(boughtItemToBag.towerRun.shop.itemPurchasedThisFloor).toBe(true);
+
+    // Ao substituir um Pokémon em equipe completa (6 membros), o item do Pokémon antigo vai para a Mochila
+    const swapProfile = await storage.getPvEProfile('u-inv');
+    swapProfile.towerRun.itemInventory = ['Leftovers'];
+    swapProfile.towerRun.party = [
+      { lineId: 'pichu', stageIndex: 1, setIndex: 0, customItem: 'Light Ball', battlesWon: 4 },
+      { lineId: 'gible', stageIndex: 2, setIndex: 0, customItem: 'Life Orb', battlesWon: 4 },
+      { lineId: 'trapinch', stageIndex: 2, setIndex: 0, customItem: 'Sitrus Berry', battlesWon: 4 },
+      { lineId: 'riolu', stageIndex: 1, setIndex: 0, customItem: 'Rocky Helmet', battlesWon: 4 },
+      { lineId: 'eevee', stageIndex: 1, branchId: 'espeon', setIndex: 0, customItem: 'Choice Specs', battlesWon: 4 },
+      { lineId: 'bulbasaur', stageIndex: 2, setIndex: 0, customItem: 'Black Sludge', battlesWon: 4 },
+    ];
+    await storage.savePvEProfile(swapProfile);
+
+    const afterSwap = await manager.pickTowerChoice({
+      userId: 'u-inv',
+      choiceId: 'swap-choice-1',
+      replaceIndex: 3, // Lucario segurando Rocky Helmet
+    });
+    expect(afterSwap.storedReplacedItem).toBe('Rocky Helmet');
+    expect(afterSwap.towerRun.itemInventory).toContain('Rocky Helmet');
+    expect(afterSwap.towerRun.party[3].species).toBe('Charmeleon');
+
     // Golpes continuam liberados normalmente (3/3)
-    const dojoMoves = getCuratedShopMovesForMember(profAfterStore.towerRun.party[1], 'singles');
+    const dojoMoves = getCuratedShopMovesForMember(afterSwap.towerRun.party[1], 'singles');
     expect(dojoMoves.length).toBeGreaterThan(0);
     const boughtMove = await manager.buyTowerShop({
       userId: 'u-inv',

@@ -373,6 +373,8 @@ export interface PvETowerMegaStoneOption {
   category: string;
   isMegaStone?: boolean;
   isSignatureItem?: boolean;
+  isRegularShopItem?: boolean;
+  requiresNotFullyEvolved?: boolean;
   strictSpeciesLock?: boolean;
   signatureTargetSpecies?: string[];
   signatureMatchSpecies?: string;
@@ -392,11 +394,14 @@ export interface PvETowerMegaStoneOption {
 export interface PvETowerMegaEvent {
   active: boolean;
   isMilestoneSpecial?: boolean;
+  isThreeTurnSpecial?: boolean;
   title: string;
   subtitle: string;
   cost: number;
   baseCost?: number;
   signatureCost?: number;
+  itemCost?: number;
+  baseItemCost?: number;
   items: PvETowerMegaStoneOption[];
 }
 

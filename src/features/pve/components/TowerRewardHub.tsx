@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Backpack,
   Check,
   CheckCircle2,
   Coins,
@@ -80,7 +81,13 @@ interface TowerRewardHubProps {
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onBuyShop: (
     params: BuyTowerShopParams
-  ) => Promise<{ ok: boolean; error?: string; storedPreviousItem?: string | null }>;
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    storedPreviousItem?: string | null;
+    purchasedToBag?: boolean;
+    purchasedItem?: string | null;
+  }>;
   onSkipRewardStep?: (
     step: PvETowerRewardStep
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -354,6 +361,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
   const [pendingCombatModalOpen, setPendingCombatModalOpen] = useState(false);
   const [shopPartyIndex, setShopPartyIndex] = useState(0);
+  const [shopTargetBag, setShopTargetBag] = useState(false);
   const [selectedShopItem, setSelectedShopItem] = useState('');
   const [selectedMoveSlot, setSelectedMoveSlot] = useState(0);
   const [dragShopMoveSlot, setDragShopMoveSlot] = useState<number | null>(null);
@@ -373,6 +381,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setPendingSwapChoiceId(null);
     setPendingCombatModalOpen(false);
     setShopPartyIndex(0);
+    setShopTargetBag(false);
     setSelectedShopItem('');
     setSelectedMoveSlot(0);
     setDragShopMoveSlot(null);
@@ -410,6 +419,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const lastCoinsEarned = run.lastCoinsEarned ?? 0;
   const maxInventorySlots = run.maxInventorySlots ?? 6;
   const inventory = (run.itemInventory || []).slice(0, maxInventorySlots);
+  const inventoryFull = inventory.length >= maxInventorySlots;
 
   const shop = run.shop;
   const safeShopPartyIdx = Math.max(
@@ -439,6 +449,8 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
   const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
   const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
+  const megaSignatureCost = megaEvent?.signatureCost ?? shop?.costs?.signatureItem ?? 95;
+  const megaRegularItemCost = megaEvent?.itemCost ?? itemCost;
   const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
   const itemUsed = shop?.itemPurchasesUsed ?? (shop?.itemPurchasedThisFloor ? 3 : 0);
   const itemMax = shop?.maxItemPurchasesPerFloor ?? 3;
@@ -508,7 +520,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           : lojaStatus === 'skipped'
             ? SKIP_REASON_SUBTITLE[skipReasons.loja || 'manual']
             : megaEvent
-              ? 'Mercado Mega'
+              ? 'Mega · Assinaturas · Itens'
               : 'Fechada',
       status: lojaStatus,
     },
@@ -619,22 +631,37 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   );
 
   const handleBuyItem = async () => {
-    if (!shopMember || !selectedShopItem) return;
+    if (!selectedShopItem) return;
+    if (!shopTargetBag && !shopMember) return;
     setNotice(null);
     setError(null);
     const wasFree = isFreeFor('items');
-    const res = await onBuyShop({
-      kind: 'item',
-      partyIndex: safeShopPartyIdx,
-      itemName: selectedShopItem,
-    });
+    const res = await onBuyShop(
+      shopTargetBag
+        ? {
+            kind: 'item',
+            targetBag: true,
+            itemName: selectedShopItem,
+          }
+        : {
+            kind: 'item',
+            partyIndex: safeShopPartyIdx,
+            itemName: selectedShopItem,
+          }
+    );
     if (res.ok) {
-      const storedNote = res.storedPreviousItem
-        ? ` (${res.storedPreviousItem} guardado na Mochila)`
-        : '';
-      setNotice(
-        `Item de ${shopMember.species} trocado para ${selectedShopItem}!${storedNote}${wasFree ? ' (Grátis pela rota!)' : ''}`
-      );
+      if (shopTargetBag || res.purchasedToBag) {
+        setNotice(
+          `${selectedShopItem} comprado e guardado na Mochila!${wasFree ? ' (Grátis pela rota!)' : ''}`
+        );
+      } else {
+        const storedNote = res.storedPreviousItem
+          ? ` (${res.storedPreviousItem} guardado na Mochila)`
+          : '';
+        setNotice(
+          `Item de ${shopMember?.species || 'Pokémon'} trocado para ${selectedShopItem}!${storedNote}${wasFree ? ' (Grátis pela rota!)' : ''}`
+        );
+      }
       setSelectedShopItem('');
     } else {
       setError(res.error || 'Não foi possível equipar o item.');
@@ -685,29 +712,46 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
   const handleBuyMegaStone = async (
     stoneName: string,
-    targetPartyIdx: number,
-    isSignatureItem = false
+    targetPartyIdx: number | null,
+    isSignatureItem = false,
+    toBag = false,
+    isRegularItem = false
   ) => {
-    const targetMon = run.party[targetPartyIdx];
-    if (!targetMon || !stoneName) return;
+    if (!stoneName) return;
+    const targetMon = !toBag && targetPartyIdx !== null ? run.party[targetPartyIdx] : null;
+    if (!toBag && !targetMon) return;
     setNotice(null);
     setError(null);
-    const res = await onBuyShop({
-      kind: 'mega',
-      partyIndex: targetPartyIdx,
-      itemName: stoneName,
-    });
+    const res = await onBuyShop(
+      toBag
+        ? {
+            kind: 'mega',
+            targetBag: true,
+            itemName: stoneName,
+          }
+        : {
+            kind: 'mega',
+            partyIndex: targetPartyIdx ?? 0,
+            itemName: stoneName,
+          }
+    );
     if (res.ok) {
-      const storedNote = res.storedPreviousItem
-        ? ` (${res.storedPreviousItem} guardado na Mochila)`
-        : '';
-      setNotice(
-        isSignatureItem
-          ? `Item assinatura ${stoneName} equipado em ${targetMon.species}!${storedNote}`
-          : `${stoneName} equipada em ${targetMon.species}!${storedNote}`
-      );
+      if (toBag || res.purchasedToBag) {
+        setNotice(`${stoneName} comprado e guardado na Mochila!`);
+      } else {
+        const storedNote = res.storedPreviousItem
+          ? ` (${res.storedPreviousItem} guardado na Mochila)`
+          : '';
+        setNotice(
+          isSignatureItem
+            ? `Item assinatura ${stoneName} equipado em ${targetMon?.species}!${storedNote}`
+            : isRegularItem
+              ? `${stoneName} equipado em ${targetMon?.species}!${storedNote}`
+              : `${stoneName} equipada em ${targetMon?.species}!${storedNote}`
+        );
+      }
     } else {
-      setError(res.error || 'Não foi possível concluir a compra no Mercado Mega.');
+      setError(res.error || 'Não foi possível concluir a compra na Loja Especial.');
     }
   };
 
@@ -1137,13 +1181,13 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: LOJA (MERCADO MEGA & ASSINATURAS) ================= */}
+          {/* ================= ABA: LOJA (A CADA 3 VITÓRIAS: MEGA, ASSINATURAS E ITENS) ================= */}
           {activeTab === 'loja' && (
             <div className="space-y-4">
               <StepSkipHeader
                 icon={<ShoppingBag className="w-4 h-4 text-fuchsia-300" />}
-                title="Loja · Mercado Mega & Assinaturas"
-                description={`Compre Mega Pedras ou Itens Assinatura compatíveis com sua equipe (compartilha o limite de ${itemMax} itens por vitória).`}
+                title="Loja · Mega Pedras, Assinaturas & Itens"
+                description={`Loja especial aberta a cada 3 vitórias e marcos (5 e 10): equipe direto em um Pokémon ou guarde na Mochila (limite de ${itemMax} itens por vitória).`}
                 status={lojaStatus}
                 skipReason={skipReasons.loja}
                 doneLabel="Compra realizada"
@@ -1166,11 +1210,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   <ShoppingBag className="w-7 h-7 text-[#6E7C8C] mx-auto" />
                   <div className="space-y-1">
                     <div className="text-sm font-semibold text-[#F0F2F5]">
-                      Mercado Mega fechado neste andar
+                      Loja Especial fechada neste andar
                     </div>
                     <p className="text-xs text-[#8793A1] max-w-md mx-auto">
-                      A loja especial de Mega Pedras e Itens Assinatura reabre em marcos ou
-                      aleatoriamente após vitórias. Pule esta etapa para liberar o Combate.
+                      A loja especial de Mega Pedras, Itens Assinatura e Itens reabre a cada 3 vitórias
+                      e nos marcos (5 e 10). Pule esta etapa para liberar o Combate.
                     </p>
                   </div>
                   {onSkipRewardStep && lojaStatus === 'pending' && (
@@ -1196,63 +1240,156 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-[#C3CCD6]">{megaEvent.subtitle}</span>
-                    <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1 font-mono flex items-center gap-1.5">
+                    <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1 font-mono flex flex-wrap items-center gap-2">
                       <Coins className="w-3.5 h-3.5 text-amber-300" />
-                      {megaCost < baseMegaCost && (
-                        <span className="line-through text-[#6E7C8C]">{baseMegaCost}</span>
-                      )}
-                      <span className="font-bold text-amber-300">{megaCost} moedas</span>
+                      <span className="text-fuchsia-300">
+                        Mega{' '}
+                        {megaCost < baseMegaCost && (
+                          <span className="line-through text-[#6E7C8C] mr-1">{baseMegaCost}</span>
+                        )}
+                        <strong>{megaCost}m</strong>
+                      </span>
+                      <span className="text-[#4F5D6E]">·</span>
+                      <span className="text-amber-300">
+                        Assinatura <strong>{megaSignatureCost}m</strong>
+                      </span>
+                      <span className="text-[#4F5D6E]">·</span>
+                      <span className="text-cyan-300">
+                        Item <strong>{megaRegularItemCost}m</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Seletor de destino: Pokémon ou Mochila */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
+                      1. Destino da compra: equipar em um Pokémon ou enviar para a Mochila
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-1.5">
+                      {run.party.map((mon, idx) => {
+                        const isSelected = !shopTargetBag && idx === safeShopPartyIdx;
+                        return (
+                          <button
+                            key={`mega-target-${mon.lineId}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setShopTargetBag(false);
+                              setShopPartyIndex(idx);
+                            }}
+                            className={`rounded border px-2 py-1.5 flex items-center gap-1.5 text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'border-[#38C8E8]/80 bg-[#13202E]'
+                                : 'border-[#222B36] bg-[#0B0E14] hover:border-[#3E4C5E]'
+                            }`}
+                          >
+                            <SpriteBox
+                              dexNum={mon.dexNum}
+                              species={mon.species}
+                              spriteId={mon.spriteId}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-semibold text-[#F0F2F5] truncate">
+                                {mon.species}
+                              </div>
+                              <div className="text-[9px] font-mono text-[#8793A1] truncate">
+                                {mon.item || 'Sem item'}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        data-testid="mega-shop-target-bag"
+                        onClick={() => setShopTargetBag(true)}
+                        className={`rounded border px-2.5 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                          shopTargetBag
+                            ? 'border-[#38C8E8] bg-[#13202E] ring-1 ring-[#38C8E8]/45'
+                            : 'border-[#222B36] bg-[#0B0E14] hover:border-amber-400/60'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded bg-[#141A24] border border-amber-400/35 flex items-center justify-center shrink-0">
+                          <Backpack className="w-4 h-4 text-amber-300" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-semibold text-[#F0F2F5] truncate">
+                            Mochila
+                          </div>
+                          <div className="text-[9px] font-mono text-amber-300 truncate">
+                            {inventory.length}/{maxInventorySlots} slots
+                          </div>
+                        </div>
+                      </button>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {megaEvent.items.map((stone) => {
                       const isSignature = Boolean(stone.isSignatureItem);
+                      const isRegularItem = Boolean(stone.isRegularShopItem);
                       const entryCost =
-                        stone.cost ?? (isSignature ? (megaEvent.signatureCost ?? 95) : megaCost);
+                        stone.cost ??
+                        (isSignature
+                          ? megaSignatureCost
+                          : isRegularItem
+                            ? megaRegularItemCost
+                            : megaCost);
                       const matchingIndices = stone.matchingPartyIndices || [];
-                      const targetIdx =
-                        matchingIndices.length > 0
-                          ? matchingIndices.includes(safeShopPartyIdx)
-                            ? safeShopPartyIdx
-                            : matchingIndices[0]
-                          : -1;
-                      const targetMon = targetIdx >= 0 ? run.party[targetIdx] : null;
-                      const isAlreadyHeld = Boolean(targetMon && targetMon.item === stone.name);
-                      const isUsedByOther = run.party.some(
-                        (m, idx) => idx !== targetIdx && m.item === stone.name
+                      const compatibleWithSelectedMon = Boolean(
+                        shopMember &&
+                          (isRegularItem
+                            ? !(stone.requiresNotFullyEvolved && shopMember.isFinalStage)
+                            : matchingIndices.includes(safeShopPartyIdx))
+                      );
+                      const firstCompatibleMon =
+                        matchingIndices.length > 0 ? run.party[matchingIndices[0]] : null;
+                      const isAlreadyHeld = Boolean(
+                        !shopTargetBag && shopMember && shopMember.item === stone.name
+                      );
+                      const isUsedByOther = Boolean(
+                        !shopTargetBag &&
+                          run.party.some(
+                            (m, idx) => idx !== safeShopPartyIdx && m.item === stone.name
+                          )
                       );
                       const canAfford = coins >= entryCost;
-                      const canBuy =
-                        Boolean(targetMon) &&
-                        !itemPurchasedThisFloor &&
-                        !isAlreadyHeld &&
-                        !isUsedByOther &&
-                        canAfford &&
-                        !mutatingRun;
+                      const canBuy = shopTargetBag
+                        ? !itemPurchasedThisFloor &&
+                          !inventoryFull &&
+                          canAfford &&
+                          !mutatingRun
+                        : Boolean(shopMember) &&
+                          compatibleWithSelectedMon &&
+                          !itemPurchasedThisFloor &&
+                          !isAlreadyHeld &&
+                          !isUsedByOther &&
+                          canAfford &&
+                          !mutatingRun;
 
                       return (
                         <div
                           key={stone.name}
                           className={`rounded border p-3 flex flex-col justify-between gap-3 ${
-                            targetMon
+                            shopTargetBag || compatibleWithSelectedMon
                               ? isSignature
                                 ? 'border-amber-400/45 bg-[#0B0E14]'
-                                : 'border-fuchsia-400/40 bg-[#0B0E14]'
-                              : 'border-[#242E3B] bg-[#090C11]/85 opacity-80'
+                                : isRegularItem
+                                  ? 'border-cyan-400/40 bg-[#0B0E14]'
+                                  : 'border-fuchsia-400/40 bg-[#0B0E14]'
+                              : 'border-[#242E3B] bg-[#090C11]/85 opacity-85'
                           }`}
                         >
                           <div className="space-y-2">
                             <div className="flex items-center gap-2.5">
-                              {isSignature && targetMon ? (
-                                <SpriteBox
-                                  dexNum={targetMon.dexNum}
-                                  species={targetMon.species}
-                                  spriteId={targetMon.spriteId}
-                                  size="sm"
-                                />
-                              ) : isSignature ? (
-                                <div className="w-11 h-11 shrink-0 rounded bg-[#141A24] border border-amber-400/35 flex items-center justify-center">
+                              {isSignature || isRegularItem ? (
+                                <div
+                                  className={`w-11 h-11 shrink-0 rounded bg-[#141A24] border flex items-center justify-center ${
+                                    isSignature
+                                      ? 'border-amber-400/35'
+                                      : 'border-cyan-400/35'
+                                  }`}
+                                >
                                   <ItemSprite
                                     name={stone.name}
                                     className="w-6 h-6 object-contain"
@@ -1280,17 +1417,23 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                 </div>
                                 <div
                                   className={`text-[10px] font-medium truncate ${
-                                    isSignature ? 'text-amber-300' : 'text-fuchsia-300'
+                                    isSignature
+                                      ? 'text-amber-300'
+                                      : isRegularItem
+                                        ? 'text-cyan-300'
+                                        : 'text-fuchsia-300'
                                   }`}
                                 >
                                   {isSignature
-                                    ? `Assinatura · ${stone.signatureMatchSpecies || stone.signatureTargetSpecies?.join('/') || ''}`
-                                    : stone.megaFormSpecies}
+                                    ? `Assinatura · ${(stone.signatureTargetSpecies || []).join('/') || stone.signatureMatchSpecies || ''}`
+                                    : isRegularItem
+                                      ? `Item · ${stone.category}`
+                                      : `Mega · ${stone.megaFormSpecies}`}
                                 </div>
                               </div>
                             </div>
                             <p className="text-[11px] text-[#8793A1] leading-snug line-clamp-2">
-                              {isSignature
+                              {isSignature || isRegularItem
                                 ? stone.description
                                 : `${(stone.megaTypes || []).join(' / ')}${stone.megaAbility ? ` · ${stone.megaAbility}` : ''}`}
                             </p>
@@ -1300,38 +1443,63 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             type="button"
                             disabled={!canBuy}
                             onClick={() => {
-                              if (targetIdx >= 0) {
-                                void handleBuyMegaStone(stone.name, targetIdx, isSignature);
-                              }
+                              void handleBuyMegaStone(
+                                stone.name,
+                                shopTargetBag ? null : safeShopPartyIdx,
+                                isSignature,
+                                shopTargetBag,
+                                isRegularItem
+                              );
                             }}
                             className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold transition-colors ${
                               isAlreadyHeld
                                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                                 : canBuy
-                                  ? isSignature
-                                    ? 'bg-amber-400 text-[#080A0E] hover:bg-amber-300 cursor-pointer'
-                                    : 'bg-fuchsia-400 text-[#080A0E] hover:bg-fuchsia-300 cursor-pointer'
+                                  ? shopTargetBag
+                                    ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer'
+                                    : isSignature
+                                      ? 'bg-amber-400 text-[#080A0E] hover:bg-amber-300 cursor-pointer'
+                                      : isRegularItem
+                                        ? 'bg-cyan-400 text-[#080A0E] hover:bg-cyan-300 cursor-pointer'
+                                        : 'bg-fuchsia-400 text-[#080A0E] hover:bg-fuchsia-300 cursor-pointer'
                                   : 'bg-[#141A24] text-[#6E7C8C] border border-[#242E3B] cursor-not-allowed'
                             }`}
                           >
                             {isAlreadyHeld ? (
                               <>
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Equipada</span>
+                                <span>Equipado</span>
                               </>
                             ) : itemPurchasedThisFloor ? (
                               <span>Limite {itemUsed}/{itemMax} atingido</span>
-                            ) : targetMon ? (
+                            ) : shopTargetBag ? (
+                              inventoryFull ? (
+                                <span>Mochila cheia ({maxInventorySlots}/{maxInventorySlots})</span>
+                              ) : (
+                                <>
+                                  <Backpack className="w-3.5 h-3.5" />
+                                  <span>
+                                    {canAfford
+                                      ? `Guardar na Mochila (-${entryCost})`
+                                      : `Faltam ${entryCost - coins}`}
+                                  </span>
+                                </>
+                              )
+                            ) : isUsedByOther ? (
+                              <span>Em uso na equipe</span>
+                            ) : compatibleWithSelectedMon && shopMember ? (
                               <>
                                 <Coins className="w-3.5 h-3.5" />
                                 <span>
                                   {canAfford
-                                    ? `Equipar (-${entryCost})`
+                                    ? `Equipar em ${shopMember.species} (-${entryCost})`
                                     : `Faltam ${entryCost - coins}`}
                                 </span>
                               </>
+                            ) : firstCompatibleMon ? (
+                              <span>Compatível c/ {firstCompatibleMon.species}</span>
                             ) : (
-                              <span>Sem compatível</span>
+                              <span>Incompatível · Use a Mochila</span>
                             )}
                           </button>
                         </div>
@@ -1733,18 +1901,28 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 onSkip={() => void handleSkipStep('items')}
               />
 
-              {/* Troca visual de itens + seleção do Pokémon alvo da Vitrine + Mochila de 6 slots */}
+              {/* Troca visual de itens + seleção do destino da Vitrine (Pokémon ou Mochila) */}
               <TowerVisualItemManager
                 party={run.party}
                 inventory={inventory}
                 maxInventorySlots={maxInventorySlots}
                 mutatingRun={mutatingRun}
                 selectedShopIndex={isItemShopBlocked ? undefined : safeShopPartyIdx}
+                shopTargetBackpack={!isItemShopBlocked && shopTargetBag}
                 onSelectShopIndex={
                   isItemShopBlocked
                     ? undefined
                     : (idx) => {
+                        setShopTargetBag(false);
                         setShopPartyIndex(idx);
+                        setSelectedShopItem('');
+                      }
+                }
+                onSelectShopBackpack={
+                  isItemShopBlocked
+                    ? undefined
+                    : () => {
+                        setShopTargetBag(true);
                         setSelectedShopItem('');
                       }
                 }
@@ -1770,12 +1948,24 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     </div>
                   )}
 
-                  {shopMember && shop && (
+                  {(shopMember || shopTargetBag) && shop && (
                     <div className="space-y-3 border-t border-[#222B36] pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-[11px] text-[#8793A1]">
-                          Vitrine com {shop.items.length} itens · Equipando em{' '}
-                          <strong className="text-[#38C8E8]">{shopMember.species}</strong>
+                          Vitrine com {shop.items.length} itens ·{' '}
+                          {shopTargetBag ? (
+                            <>
+                              Enviando para{' '}
+                              <strong className="text-[#38C8E8]">
+                                Mochila ({inventory.length}/{maxInventorySlots})
+                              </strong>
+                            </>
+                          ) : (
+                            <>
+                              Equipando em{' '}
+                              <strong className="text-[#38C8E8]">{shopMember?.species}</strong>
+                            </>
+                          )}
                           {itemCost < baseItemCost && !isFreeFor('items') && (
                             <span className="text-emerald-300 ml-1.5 font-mono">
                               (de {baseItemCost} por {itemCost})
@@ -1799,6 +1989,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             disabled={
                               mutatingRun ||
                               itemPurchasedThisFloor ||
+                              (shopTargetBag && inventoryFull) ||
                               !selectedShopItem ||
                               coins < effectiveItemCost
                             }
@@ -1806,24 +1997,34 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                               isFreeFor('items')
                                 ? 'bg-emerald-400 text-[#080A0E] hover:bg-emerald-300'
-                                : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
+                                : shopTargetBag
+                                  ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0]'
+                                  : 'bg-amber-400 text-[#080A0E] hover:bg-amber-300'
                             }`}
                           >
                             {isFreeFor('items') ? (
                               <Gift className="w-3.5 h-3.5" />
+                            ) : shopTargetBag ? (
+                              <Backpack className="w-3.5 h-3.5" />
                             ) : (
                               <Coins className="w-3.5 h-3.5" />
                             )}
                             <span>
                               {itemPurchasedThisFloor
                                 ? `Limite ${itemUsed}/${itemMax} atingido`
-                                : selectedShopItem
-                                  ? effectiveItemCost === 0
-                                    ? `Equipar ${selectedShopItem} (Grátis)`
-                                    : `Equipar ${selectedShopItem} (-${effectiveItemCost})`
-                                  : effectiveItemCost === 0
-                                    ? 'Selecione um item (Grátis)'
-                                    : `Selecione um item (${effectiveItemCost})`}
+                                : shopTargetBag && inventoryFull
+                                  ? `Mochila cheia (${maxInventorySlots}/${maxInventorySlots})`
+                                  : selectedShopItem
+                                    ? shopTargetBag
+                                      ? effectiveItemCost === 0
+                                        ? `Guardar ${selectedShopItem} na Mochila (Grátis)`
+                                        : `Guardar ${selectedShopItem} na Mochila (-${effectiveItemCost})`
+                                      : effectiveItemCost === 0
+                                        ? `Equipar ${selectedShopItem} (Grátis)`
+                                        : `Equipar ${selectedShopItem} (-${effectiveItemCost})`
+                                    : effectiveItemCost === 0
+                                      ? 'Selecione um item (Grátis)'
+                                      : `Selecione um item (${effectiveItemCost})`}
                             </span>
                           </button>
                         </div>
@@ -1831,13 +2032,14 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
                         {shop.items.map((it) => {
-                          const isCurrent = shopMember.item === it.name;
+                          const isCurrent = !shopTargetBag && shopMember?.item === it.name;
                           const blockedByFinal = Boolean(
-                            it.requiresNotFullyEvolved && shopMember.isFinalStage
+                            !shopTargetBag && it.requiresNotFullyEvolved && shopMember?.isFinalStage
                           );
-                          const blockedByClause = teammateItems.has(it.name);
-                          const disabled =
-                            itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
+                          const blockedByClause = !shopTargetBag && teammateItems.has(it.name);
+                          const disabled = shopTargetBag
+                            ? itemPurchasedThisFloor || inventoryFull
+                            : itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
                           const isSelected = selectedShopItem === it.name;
                           return (
                             <button
@@ -1849,7 +2051,9 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                 disabled
                                   ? 'border-[#1E2633] bg-[#090C11] opacity-45 cursor-not-allowed'
                                   : isSelected
-                                    ? 'border-amber-400 bg-amber-500/12 cursor-pointer'
+                                    ? shopTargetBag
+                                      ? 'border-[#38C8E8] bg-[#38C8E8]/12 cursor-pointer'
+                                      : 'border-amber-400 bg-amber-500/12 cursor-pointer'
                                     : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
                               }`}
                             >

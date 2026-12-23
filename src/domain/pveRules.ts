@@ -412,12 +412,15 @@ export function computeTowerRewardStepsState(
     statuses.loja = 'skipped';
     skipReasons.loja = 'closed';
   } else {
+    const inventory = run.itemInventory || [];
+    const maxInv = run.maxInventorySlots ?? 6;
+    const hasBagSpace = inventory.length < maxInv;
     const eligibleEntries = (megaEvent.items || []).filter((stone) => {
       const hasMatchingMember = (stone.matchingPartyIndices || []).some((idx) =>
         Boolean(run.party[idx])
       );
       const alreadyEquippedSomewhere = run.party.some((m) => m.item === stone.name);
-      return hasMatchingMember && !alreadyEquippedSomewhere;
+      return (hasMatchingMember && !alreadyEquippedSomewhere) || hasBagSpace;
     });
 
     if (eligibleEntries.length === 0) {
@@ -426,8 +429,14 @@ export function computeTowerRewardStepsState(
     } else {
       const canAffordAny = eligibleEntries.some((stone) => {
         const isSignature = Boolean(stone.isSignatureItem);
+        const isRegular = Boolean(stone.isRegularShopItem);
         const entryCost =
-          stone.cost ?? (isSignature ? (megaEvent.signatureCost ?? 95) : megaCost);
+          stone.cost ??
+          (isSignature
+            ? (megaEvent.signatureCost ?? 95)
+            : isRegular
+              ? (megaEvent.itemCost ?? itemCost)
+              : megaCost);
         return coins >= entryCost;
       });
       if (!canAffordAny) {
