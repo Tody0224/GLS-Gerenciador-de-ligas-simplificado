@@ -178,9 +178,15 @@ export function buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage })
         S('Espurr', 'Infiltrator', 'Timid', EV_SUP_FAST, 'Eviolite', 'Eviolite',
           ['Psychic', 'Thunder Wave', 'Reflect', 'Light Screen'],
           ['Psychic', 'Thunder Wave', 'Reflect', 'Light Screen']),
-        S('Meowstic', 'Prankster', 'Timid', EV_SUP_FAST, 'Light Clay', 'Light Clay',
-          ['Psychic', 'Thunder Wave', 'Reflect', 'Light Screen'],
-          ['Fake Out', 'Psychic', 'Reflect', 'Light Screen']),
+        makeBranchedStage('meowstic', {
+          meowstic: S('Meowstic', 'Prankster', 'Timid', EV_SUP_FAST, 'Light Clay', 'Light Clay',
+            ['Psychic', 'Thunder Wave', 'Reflect', 'Light Screen'],
+            ['Fake Out', 'Psychic', 'Reflect', 'Light Screen']),
+          'meowstic-f': S('Meowstic-F', 'Competitive', 'Timid', EV_SPEC_FAST, 'Life Orb', 'Focus Sash',
+            ['Psychic', 'Alluring Voice', 'Shadow Ball', 'Nasty Plot'],
+            ['Fake Out', 'Expanding Force', 'Alluring Voice', 'Helping Hand'],
+            { doublesAbility: 'Competitive' }),
+        }),
       ],
     },
     {

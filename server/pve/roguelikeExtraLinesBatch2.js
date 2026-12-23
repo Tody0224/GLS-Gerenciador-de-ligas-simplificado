@@ -1072,9 +1072,14 @@ export function buildExtraRoguelikeLinesBatch2({ makeStage, makeBranchedStage })
         S('Floette', 'Flower Veil', 'Calm', EV_SPD, 'Eviolite', 'Eviolite',
           ['Moonblast', 'Energy Ball', 'Wish', 'Synthesis'],
           ['Dazzling Gleam', 'Pollen Puff', 'Helping Hand', 'Protect']),
-        S('Florges', 'Symbiosis', 'Calm', EV_SPD, 'Leftovers', 'Sitrus Berry',
-          ['Moonblast', 'Calm Mind', 'Synthesis', 'Energy Ball'],
-          ['Dazzling Gleam', 'Pollen Puff', 'Helping Hand', 'Protect']),
+        makeBranchedStage('florges', {
+          florges: S('Florges', 'Symbiosis', 'Calm', EV_SPD, 'Leftovers', 'Sitrus Berry',
+            ['Moonblast', 'Calm Mind', 'Synthesis', 'Energy Ball'],
+            ['Dazzling Gleam', 'Pollen Puff', 'Helping Hand', 'Protect']),
+          'floette-eternal': S('Floette-Eternal', 'Flower Veil', 'Timid', EV_SPEC_FAST, 'Life Orb', 'Focus Sash',
+            ['Moonblast', 'Energy Ball', 'Psychic', 'Calm Mind'],
+            ['Moonblast', 'Dazzling Gleam', 'Pollen Puff', 'Psychic']),
+        }),
       ],
     },
     {

@@ -460,7 +460,7 @@ export class PvEManager {
         ? mods.enemyLevelBonus + (floorMeta.isMilestone ? mods.milestoneBossExtraLevelBonus : 0)
         : 0;
     const explicitLevelBase = towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null;
-    const allowMega = Boolean(floorMeta.isMilestone && floorNum >= 10);
+    const allowMega = floorNum >= 10;
 
     const usedLineIds = [];
     return assignments.map((laneNode, idx) => {
@@ -2052,6 +2052,7 @@ export class PvEManager {
             ...m,
             stageIndex: pending.targetStageIndex,
             branchId: effectiveBranchId,
+            battlesWon: 0,
             customItem: nextCustomItem,
             customMoves: nextCustomMoves,
             customAbility: nextCustomAbility,

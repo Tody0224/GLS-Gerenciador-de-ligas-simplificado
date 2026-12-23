@@ -56,10 +56,19 @@ const RECOVERY_MOVES = new Set([
   'morningsun',
   'synthesis',
   'shoreup',
+  'healorder',
   'strengthsap',
   'wish',
   'rest',
+  'lifedew',
+  'junglehealing',
+  'lunarblessing',
+  'swallow',
+  'purify',
+  'painsplit',
 ]);
+
+const ALLY_HEAL_MOVES = new Set(['healpulse', 'floralhealing']);
 
 const PIVOT_MOVES = new Set([
   'uturn',
@@ -1563,7 +1572,7 @@ export class CompetitiveBattleAI {
       ? getEffectiveSpeed(targetFoe, foeStats, foeSideConditions, this.tracker)
       : 100;
 
-    let score = useMega ? 24 : 0;
+    let score = useMega ? 220 : 0;
     const isStatusMove = Boolean(move && move.exists && move.category === 'Status');
     const meta = {
       type: 'move',
@@ -1860,13 +1869,142 @@ export class CompetitiveBattleAI {
         } else {
           score -= 45;
         }
-      } else if (RECOVERY_MOVES.has(moveId)) {
-        if (aiMon.hpFrac >= 0.78) {
-          score -= 110;
-        } else if (aiMon.hpFrac < 0.58 && incoming.frac < 0.52) {
-          score += (0.85 - aiMon.hpFrac) * 115;
+      } else if (ALLY_HEAL_MOVES.has(moveId)) {
+        const targetingAlly = isDoubles && Number(targetFoeSlot) < 0 && allyMon && !allyMon.fainted;
+        if (!targetingAlly) {
+          // Nunca curar o oponente!
+          score -= 600;
+        } else if (allyMon.hpFrac >= 0.85 || allyMon.volatiles?.has('healblock')) {
+          score -= 380;
+        } else if (allyMon.hpFrac < 0.65) {
+          score += (0.85 - allyMon.hpFrac) * 115;
         } else {
-          score -= 55;
+          score -= 80;
+        }
+      } else if (RECOVERY_MOVES.has(moveId)) {
+        const weatherId = toId(this.tracker.weather);
+        const terrainId = toId(this.tracker.terrain);
+        const foeAsleepOrFrozen = targetFoe?.status === 'slp' || targetFoe?.status === 'frz';
+        const hasHealBlock = Boolean(aiMon.volatiles?.has('healblock'));
+
+        let expectedHealFrac = 0.5;
+        if (moveId === 'synthesis' || moveId === 'moonlight' || moveId === 'morningsun') {
+          if (weatherId === 'sunnyday' || weatherId === 'desolateland') expectedHealFrac = 0.667;
+          else if (weatherId === 'raindance' || weatherId === 'primordialsea' || weatherId === 'sandstorm' || weatherId === 'snow' || weatherId === 'hail') {
+            expectedHealFrac = 0.25;
+          }
+        } else if (moveId === 'shoreup' && weatherId === 'sandstorm') {
+          expectedHealFrac = 0.667;
+        } else if (moveId === 'lifedew' || moveId === 'junglehealing' || moveId === 'lunarblessing') {
+          expectedHealFrac = 0.25;
+        }
+
+        if (hasHealBlock) {
+          score -= 450;
+        } else if (moveId === 'swallow') {
+          if (!aiMon.volatiles?.has('stockpile') || aiMon.hpFrac >= 0.88) {
+            score -= 450;
+          } else {
+            score += (0.9 - aiMon.hpFrac) * 95;
+          }
+        } else if (moveId === 'purify') {
+          if (!targetFoe || !targetFoe.status || aiMon.hpFrac >= 0.9) {
+            score -= 380;
+          } else {
+            score += (0.9 - aiMon.hpFrac) * 95;
+          }
+        } else if (moveId === 'painsplit') {
+          const foeHp = targetFoe?.hpFrac ?? 1;
+          if (aiMon.hpFrac >= foeHp * 0.92 || aiMon.hpFrac >= 0.85) {
+            score -= 340;
+          } else {
+            const gain = (foeHp - aiMon.hpFrac) * 0.5;
+            score += gain > 0.14 ? gain * 135 - incoming.frac * 25 : -120;
+          }
+        } else if (moveId === 'rest') {
+          const aiGrounded =
+            !getEffectiveTypes(activeActor).includes('Flying') &&
+            attackerAbility !== 'levitate' &&
+            toId(activeActor.item) !== 'airballoon';
+          const sleepBlocked =
+            SLEEP_IMMUNE_ABILITIES.has(attackerAbility) ||
+            (aiGrounded && (terrainId.includes('electric') || terrainId.includes('misty')));
+          if (sleepBlocked || aiMon.hpFrac >= 0.98) {
+            score -= 450;
+          } else if (aiMon.hpFrac >= 0.72 && !aiMon.status) {
+            score -= 360;
+          } else if (aiMon.hpFrac >= 0.55 || incoming.frac >= 0.48) {
+            score -= 220;
+          } else {
+            score += (0.85 - aiMon.hpFrac) * 95 + (aiMon.status ? 24 : 0);
+          }
+        } else if (moveId === 'wish') {
+          const hasInjuredBench =
+            Array.isArray(teamMons) &&
+            teamMons.some((m) => m && !m.fainted && !m.active && m.hpFrac < 0.6);
+          if (aiMon.hpFrac >= 0.98 && !hasInjuredBench) {
+            score -= 450;
+          } else if (aiMon.hpFrac >= 0.85) {
+            score += hasInjuredBench && incoming.frac < 0.35 ? 16 : -320;
+          } else if (aiMon.hpFrac < 0.6 && incoming.frac < 0.52) {
+            score += (0.85 - aiMon.hpFrac) * 100;
+          } else {
+            score -= 95;
+          }
+        } else if (moveId === 'strengthsap') {
+          const blockedStat =
+            !targetFoe ||
+            targetAbil === 'contrary' ||
+            targetAbil === 'clearbody' ||
+            targetAbil === 'whitesmoke' ||
+            targetAbil === 'goodasgold' ||
+            Boolean(targetFoe.volatiles?.has('substitute'));
+          if (blockedStat) {
+            score -= 260;
+          } else if (aiMon.hpFrac >= 0.96 && (incoming.frac < 0.15 || foeAsleepOrFrozen)) {
+            score -= 340;
+          } else if (aiMon.hpFrac >= 0.85 && incoming.frac < 0.18) {
+            score -= 240;
+          } else if (aiMon.hpFrac < 0.68 && incoming.frac < 0.55) {
+            score += (0.9 - aiMon.hpFrac) * 115 + 16;
+          } else {
+            score -= 65;
+          }
+        } else if (moveId === 'lifedew' || moveId === 'junglehealing' || moveId === 'lunarblessing') {
+          const selfNeedsHeal = aiMon.hpFrac < 0.72 || ((moveId === 'junglehealing' || moveId === 'lunarblessing') && Boolean(aiMon.status));
+          const allyNeedsHeal =
+            isDoubles &&
+            allyMon &&
+            !allyMon.fainted &&
+            (allyMon.hpFrac < 0.72 || ((moveId === 'junglehealing' || moveId === 'lunarblessing') && Boolean(allyMon.status)));
+          if (aiMon.hpFrac >= 0.98 && (!isDoubles || !allyMon || allyMon.hpFrac >= 0.98) && !selfNeedsHeal && !allyNeedsHeal) {
+            score -= 450;
+          } else if (!selfNeedsHeal && !allyNeedsHeal) {
+            score -= 340;
+          } else {
+            const selfGain = Math.min(1 - aiMon.hpFrac, expectedHealFrac);
+            const allyGain = isDoubles && allyMon && !allyMon.fainted ? Math.min(1 - allyMon.hpFrac, expectedHealFrac) : 0;
+            score += (selfGain + allyGain) * 125 + (aiMon.status ? 18 : 0) - incoming.frac * 25;
+          }
+        } else {
+          // Cura pura de HP próprio (Recover, Slack Off, Roost, Soft-Boiled, etc.)
+          if (aiMon.hpFrac >= 0.98) {
+            score -= 450;
+          } else if (
+            aiMon.hpFrac >= 0.85 ||
+            (aiMon.hpFrac >= 0.72 && (incoming.frac < 0.18 || foeAsleepOrFrozen))
+          ) {
+            score -= 320;
+          } else if (aiMon.hpFrac < 0.62) {
+            if (incoming.frac >= Math.min(1, aiMon.hpFrac + expectedHealFrac) - 0.02 && !foeAsleepOrFrozen) {
+              score -= 180;
+            } else {
+              const effectiveHeal = Math.min(1 - aiMon.hpFrac, expectedHealFrac);
+              score += effectiveHeal * 140 - incoming.frac * 32 + (foeAsleepOrFrozen ? 10 : 0);
+            }
+          } else {
+            score -= 85;
+          }
         }
       } else if (moveId === 'tailwind') {
         if (aiSideConditions.tailwind > 0 || this.tracker.trickRoom > 0) {
@@ -2268,7 +2406,8 @@ export class CompetitiveBattleAI {
           ? estimateBestFoeDamageFrac(targetFoe, bench.snap, bench.snap.stats, aiSideConditions, this.tracker).frac * 46
           : 0;
         const escapeBonus = currentIncoming >= aiMon.hpFrac * 0.72 && bestStayMove < 45 ? 36 : 0;
-        const switchScore = (switchBase - freeHitPenalty - 18 + escapeBonus) * this.profile.switchBias;
+        const walledBonus = bestStayMove <= -150 ? 48 : 0;
+        const switchScore = (switchBase - freeHitPenalty - 18 + escapeBonus + walledBonus) * this.profile.switchBias;
         candidates.push({ command: `switch ${bench.slotNum}`, score: switchScore });
       }
     }
@@ -2434,6 +2573,31 @@ export class CompetitiveBattleAI {
             });
           }
         }
+        // Permite que Heal Pulse (target 'any') cure um parceiro ferido em Doubles sem nunca mirar no oponente
+        if (moveId === 'healpulse' && allyMon && !allyMon.fainted && allyMon.hpFrac < 0.65) {
+          const allyTarget = slotIndex === 0 ? -2 : -1;
+          const ev = this.evaluateMoveAction({
+            slotIndex,
+            moveEntry: m,
+            moveIndex: i + 1,
+            aiMon,
+            targetFoe: foeMons[0]?.mon || null,
+            targetFoeSlot: allyTarget,
+            foeMons,
+            aiSideConditions,
+            foeSideConditions,
+            useTera: false,
+            useMega: false,
+            isDoubles: true,
+            allyMon,
+            teamMons,
+          });
+          out.push({
+            command: `move ${i + 1} ${allyTarget}`,
+            score: ev.score,
+            meta: ev.meta,
+          });
+        }
       } else {
         const ev = this.evaluateMoveAction({
           slotIndex,
@@ -2534,7 +2698,11 @@ export class CompetitiveBattleAI {
       selected.push(cand);
     };
 
-    // 1. Melhor ataque para cada oponente vivo individualmente
+    // 1. Garante que a Mega Evolução nunca seja podada em Duplas quando disponível
+    if (canMega) {
+      tryAdd(out.find((c) => c.meta.useMega));
+    }
+    // 2. Melhor ataque para cada oponente vivo individualmente
     for (const { slotIdx: fIdx } of foeMons) {
       tryAdd(
         out.find(
@@ -2542,14 +2710,14 @@ export class CompetitiveBattleAI {
         )
       );
     }
-    // 2. Melhor golpe de área (spread)
+    // 3. Melhor golpe de área (spread)
     tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isSpread));
-    // 3. Melhor golpe de suporte/status/controle/Protect/redirecionamento
+    // 4. Melhor golpe de suporte/status/controle/Protect/redirecionamento
     tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isProtect));
     tryAdd(out.find((c) => c.meta.type === 'move' && c.meta.isStatus && !c.meta.isProtect));
-    // 4. Melhor troca
+    // 5. Melhor troca
     tryAdd(out.find((c) => c.meta.type === 'switch'));
-    // 5. Completa o restante pelos maiores scores
+    // 6. Completa o restante pelos maiores scores
     for (const cand of out) {
       if (selected.length >= keepLimit) break;
       tryAdd(cand);

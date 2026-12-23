@@ -873,35 +873,35 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           </div>
         </header>
 
-        {/* Faixa discreta de confirmação após o fim da batalha (sem botão redundante) */}
-        {showArenaEndBar && resultSummary && (
-          <div
-            data-testid="pve-arena-end-banner"
-            className={`px-3 sm:px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b shrink-0 ${
-              resultSummary.playerWon
-                ? 'bg-emerald-950/95 border-emerald-700/75 text-emerald-100'
-                : 'bg-rose-950/95 border-rose-700/75 text-rose-100'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              {resultSummary.playerWon ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              ) : (
-                <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              )}
-              <span className="truncate">
-                {resultSummary.playerWon
-                  ? resultSummary.mode === 'tower'
-                    ? `Vitória confirmada! (${resultSummary.turns} turnos · ${resultSummary.playerRemaining} Pokémon restantes)`
-                    : `Vitória confirmada! (${resultSummary.turns} turnos)`
-                  : `Batalha encerrada · Derrota em ${resultSummary.turns} turnos.`}
-              </span>
-            </div>
-          </div>
-        )}
-
         {/* Área do iframe Pokémon Showdown */}
         <div className="relative flex-1 bg-[#020617] min-h-0">
+          {/* Faixa discreta de confirmação em sobreposição (não altera altura/tamanho da aba do Showdown) */}
+          {showArenaEndBar && resultSummary && (
+            <div
+              data-testid="pve-arena-end-banner"
+              className={`absolute top-0 inset-x-0 z-20 pointer-events-none px-3 sm:px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b shadow-lg backdrop-blur-xs ${
+                resultSummary.playerWon
+                  ? 'bg-emerald-950/92 border-emerald-700/80 text-emerald-100'
+                  : 'bg-rose-950/92 border-rose-700/80 text-rose-100'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {resultSummary.playerWon ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span className="truncate">
+                  {resultSummary.playerWon
+                    ? resultSummary.mode === 'tower'
+                      ? `Vitória confirmada! (${resultSummary.turns} turnos · ${resultSummary.playerRemaining} Pokémon restantes)`
+                      : `Vitória confirmada! (${resultSummary.turns} turnos)`
+                    : `Batalha encerrada · Derrota em ${resultSummary.turns} turnos.`}
+                </span>
+              </div>
+            </div>
+          )}
+
           {isLoadingFrame && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#080A0E]">
               <GlsGeoLoader />

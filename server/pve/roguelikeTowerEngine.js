@@ -2,6 +2,8 @@ import showdownPkg from 'pokemon-showdown';
 import { buildExtraRoguelikeLines } from './roguelikeExtraLines.js';
 import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
 import { buildExtraRoguelikeLinesBatch3 } from './roguelikeExtraLinesBatch3.js';
+import { buildExtraRoguelikeLinesBatch4 } from './roguelikeExtraLinesBatch4.js';
+import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
   ANY_PROTECT_MOVE_IDS,
@@ -2008,6 +2010,8 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   ...buildExtraRoguelikeLines({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch2({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch4({ makeStage, makeBranchedStage }),
+  ...buildRoguelikeMegaLines({ makeStage, makeBranchedStage }),
 ];
 
 export const TOWER_ENEMY_EXTRA_LINES = buildTowerEnemyExtraLines({ makeStage });
@@ -2180,18 +2184,27 @@ export function getTowerMegaStoneByName(stoneName) {
   };
 }
 
-export function findBossMegaStoneForSpecies(speciesName) {
+export function findBossMegaStoneForSpecies(speciesName, buildHints = null) {
   if (!speciesName) return null;
   const targetId = Dex.toID(speciesName);
-  const direct = TOWER_MEGA_STONES.find((st) => Dex.toID(st.megaTargetSpecies) === targetId);
-  if (direct) return direct;
+  const candidates = [];
+  const seenStoneIds = new Set();
+
+  for (const st of TOWER_MEGA_STONES) {
+    if (Dex.toID(st.megaTargetSpecies) === targetId && !seenStoneIds.has(Dex.toID(st.name))) {
+      seenStoneIds.add(Dex.toID(st.name));
+      candidates.push(st);
+    }
+  }
   for (const item of Dex.items.all()) {
     if (!item?.exists || !item.megaStone || typeof item.megaStone !== 'object') continue;
+    if (item.isNonstandard === 'CAP' || seenStoneIds.has(item.id)) continue;
     for (const [baseSp, megaFormSp] of Object.entries(item.megaStone)) {
       if (Dex.toID(baseSp) === targetId) {
         const spMega = Dex.species.get(megaFormSp);
         if (!spMega?.exists) continue;
-        return {
+        seenStoneIds.add(item.id);
+        candidates.push({
           name: item.name,
           category: 'Mega Pedra',
           isMegaStone: true,
@@ -2203,11 +2216,30 @@ export function findBossMegaStoneForSpecies(speciesName) {
           megaSpriteId:
             spMega.spriteid || spMega.name.toLowerCase().replace(/[^a-z0-9-]/g, ''),
           description: `Permite Mega Evoluir ${baseSp} → ${spMega.name}.`,
-        };
+        });
       }
     }
   }
-  return null;
+
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1 || !buildHints?.moves) return candidates[0];
+
+  const bias = inferBuildAttackBias({
+    moves: buildHints.moves,
+    ability: buildHints.ability || '',
+    nature: buildHints.nature || '',
+  });
+  const scored = candidates.map((stone) => {
+    const megaSp = Dex.species.get(stone.megaFormSpecies);
+    const atk = megaSp?.baseStats?.atk || 0;
+    const spa = megaSp?.baseStats?.spa || 0;
+    let fit = 0;
+    if (bias === 'physical') fit = atk >= spa ? 2 : -1;
+    else if (bias === 'special') fit = spa >= atk ? 2 : -1;
+    return { stone, fit };
+  });
+  scored.sort((a, b) => b.fit - a.fit);
+  return scored[0].stone;
 }
 
 export const TOWER_SIGNATURE_ITEMS = [
@@ -3486,14 +3518,14 @@ export function getEvolutionStageRequirement(lineOrId, stageIndex) {
       return { requiredBattles: 2, requiredClearedFloor: 3, isHighPower: isPowerLine };
     }
     return {
-      requiredBattles: isPowerLine ? 8 : 7,
-      requiredClearedFloor: isPowerLine ? 8 : 7,
+      requiredBattles: isPowerLine ? 4 : 3,
+      requiredClearedFloor: isPowerLine ? 5 : 4,
       isHighPower: isPowerLine,
     };
   }
   return {
-    requiredBattles: isPowerLine ? 7 : 6,
-    requiredClearedFloor: isPowerLine ? 8 : 7,
+    requiredBattles: isPowerLine ? 4 : 3,
+    requiredClearedFloor: isPowerLine ? 5 : 4,
     isHighPower: isPowerLine,
   };
 }
@@ -4211,6 +4243,33 @@ function evaluateStarterArchetype(line, format, archetype) {
   return { tier: 0, matchingSetIndices: [] };
 }
 
+export function isRestrictedLegendaryLine(line) {
+  if (!line || !Array.isArray(line.stages)) return false;
+  return line.stages.some((stage) => {
+    const variants = stage?.branches ? Object.values(stage.branches) : [stage];
+    return variants.some((v) =>
+      Dex.species.get(v?.species || '')?.tags?.includes('Restricted Legendary')
+    );
+  });
+}
+
+export function isRareLegendaryLine(line) {
+  if (!line || !Array.isArray(line.stages)) return false;
+  if (line.isRareLegendary) return true;
+  return line.stages.some((stage) => {
+    const variants = stage?.branches ? Object.values(stage.branches) : [stage];
+    return variants.some((v) =>
+      (Dex.species.get(v?.species || '')?.tags || []).some(
+        (t) => t === 'Sub-Legendary' || t === 'Mythical' || t === 'Restricted Legendary'
+      )
+    );
+  });
+}
+
+export function getPlayerLineMinFloor(line) {
+  return Math.max(1, Number(line?.minFloor) || (isRareLegendaryLine(line) ? 11 : 1));
+}
+
 export function rollSelectiveRandomChoices({
   party = [],
   floorNumber = 1,
@@ -4234,15 +4293,27 @@ export function rollSelectiveRandomChoices({
       .filter(Boolean)
   );
   let available = ROGUELIKE_EVOLUTION_LINES.filter(
-    (line) => !ownedLines.has(line.lineId) && !ownedDexKeys.has(getLineDexKey(line))
+    (line) =>
+      !isRestrictedLegendaryLine(line) &&
+      floorNumber >= getPlayerLineMinFloor(line) &&
+      !ownedLines.has(line.lineId) &&
+      !ownedDexKeys.has(getLineDexKey(line))
   );
   if (available.length < count) {
     const strictlyOwned = new Set(party.map((m) => m.lineId));
     const strictlyOwnedDex = new Set(party.map((m) => getLineDexKey(m.lineId)).filter(Boolean));
     available = ROGUELIKE_EVOLUTION_LINES.filter(
-      (line) => !strictlyOwned.has(line.lineId) && !strictlyOwnedDex.has(getLineDexKey(line))
+      (line) =>
+        !isRestrictedLegendaryLine(line) &&
+        floorNumber >= getPlayerLineMinFloor(line) &&
+        !strictlyOwned.has(line.lineId) &&
+        !strictlyOwnedDex.has(getLineDexKey(line))
     );
   }
+
+  const allowRareLegendaryThisDraft = floorNumber >= 11 && rng() < 0.22;
+  const rareLegendarySlotIndex = allowRareLegendaryThisDraft ? Math.floor(rng() * Math.max(1, count)) : -1;
+  let rareLegendaryOffered = 0;
 
   const chosenEntries = [];
   const chosenDexKeys = new Set();
@@ -4258,12 +4329,15 @@ export function rollSelectiveRandomChoices({
     // (Trick Room / Fake Out / Tailwind primeiro por terem pools menores) e embaralha a ordem final.
     for (let i = 0; i < count; i++) {
       const archetype = STARTER_ARCHETYPE_SLOT_ORDER[i] || 'random';
-      const remaining = available.filter(
+      const baseRemaining = available.filter(
         (l) =>
           !chosenEntries.some((c) => c.line.lineId === l.lineId) &&
           !chosenDexKeys.has(getLineDexKey(l))
       );
-      if (remaining.length === 0) break;
+      if (baseRemaining.length === 0) break;
+      const canOfferRare = allowRareLegendaryThisDraft && rareLegendaryOffered < 1;
+      const rarityFiltered = baseRemaining.filter((l) => canOfferRare || !isRareLegendaryLine(l));
+      const remaining = rarityFiltered.length > 0 ? rarityFiltered : baseRemaining;
 
       const evaluated = remaining.map((line) => ({
         line,
@@ -4293,6 +4367,7 @@ export function rollSelectiveRandomChoices({
             ? best.matchingSetIndices[Math.floor(rng() * best.matchingSetIndices.length)]
             : null;
         chosenEntries.push({ line: best.line, preferredSetIndex });
+        if (isRareLegendaryLine(best.line)) rareLegendaryOffered += 1;
         const dk = getLineDexKey(best.line);
         if (dk) chosenDexKeys.add(dk);
         const stageIdx = getRecruitStageForFloor(best.line, floorNumber, stageOpts);
@@ -4325,12 +4400,22 @@ export function rollSelectiveRandomChoices({
 
     for (let i = 0; i < count; i++) {
       const preferredRole = sortedRoles[i % sortedRoles.length];
-      const remaining = available.filter(
+      const baseRemaining = available.filter(
         (l) =>
           !chosenEntries.some((c) => c.line.lineId === l.lineId) &&
           !chosenDexKeys.has(getLineDexKey(l))
       );
-      if (remaining.length === 0) break;
+      if (baseRemaining.length === 0) break;
+      const canOfferRare = allowRareLegendaryThisDraft && rareLegendaryOffered < 1;
+      const rareSlotMatches =
+        canOfferRare && i === rareLegendarySlotIndex
+          ? baseRemaining.filter((l) => isRareLegendaryLine(l))
+          : [];
+      const rarityFiltered =
+        rareSlotMatches.length > 0
+          ? rareSlotMatches
+          : baseRemaining.filter((l) => canOfferRare || !isRareLegendaryLine(l));
+      const remaining = rarityFiltered.length > 0 ? rarityFiltered : baseRemaining;
 
       let best = null;
       let bestScore = -Infinity;
@@ -4350,6 +4435,7 @@ export function rollSelectiveRandomChoices({
 
       if (best) {
         chosenEntries.push({ line: best, preferredSetIndex: null });
+        if (isRareLegendaryLine(best)) rareLegendaryOffered += 1;
         const dk = getLineDexKey(best);
         if (dk) chosenDexKeys.add(dk);
         const stageIdx = getRecruitStageForFloor(best, floorNumber, stageOpts);
@@ -4560,7 +4646,7 @@ export function buildRoguelikeBossForFloor({
   explicitLevelBase = null,
   teamLevelBonus = 0,
   tier = 'normal',
-  allowMega = false,
+  allowMega = undefined,
 }) {
   const effectiveTier =
     tier === 'milestone'
@@ -4760,9 +4846,10 @@ export function buildRoguelikeBossForFloor({
     }
   }
 
-  // Mega Evoluções na Torre são EXCLUSIVAS de Chefes de Marco com formas finais (Andar 10 e 15)
+  // Mega Evoluções na Torre para chefes e treinadores com formas finais (Andares 10 a 15)
+  const effectiveAllowMega = allowMega === undefined ? floorNumber >= 10 : Boolean(allowMega);
   let megaAce = null;
-  if (!allowMega || floorNumber < 10) {
+  if (!effectiveAllowMega || floorNumber < 10) {
     pickedMembers = pickedMembers.map((m) => {
       if (m.customItem && getTowerMegaStoneByName(m.customItem)) {
         return { ...m, customItem: null };
@@ -4779,7 +4866,11 @@ export function buildRoguelikeBossForFloor({
         if ((Number(m.stageIndex) || 0) < maxIdx) continue;
         const built = getBuildForMember(m, format, { forbidProtect: true });
         if (!built) continue;
-        const stone = findBossMegaStoneForSpecies(built.stage.species);
+        const stone = findBossMegaStoneForSpecies(built.stage.species, {
+          moves: built.moves,
+          ability: built.ability,
+          nature: built.nature,
+        });
         if (stone) return { idx, stone, species: built.stage.species };
       }
       return null;

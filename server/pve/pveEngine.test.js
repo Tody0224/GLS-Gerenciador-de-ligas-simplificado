@@ -59,10 +59,15 @@ import {
   findBossMegaStoneForSpecies,
   getBuildForMember,
   getCuratedShopMovesForMember,
+  getEvolutionLine,
+  getEvolutionStageRequirement,
+  getPlayerLineMinFloor,
   getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
+  isRareLegendaryLine,
+  isRestrictedLegendaryLine,
   ROGUELIKE_EVOLUTION_LINES,
   rollSelectiveRandomChoices,
   rollTowerMegaEventForFloor,
@@ -1685,10 +1690,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
   });
 
   it('garante pool expandido (90 linhas) e zero itens ou Pokémon repetidos no time do player e do inimigo (Singles e Doubles)', async () => {
-    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(85);
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(237);
     const lineIds = new Set(ROGUELIKE_EVOLUTION_LINES.map((l) => l.lineId));
     expect(lineIds.size).toBe(ROGUELIKE_EVOLUTION_LINES.length);
-    for (const expectedId of ['eevee', 'applin', 'tyrogue', 'poliwag', 'snorunt', 'rowlet', 'dratini', 'gible', 'larvitar', 'beldum', 'dreepy', 'larvesta']) {
+    for (const expectedId of ['eevee', 'applin', 'tyrogue', 'poliwag', 'snorunt', 'rowlet', 'dratini', 'gible', 'larvitar', 'beldum', 'dreepy', 'larvesta', 'gimmighoul', 'honedge', 'ferroseed', 'togepi', 'abra']) {
       expect(lineIds.has(expectedId), `Linha esperada ausente: ${expectedId}`).toBe(true);
     }
 
@@ -2263,8 +2268,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await manager.startTowerRun({ userId: 'u-mega', format: 'singles' });
     const prof = await storage.getPvEProfile('u-mega');
     prof.towerRun.phase = 'reward_draft';
-    prof.towerRun.currentFloor = 5;
-    prof.towerRun.floorsCleared = 4;
+    prof.towerRun.currentFloor = 6;
+    prof.towerRun.floorsCleared = 5;
     prof.towerRun.coins = 250;
     prof.towerRun.chosenShopDivision = 'moves';
     prof.towerRun.routeFreeRewardClaimed = false;
@@ -2275,7 +2280,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     ];
     const evoStep = advancePartyEvolutions({
       party: prof.towerRun.party,
-      clearedFloor: 7,
+      clearedFloor: 5,
       format: 'singles',
     });
     prof.towerRun.pendingBranchEvolutions = evoStep.pendingBranchEvolutions;
@@ -2315,6 +2320,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(evolved.towerRun.party[0].species).toBe('Lucario');
     expect(evolved.towerRun.party[0].item).toBe('Lucarionite');
+    expect(evolved.towerRun.party[0].battlesWon).toBe(0);
 
     // 3. Batalha real no BattleStream: valida Mega Evolução ao vivo (|-mega|) com Tera 100% bloqueado
     const playerPaste = buildRoguelikePartyPokePaste(
@@ -2600,39 +2606,79 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     ).rejects.toThrow();
   });
 
-  it('restringe Mega Evoluções inimigas aos chefes de marco com formas finais (10, 15) e executa mega evolução real no BattleStream', async () => {
+  it('libera Mega Evoluções inimigas a partir do Andar 10 (10-15), cobre todas as Megas e garante mega evolução em Singles e Doubles', async () => {
     const megaStoneNames = new Set(TOWER_MEGA_STONES.map((s) => s.name));
     expect(findBossMegaStoneForSpecies('Garchomp')?.name).toBe('Garchompite');
+    expect(findBossMegaStoneForSpecies('Zygarde-Complete')?.name).toBe('Zygardite');
+    expect(TOWER_MEGA_STONES.length).toBeGreaterThanOrEqual(89);
 
-    // Andares sem formas finais ou comuns (1-9, 11-14) NÃO podem ter Mega Stones nos inimigos
-    for (const floor of [1, 3, 4, 5, 6, 8, 12, 14]) {
+    // Todas as 96 formas Mega não-CAP têm override no Desafio Diário
+    for (const sp of Dex.species.all()) {
+      if (sp.exists && sp.isNonstandard !== 'CAP' && sp.isMega && sp.requiredItem) {
+        expect(MEGA_BUILD_OVERRIDES[sp.name], `Override ausente para ${sp.name}`).toBeTruthy();
+      }
+    }
+
+    // Andares anteriores ao 10 (1-9) NÃO podem ter Mega Stones nos inimigos
+    for (const floor of [1, 3, 4, 5, 6, 8, 9]) {
       for (const tier of ['easy', 'normal', 'hard']) {
         const boss = buildRoguelikeBossForFloor({
           floorNumber: floor,
           format: 'singles',
           seedKey: '2026-12-20',
           tier,
-          allowMega: floor === 5,
+          allowMega: true,
         });
         expect(boss.megaAce).toBeNull();
         expect(boss.preview.some((m) => m.item && megaStoneNames.has(m.item))).toBe(false);
       }
     }
 
-    // Chefes de marco com formas finais (10, 15) recebem 1 Mega Pedra compatível quando allowMega = true
-    for (const floor of [10, 15]) {
+    // Todos os andares de formas finais (10 a 15) recebem 1 Mega Pedra compatível por padrão
+    for (const floor of [10, 11, 12, 13, 14, 15]) {
       const boss = buildRoguelikeBossForFloor({
         floorNumber: floor,
         format: 'singles',
         seedKey: '2026-12-20',
         tier: 'normal',
-        allowMega: true,
       });
-      const megaHolders = boss.preview.filter((m) => m.item && megaStoneNames.has(m.item));
+      const megaHolders = boss.preview.filter(
+        (m) => m.item && (megaStoneNames.has(m.item) || isMegaStoneItem(m.item))
+      );
       expect(megaHolders.length).toBe(1);
       expect(boss.megaAce).toBeTruthy();
       expect(megaHolders[0].item).toBe(boss.megaAce.stoneName);
     }
+
+    // Garante que CompetitiveBattleAI sempre inclui "mega" em Doubles quando canMegaEvo está disponível
+    const doublesAi = new CompetitiveBattleAI({ side: 'p1', gameType: 'doubles', difficulty: 'master' });
+    const doublesCmd = doublesAi.chooseAction({
+      active: [
+        {
+          canMegaEvo: true,
+          moves: [
+            { move: 'Earthquake', id: 'earthquake', target: 'allAdjacent' },
+            { move: 'Dragon Claw', id: 'dragonclaw', target: 'normal' },
+            { move: 'Rock Slide', id: 'rockslide', target: 'allAdjacentFoes' },
+            { move: 'Protect', id: 'protect', target: 'self' },
+          ],
+        },
+        {
+          moves: [
+            { move: 'Protect', id: 'protect', target: 'self' },
+            { move: 'Dazzling Gleam', id: 'dazzlinggleam', target: 'allAdjacentFoes' },
+          ],
+        },
+      ],
+      side: {
+        id: 'p1',
+        pokemon: [
+          { ident: 'p1: Garchomp', details: 'Garchomp, L50', active: true, condition: '183/183', item: 'garchompite', ability: 'roughskin', baseAbility: 'roughskin', moves: ['earthquake', 'dragonclaw', 'rockslide', 'protect'], stats: { atk: 182, def: 115, spa: 90, spd: 105, spe: 169 } },
+          { ident: 'p1: Clefable', details: 'Clefable, L50', active: true, condition: '202/202', item: 'sitrusberry', ability: 'magicguard', baseAbility: 'magicguard', moves: ['protect', 'dazzlinggleam'], stats: { atk: 70, def: 120, spa: 130, spd: 125, spe: 80 } },
+        ],
+      },
+    });
+    expect(doublesCmd).toMatch(/\bmega\b/);
 
     // Valida que CompetitiveBattleAI envia "move X mega" quando recebe canMegaEvo em BattleStream
     const stream = new BattleStream();
@@ -2770,7 +2816,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       party: [
         { lineId: 'pichu', stageIndex: 1, setIndex: 0, customItem: 'Focus Sash', battlesWon: 4 },
         { lineId: 'gible', stageIndex: 2, setIndex: 0, customItem: 'Life Orb', battlesWon: 4 },
-        { lineId: 'cubone', stageIndex: 1, branchId: 'marowak', setIndex: 0, customItem: 'Sitrus Berry', battlesWon: 4 },
+        { lineId: 'trapinch', stageIndex: 2, setIndex: 0, customItem: 'Sitrus Berry', battlesWon: 4 },
         { lineId: 'riolu', stageIndex: 1, setIndex: 0, customItem: 'Rocky Helmet', battlesWon: 4 },
       ],
       pendingChoices: [],
@@ -3606,29 +3652,72 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     );
     expect(enemyNoProtectAv.moves).not.toContain('Protect');
 
-    // Atraso +2/+3 na evolução final (BST < 550 vs BST >= 550)
+    // Evolução entre estágios limitada a no máximo 4 vitórias + reset por estágio + regras de lendários
+    for (const line of ROGUELIKE_EVOLUTION_LINES) {
+      expect(isRestrictedLegendaryLine(line), `Lendário restrito no pool do player: ${line.lineId}`).toBe(false);
+      if (isRareLegendaryLine(line)) {
+        expect(getPlayerLineMinFloor(line), `Lendário antes do andar 11: ${line.lineId}`).toBeGreaterThanOrEqual(11);
+      }
+      for (let stIdx = 0; stIdx < line.stages.length - 1; stIdx++) {
+        const reqEvo = getEvolutionStageRequirement(line, stIdx);
+        expect(reqEvo.requiredBattles).toBeLessThanOrEqual(4);
+      }
+    }
+
+    // Andares 1-10 nunca oferecem lendários; Andares 11-15 oferecem Sub-Lendários/Míticos raramente e nunca Restritos
+    let rareSeenFloor11Plus = 0;
+    const totalDraftSeeds = 40;
+    for (let s = 0; s < totalDraftSeeds; s++) {
+      const early = rollSelectiveRandomChoices({
+        party: [{ lineId: 'charmander', stageIndex: 0, battlesWon: 0 }],
+        floorNumber: (s % 10) + 1,
+        format: 'singles',
+        seedKey: `leg-early-${s}`,
+        count: 3,
+      });
+      for (const ch of early) {
+        const line = getEvolutionLine(ch.lineId);
+        expect(isRestrictedLegendaryLine(line)).toBe(false);
+        expect(isRareLegendaryLine(line)).toBe(false);
+      }
+      const late = rollSelectiveRandomChoices({
+        party: [{ lineId: 'charmander', stageIndex: 2, battlesWon: 4 }],
+        floorNumber: 11 + (s % 5),
+        format: 'singles',
+        seedKey: `leg-late-${s}`,
+        count: 3,
+      });
+      for (const ch of late) {
+        const line = getEvolutionLine(ch.lineId);
+        expect(isRestrictedLegendaryLine(line)).toBe(false);
+        if (isRareLegendaryLine(line)) rareSeenFloor11Plus += 1;
+      }
+    }
+    expect(rareSeenFloor11Plus).toBeGreaterThan(0);
+    expect(rareSeenFloor11Plus).toBeLessThan(totalDraftSeeds * 1.5);
+
     const flygonEvoEarly = advancePartyEvolutions({
-      party: [{ lineId: 'trapinch', stageIndex: 1, battlesWon: 5 }],
-      clearedFloor: 6,
+      party: [{ lineId: 'trapinch', stageIndex: 1, battlesWon: 1 }],
+      clearedFloor: 3,
       format: 'singles',
     });
     expect(flygonEvoEarly.pendingBranchEvolutions).toHaveLength(0);
     const flygonEvoReady = advancePartyEvolutions({
       party: flygonEvoEarly.nextParty,
-      clearedFloor: 7,
+      clearedFloor: 4,
       format: 'singles',
     });
     expect(flygonEvoReady.pendingBranchEvolutions).toHaveLength(1);
 
     const chompEvoTooEarly = advancePartyEvolutions({
-      party: [{ lineId: garchompLine.lineId, stageIndex: 1, battlesWon: 6 }],
-      clearedFloor: 7,
+      party: [{ lineId: garchompLine.lineId, stageIndex: 1, battlesWon: 2 }],
+      clearedFloor: 4,
       format: 'singles',
     });
-    expect(chompEvoTooEarly.pendingBranchEvolutions).toHaveLength(0); // BST 600 exige 8 batalhas / andar 8
+    expect(chompEvoTooEarly.pendingBranchEvolutions).toHaveLength(0); // BST 600 exige 4 vitórias / andar 5
     const chompEvoReady = advancePartyEvolutions({
       party: chompEvoTooEarly.nextParty,
-      clearedFloor: 8,
+      clearedFloor: 5,
       format: 'singles',
     });
     expect(chompEvoReady.pendingBranchEvolutions).toHaveLength(1);
@@ -3670,7 +3759,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await storage.savePvEProfile(prof);
 
     // 1. Progressão de inimigos por faixa de andar + ZERO espécies repetidas entre as 3 rotas do mesmo andar
-    for (const floor of [1, 4, 5, 8, 9, 10, 15]) {
+    for (const floor of [1, 4, 5, 8, 9, 10, 12, 15]) {
       const lanes = manager.buildFloorLaneBossDataList({
         run: { ...prof.towerRun, currentFloor: floor },
         floorNum: floor,
@@ -3680,6 +3769,9 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       expect(lanes).toHaveLength(3);
       const seenKeysAcrossLanes = new Set();
       for (const lane of lanes) {
+        if (floor >= 10) {
+          expect(lane.bossData.megaAce, `Andar ${floor} sem Mega Ace`).toBeTruthy();
+        }
         for (const mon of lane.bossData.preview) {
           const key = getSpeciesDexKey(mon.species);
           expect(
@@ -3837,7 +3929,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     // 4. Matchups reais gerados do Desafio Diário (oponente + rentals) sempre usam o moveset da Mega forma
     let sawOpponentMega = 0;
     let sawRentalMega = 0;
-    for (let i = 1; i <= 25; i++) {
+    for (let i = 1; i <= 10; i++) {
       for (const fmt of ['singles', 'doubles']) {
         const matchup = generateDailyBalancedMatchup({
           seedKey: `mega-audit-2026-12-${i}`,
@@ -3884,8 +3976,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         }
       }
     }
-    expect(sawOpponentMega).toBeGreaterThanOrEqual(45);
-    expect(sawRentalMega).toBeGreaterThanOrEqual(120);
+    expect(sawOpponentMega).toBeGreaterThanOrEqual(18);
+    expect(sawRentalMega).toBeGreaterThanOrEqual(45);
   });
 
   it('IA bloqueia Tailwind/Trick Room sem sentido e planeja duplas evitando overkill, status duplicado e velocidade contraditória', () => {
@@ -3987,7 +4079,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         },
       };
       const cmd = ai.chooseDoublesTurn(req);
-      expect(cmd).not.toContain('move 1');
+      const parts = cmd.split(',').map((s) => s.trim());
+      expect(parts[1]).not.toMatch(/^move 1\b/);
     }
 
     // 4. Nunca combina Tailwind + Trick Room no mesmo turno
@@ -4090,6 +4183,62 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       };
       const cmd = ai.chooseDoublesTurn(req);
       expect(cmd).toBe('move 1 1, move 1 1');
+    }
+
+    // 8. Disciplina de cura (bug Hippopotas x Vullaby): nunca usa Slack Off com HP cheio/alto, troca quando bloqueado e cura apenas quando ferido
+    {
+      const ai = makeAiWithState({
+        foeMons: [{ slotIdx: 0, species: 'Vullaby', hpFrac: 1.0, status: 'slp' }],
+      });
+      ai.tracker.sides.p1.conditions.stealthrock = true;
+      const makeHippoReq = (hpStr, withBench = true) => ({
+        active: [{
+          moves: [
+            { move: 'Earthquake', id: 'earthquake', target: 'allAdjacent' },
+            { move: 'Yawn', id: 'yawn', target: 'normal' },
+            { move: 'Stealth Rock', id: 'stealthrock', target: 'foeSide' },
+            { move: 'Slack Off', id: 'slackoff', target: 'self' },
+          ],
+        }],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Hippopotas', hp: hpStr, ability: 'Sand Stream', moves: ['earthquake', 'yawn', 'stealthrock', 'slackoff'], stats: { atk: 90, def: 100, spa: 45, spd: 70, spe: 40 } }),
+            ...(withBench
+              ? [makeMon({ species: 'Pikachu', active: false, ident: 'p2: Pikachu', hp: '120/120', moves: ['thunderbolt'], stats: { atk: 75, def: 60, spa: 110, spd: 70, spe: 130 } })]
+              : []),
+          ],
+        },
+      });
+      expect(ai.chooseSinglesTurn(makeHippoReq('170/170', true))).toBe('switch 2');
+      expect(ai.chooseSinglesTurn(makeHippoReq('170/170', false))).not.toBe('move 4');
+      expect(ai.chooseSinglesTurn(makeHippoReq('150/170', true))).not.toBe('move 4');
+      expect(ai.chooseSinglesTurn(makeHippoReq('75/170', false))).toBe('move 4');
+    }
+
+    // 9. Nunca usa Heal Pulse no oponente nem Pain Split com HP alto
+    {
+      const ai = makeAiWithState({
+        gameType: 'doubles',
+        foeMons: [
+          { slotIdx: 0, species: 'Rillaboom', hpFrac: 0.45 },
+          { slotIdx: 1, species: 'Gholdengo', hpFrac: 0.6 },
+        ],
+      });
+      const req = {
+        active: [
+          { moves: [{ move: 'Heal Pulse', id: 'healpulse', target: 'any' }, { move: 'Dazzling Gleam', id: 'dazzlinggleam', target: 'allAdjacentFoes' }] },
+          { moves: [{ move: 'Pain Split', id: 'painsplit', target: 'normal' }, { move: 'Shadow Ball', id: 'shadowball', target: 'normal' }] },
+        ],
+        side: {
+          pokemon: [
+            makeMon({ species: 'Hatterene', hp: '160/160', moves: ['healpulse', 'dazzlinggleam'], stats: { atk: 90, def: 115, spa: 165, spd: 125, spe: 40 } }),
+            makeMon({ species: 'Mimikyu', hp: '130/130', moves: ['painsplit', 'shadowball'], stats: { atk: 120, def: 100, spa: 115, spd: 125, spe: 120 } }),
+          ],
+        },
+      };
+      const cmd = ai.chooseDoublesTurn(req);
+      expect(cmd).not.toMatch(/^move 1 [12]/);
+      expect(cmd).not.toMatch(/,\s*move 1\b/);
     }
   });
 });

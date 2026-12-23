@@ -644,35 +644,35 @@ export const ShowdownBattleModal: React.FC<ShowdownBattleModalProps> = ({
           </div>
         </header>
 
-        {/* Banner de status entre games de MD3 ou encerramento */}
-        {gameEndedBanner && (
-          <div
-            className={`px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 border-b ${
-              inviteCancelled
-                ? 'bg-rose-950/90 border-rose-700 text-rose-200'
-                : seriesFinished
-                  ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200'
-                  : 'bg-[#38C8E8]/10 border-[#38C8E8]/40 text-[#F0F2F5]'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{gameEndedBanner}</span>
-            </div>
-            {seriesFinished && (
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="px-3 py-1 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
-              >
-                {isFriendly ? 'Fechar Arena' : 'Voltar ao Torneio'}
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Viewport da Arena em Largura Total */}
         <div className="relative flex-1 min-h-0 w-full h-full bg-[#080A0E]">
+          {/* Banner de status entre games de MD3 ou encerramento (sobreposto sem alterar tamanho da aba) */}
+          {gameEndedBanner && (
+            <div
+              className={`absolute top-0 inset-x-0 z-25 px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 border-b shadow-lg backdrop-blur-xs ${
+                inviteCancelled
+                  ? 'bg-rose-950/92 border-rose-700 text-rose-200'
+                  : seriesFinished
+                    ? 'bg-emerald-950/92 border-emerald-700 text-emerald-200'
+                    : 'bg-[#080A0E]/92 border-[#38C8E8]/50 text-[#F0F2F5]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">{gameEndedBanner}</span>
+              </div>
+              {seriesFinished && (
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  className="px-3 py-1 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0 cursor-pointer"
+                >
+                  {isFriendly ? 'Fechar Arena' : 'Voltar ao Torneio'}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Confirmação de desistência na arena */}
           {showForfeitConfirm && (
             <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">

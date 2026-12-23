@@ -4,6 +4,10 @@ import {
 } from './roguelikeTowerEngine.js';
 import { EXTRA_BALANCED_POKEMON_POOL } from './balancedExtraPool.js';
 import {
+  EXTRA_BALANCED_MEGA_POOL,
+  EXTRA_MEGA_BUILD_OVERRIDES,
+} from './balancedMegaOverridesExtra.js';
+import {
   enforceFormatProtectAndSupportMoves,
   inferBuildAttackBias,
   isItemCompatibleWithSet,
@@ -1485,6 +1489,7 @@ export const BALANCED_POKEMON_POOL = [
     },
   },
   ...EXTRA_BALANCED_POKEMON_POOL,
+  ...EXTRA_BALANCED_MEGA_POOL,
 ];
 
 // Itens seguros universais de reserva caso os altItems entrem em conflito com Item Clause
@@ -2104,6 +2109,7 @@ export const MEGA_BUILD_OVERRIDES = {
     singles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Drain Punch', 'Knock Off', 'Iron Head', 'Bulk Up'] },
     doubles: { evs: '252 HP / 4 Atk / 252 SpD', nature: 'Careful', moves: ['Fake Out', 'Drain Punch', 'Knock Off', 'Snarl'] },
   },
+  ...EXTRA_MEGA_BUILD_OVERRIDES,
 };
 
 export function getMegaBuildOverrideForForm(megaFormSpecies, format = 'singles') {
