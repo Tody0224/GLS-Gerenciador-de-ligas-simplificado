@@ -3,6 +3,7 @@ import { buildExtraRoguelikeLines } from './roguelikeExtraLines.js';
 import { buildExtraRoguelikeLinesBatch2 } from './roguelikeExtraLinesBatch2.js';
 import { buildExtraRoguelikeLinesBatch3 } from './roguelikeExtraLinesBatch3.js';
 import { buildExtraRoguelikeLinesBatch4 } from './roguelikeExtraLinesBatch4.js';
+import { buildExtraRoguelikeLinesBatch5 } from './roguelikeExtraLinesBatch5.js';
 import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
@@ -2011,6 +2012,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   ...buildExtraRoguelikeLinesBatch2({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch3({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch4({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch5({ makeStage, makeBranchedStage }),
   ...buildRoguelikeMegaLines({ makeStage, makeBranchedStage }),
 ];
 
