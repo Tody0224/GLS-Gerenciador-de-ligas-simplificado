@@ -93,7 +93,7 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     immediateNextClass:
       'border-amber-400 bg-amber-500/20 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.28)]',
     futureReachableClass:
-      'border-amber-500/45 bg-[#19140C] text-amber-300/85 hover:border-amber-400/80',
+      'border-amber-400/75 bg-[#20170A] text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.18)] hover:border-amber-300',
     inspectedNodeClass:
       'border-amber-300 bg-amber-500/25 text-amber-100 ring-2 ring-amber-400/45 scale-105',
     clearedNodeClass:
@@ -109,11 +109,11 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     selectedNodeClass:
       'border-[#67E8F9] bg-[#38C8E8]/30 text-white ring-2 ring-[#38C8E8]/55 shadow-[0_0_16px_rgba(56,200,232,0.5)] scale-110',
     availableCurrentClass:
-      'border-[#38C8E8]/80 bg-[#0B1E28] text-[#67E8F9] hover:bg-[#38C8E8]/20 hover:border-[#67E8F9] hover:scale-105',
+      'border-[#38C8E8]/85 bg-[#0B1E28] text-[#67E8F9] hover:bg-[#38C8E8]/20 hover:border-[#67E8F9] hover:scale-105',
     immediateNextClass:
-      'border-[#38C8E8] bg-[#38C8E8]/20 text-[#9BE8FA] shadow-[0_0_10px_rgba(56,200,232,0.3)]',
+      'border-[#67E8F9] bg-[#38C8E8]/25 text-[#CCF5FE] shadow-[0_0_12px_rgba(56,200,232,0.4)]',
     futureReachableClass:
-      'border-[#38C8E8]/45 bg-[#0C1821] text-[#38C8E8]/85 hover:border-[#38C8E8]/80',
+      'border-[#38C8E8]/75 bg-[#0C1B26] text-[#67E8F9] shadow-[0_0_8px_rgba(56,200,232,0.18)] hover:border-[#67E8F9]',
     inspectedNodeClass:
       'border-[#67E8F9] bg-[#38C8E8]/25 text-white ring-2 ring-[#38C8E8]/45 scale-105',
     clearedNodeClass:
@@ -129,11 +129,11 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     selectedNodeClass:
       'border-violet-300 bg-violet-500/30 text-violet-100 ring-2 ring-violet-400/55 shadow-[0_0_16px_rgba(167,139,250,0.48)] scale-110',
     availableCurrentClass:
-      'border-violet-400/80 bg-[#171128] text-violet-300 hover:bg-violet-500/20 hover:border-violet-300 hover:scale-105',
+      'border-violet-400/85 bg-[#171128] text-violet-300 hover:bg-violet-500/20 hover:border-violet-300 hover:scale-105',
     immediateNextClass:
-      'border-violet-400 bg-violet-500/20 text-violet-200 shadow-[0_0_10px_rgba(167,139,250,0.3)]',
+      'border-violet-300 bg-violet-500/25 text-violet-100 shadow-[0_0_12px_rgba(167,139,250,0.38)]',
     futureReachableClass:
-      'border-violet-500/45 bg-[#131021] text-violet-300/85 hover:border-violet-400/80',
+      'border-violet-400/75 bg-[#161126] text-violet-300 shadow-[0_0_8px_rgba(167,139,250,0.18)] hover:border-violet-300',
     inspectedNodeClass:
       'border-violet-300 bg-violet-500/25 text-violet-100 ring-2 ring-violet-400/45 scale-105',
     clearedNodeClass:
@@ -151,9 +151,9 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     availableCurrentClass:
       'border-emerald-400/85 bg-[#082019] text-emerald-300 hover:bg-emerald-500/25 hover:border-emerald-300 hover:scale-105',
     immediateNextClass:
-      'border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.3)]',
+      'border-emerald-300 bg-emerald-500/25 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.38)]',
     futureReachableClass:
-      'border-emerald-500/45 bg-[#0A1A15] text-emerald-300/85 hover:border-emerald-400/80',
+      'border-emerald-400/75 bg-[#091E18] text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.18)] hover:border-emerald-300',
     inspectedNodeClass:
       'border-emerald-300 bg-emerald-500/25 text-emerald-50 ring-2 ring-emerald-400/45 scale-105',
     clearedNodeClass:
@@ -171,9 +171,9 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     availableCurrentClass:
       'border-pink-400/85 bg-[#240D1B] text-pink-300 hover:bg-pink-500/25 hover:border-pink-300 hover:scale-105',
     immediateNextClass:
-      'border-pink-400 bg-pink-500/20 text-pink-200 shadow-[0_0_10px_rgba(236,72,153,0.3)]',
+      'border-pink-300 bg-pink-500/25 text-pink-100 shadow-[0_0_12px_rgba(236,72,153,0.38)]',
     futureReachableClass:
-      'border-pink-500/45 bg-[#1C0D16] text-pink-300/85 hover:border-pink-400/80',
+      'border-pink-400/75 bg-[#200E19] text-pink-300 shadow-[0_0_8px_rgba(236,72,153,0.18)] hover:border-pink-300',
     inspectedNodeClass:
       'border-pink-300 bg-pink-500/25 text-pink-50 ring-2 ring-pink-400/45 scale-105',
     clearedNodeClass:
@@ -191,9 +191,9 @@ const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
     availableCurrentClass:
       'border-fuchsia-400 bg-[#22102B] text-amber-300 hover:bg-fuchsia-500/30 hover:border-amber-300 hover:scale-105 shadow-[0_0_14px_rgba(232,121,249,0.35)]',
     immediateNextClass:
-      'border-fuchsia-400 bg-fuchsia-500/25 text-amber-200 shadow-[0_0_12px_rgba(232,121,249,0.38)]',
+      'border-fuchsia-300 bg-fuchsia-500/30 text-amber-200 shadow-[0_0_14px_rgba(232,121,249,0.45)]',
     futureReachableClass:
-      'border-fuchsia-500/55 bg-[#1B1024] text-amber-300/90 hover:border-fuchsia-300',
+      'border-fuchsia-400/80 bg-[#1D0F27] text-amber-300 shadow-[0_0_10px_rgba(232,121,249,0.22)] hover:border-fuchsia-300',
     inspectedNodeClass:
       'border-amber-300 bg-fuchsia-500/30 text-amber-100 ring-2 ring-fuchsia-400/55 scale-105',
     clearedNodeClass:
@@ -241,8 +241,8 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   const FLOOR_STEP = isDetailed ? FLOOR_STEP_DETAILED : FLOOR_STEP_COMPACT;
   const SVG_WIDTH = isDetailed ? SVG_WIDTH_DETAILED : SVG_WIDTH_COMPACT;
   const wrapperMaxWidth = isDetailed ? 344 : 284;
-  const baseNodeRadius = isDetailed ? 13.5 : 11.5;
-  const bossNodeRadius = isDetailed ? 18.5 : 15;
+  const baseNodeRadius = isDetailed ? 14 : 12;
+  const bossNodeRadius = isDetailed ? 18 : 16;
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [inspectedTarget, setInspectedTarget] = useState<{
@@ -703,30 +703,39 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
 
                     if (isUpstreamCone) {
                       return (
-                        <path
-                          key={`e-${eKey}`}
-                          d={pathD}
-                          fill="none"
-                          stroke={edgeStroke}
-                          strokeWidth={1.6}
-                          strokeOpacity={0.5}
-                          strokeLinecap="round"
-                        />
+                        <g key={`e-${eKey}`}>
+                          <path
+                            d={pathD}
+                            fill="none"
+                            stroke={edgeStroke}
+                            strokeWidth={4.5}
+                            strokeOpacity={0.14}
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={pathD}
+                            fill="none"
+                            stroke={edgeStroke}
+                            strokeWidth={1.9}
+                            strokeOpacity={0.86}
+                            strokeLinecap="round"
+                          />
+                        </g>
                       );
                     }
 
                     const isDeadBranch =
-                      (isCleared && !isSourceCleared) || (isCurrent && !lane.reachable);
+                      (isCleared && !isClearedStep && !isClearedToCurrent) ||
+                      (isCurrent && !lane.reachable);
 
                     return (
                       <path
                         key={`e-${eKey}`}
                         d={pathD}
                         fill="none"
-                        stroke={isDeadBranch ? '#202937' : '#3A4B63'}
-                        strokeWidth={isDeadBranch ? 0.9 : 1.15}
-                        strokeOpacity={isDeadBranch ? 0.22 : 0.36}
-                        strokeDasharray={isDeadBranch ? '2.5 3.5' : undefined}
+                        stroke={isDeadBranch ? '#3A4B63' : edgeStroke}
+                        strokeWidth={isDeadBranch ? 1.25 : 1.6}
+                        strokeOpacity={isDeadBranch ? 0.62 : 0.76}
                         strokeLinecap="round"
                       />
                     );
@@ -816,24 +825,20 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                     nodeColorClass = theme.inspectedNodeClass;
                   } else if (isBlockedCurrent) {
                     nodeColorClass =
-                      'border-[#1E2633] bg-[#090C11] text-[#455160] opacity-45';
+                      'border-[#2D3A4E] bg-[#0C1119] text-[#6D7C8F]';
                   } else if (isCurrent) {
                     nodeColorClass = theme.availableCurrentClass;
                   } else if (isCleared) {
                     nodeColorClass =
-                      'border-[#1C2330] bg-[#090D13] text-[#394554] opacity-30';
+                      'border-[#2D3A4E] bg-[#0C1119] text-[#6D7C8F] hover:border-[#4B5E78] hover:text-[#96A6BA]';
                   } else if (isImmediateNext) {
                     nodeColorClass = theme.immediateNextClass;
                   } else if (isFutureReachable) {
                     nodeColorClass = theme.futureReachableClass;
                   } else if (isDefeated && f === currentFloor) {
-                    nodeColorClass = 'border-rose-500/50 bg-[#1B1014] text-rose-300/80';
-                  } else if (isSingleBossRow) {
-                    nodeColorClass =
-                      'border-fuchsia-500/60 bg-[#1A0E24] text-amber-300/85 hover:border-amber-300 hover:opacity-100';
+                    nodeColorClass = 'border-rose-500/60 bg-[#1B1014] text-rose-300';
                   } else {
-                    nodeColorClass =
-                      'border-[#273242] bg-[#0C1119] text-[#667587] opacity-60 hover:opacity-95 hover:border-[#495A72]';
+                    nodeColorClass = theme.futureReachableClass;
                   }
 
                   const sizeClass = isSingleBossRow
@@ -841,25 +846,15 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                       ? 'w-9 h-9'
                       : 'w-8 h-8'
                     : isDetailed
-                      ? isSelectedHere || isFocusedHere
-                        ? 'w-7 h-7'
-                        : isCurrent || chosenPast || isImmediateNext
-                          ? 'w-6.5 h-6.5'
-                          : 'w-6 h-6'
-                      : isSelectedHere || isFocusedHere
-                        ? 'w-6.5 h-6.5'
-                        : isCurrent || chosenPast || isImmediateNext
-                          ? 'w-6 h-6'
-                          : 'w-5 h-5';
+                      ? 'w-7 h-7'
+                      : 'w-6 h-6';
 
                   const iconSizeClass = isSingleBossRow
                     ? isDetailed
-                      ? 'w-4.5 h-4.5'
+                      ? 'w-5 h-5'
                       : 'w-4 h-4'
                     : isDetailed
-                      ? isSelectedHere || isFocusedHere
-                        ? 'w-3.5 h-3.5'
-                        : 'w-3 h-3'
+                      ? 'w-3.5 h-3.5'
                       : 'w-3 h-3';
 
                   const showEliteMark =

@@ -94,7 +94,7 @@ const EnemySpriteTile: React.FC<{ mon: PvETowerEnemyKeySprite }> = ({ mon }) => 
   const src = candidates[idx];
 
   return (
-    <div className="h-12 sm:h-13 rounded border border-[#1E2633] bg-[#10151F] flex items-center justify-center overflow-hidden p-1">
+    <div className="h-12 sm:h-14 rounded border border-[#1E2633] bg-[#10151F] flex items-center justify-center overflow-hidden p-1">
       {src ? (
         <img
           src={src}
