@@ -114,7 +114,7 @@ interface TowerRewardHubProps {
   ) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
 }
 
 const SpriteBox: React.FC<{
@@ -403,6 +403,15 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setDragShopMoveSlot(null);
     setDragOverShopMoveSlot(null);
   }, [activeSpecies]);
+
+  const shopItemNamesKey = (run.shop?.items || []).map((it) => it.name).join('|');
+  useEffect(() => {
+    setSelectedShopItem((prev) => {
+      if (!prev) return prev;
+      const stillInStock = (run.shop?.items || []).some((it) => it.name === prev);
+      return stillInStock ? prev : '';
+    });
+  }, [shopItemNamesKey, run.shop?.items]);
 
   const isAugmentsMode = run.towerMode === 'augments';
   const mods = run.augmentModifiers;
@@ -1102,7 +1111,9 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                         }
                         onSelect={() => {
                           if (isPartyFull) {
-                            setPendingSwapChoiceId(choice.choiceId);
+                            setPendingSwapChoiceId((prev) =>
+                              prev === choice.choiceId ? null : choice.choiceId
+                            );
                           } else {
                             onPickChoice({ choiceId: choice.choiceId });
                           }
@@ -1110,43 +1121,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       />
                     ))}
                   </div>
-
-                  {isPartyFull && selectedChoice && (
-                    <div className="border-t border-[#222B36] pt-3 space-y-2">
-                      <div className="text-xs font-semibold text-[#F0F2F5]">
-                        Quem sai para entrar{' '}
-                        <span className="text-[#38C8E8]">{selectedChoice.preview.species}</span>?
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {run.party.map((mon, idx) => (
-                          <button
-                            key={`${mon.lineId}-${idx}`}
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() => {
-                              const chosenId = selectedChoice.choiceId;
-                              setPendingSwapChoiceId(null);
-                              onPickChoice({ choiceId: chosenId, replaceIndex: idx });
-                            }}
-                            className="border border-[#28313C] hover:border-red-400/70 bg-[#0B0E14] rounded px-2.5 py-2 flex items-center gap-2 text-left cursor-pointer"
-                          >
-                            <SpriteBox
-                              dexNum={mon.dexNum}
-                              species={mon.species}
-                              spriteId={mon.spriteId}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-[#F0F2F5] truncate">
-                                {mon.species}
-                              </div>
-                              <div className="text-[10px] font-mono text-red-300">Substituir</div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               ) : null}
 
@@ -1170,12 +1144,26 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   format={run.format}
                   columns={3}
                   headerTitle={`Sua Equipe (${run.party.length}/6)`}
-                  headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs."
+                  headerSubtitle={
+                    isPartyFull && selectedChoice
+                      ? `Selecione qual Pokémon sai para entrar ${selectedChoice.preview.species}.`
+                      : 'Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs.'
+                  }
                   enablePartyReorder={Boolean(onReorderParty)}
                   enableMoveReorder={Boolean(onReorderMoves)}
                   mutatingRun={mutatingRun}
                   onReorderParty={onReorderParty}
                   onReorderMoves={onReorderMoves}
+                  replacementTargetSpecies={
+                    isPartyFull && selectedChoice ? selectedChoice.preview.species : null
+                  }
+                  onSelectReplacementSlot={(idx) => {
+                    if (!selectedChoice) return;
+                    const chosenId = selectedChoice.choiceId;
+                    setPendingSwapChoiceId(null);
+                    onPickChoice({ choiceId: chosenId, replaceIndex: idx });
+                  }}
+                  onCancelReplacement={() => setPendingSwapChoiceId(null)}
                 />
               </div>
             </div>
@@ -1398,7 +1386,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   <ItemSprite
                                     name={stone.name}
                                     className="w-6 h-6 object-contain"
-                                    loading="lazy"
                                   />
                                 </div>
                               ) : (
@@ -1414,7 +1401,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   <ItemSprite
                                     name={stone.name}
                                     className="w-4 h-4 object-contain shrink-0"
-                                    loading="lazy"
                                   />
                                   <span className="text-xs font-bold text-[#F0F2F5] truncate">
                                     {stone.name}
@@ -2066,7 +2052,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                 <ItemSprite
                                   name={it.name}
                                   className="w-6 h-6 object-contain"
-                                  loading="lazy"
                                 />
                               </div>
                               <div className="min-w-0 flex-1">

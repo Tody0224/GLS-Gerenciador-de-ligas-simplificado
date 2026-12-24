@@ -547,6 +547,41 @@ app.get('/api/system/status', (_req, res) => {
   return res.json({ ok: true, dbAvailable });
 });
 
+const itemSpriteCache = new BoundedMemoryStore(300);
+
+app.get('/api/item-sprite/:filename', async (req, res) => {
+  const rawName = String(req.params.filename || '').trim().toLowerCase();
+  const slug = rawName.endsWith('.png') ? rawName.slice(0, -4) : rawName;
+  if (!/^[a-z0-9-]{1,64}$/.test(slug)) {
+    return res.status(400).end();
+  }
+  const cached = itemSpriteCache.get(slug);
+  if (cached) {
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    return res.send(cached);
+  }
+  const upstreamUrls = [
+    `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/${slug}.png`,
+    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${slug}.png`,
+  ];
+  for (const url of upstreamUrls) {
+    try {
+      const upstream = await fetch(url);
+      if (!upstream.ok) continue;
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length < 32) continue;
+      itemSpriteCache.set(slug, buf);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return res.send(buf);
+    } catch {
+      // tenta próximo espelho
+    }
+  }
+  return res.status(404).end();
+});
+
 app.use(express.json({ limit: '10mb' }));
 
 app.post('/api/auth/guest', (req, res) => {

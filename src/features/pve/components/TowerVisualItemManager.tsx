@@ -14,6 +14,7 @@ import {
   checkTowerInventoryEquipCompatibility,
   checkTowerItemSwapCompatibility,
   getPvESpriteCandidates,
+  getTowerItemSellValueClient,
 } from '../../../domain/pveRules';
 import { ManageTowerInventoryParams } from '../../../store/usePvEStore';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
@@ -38,7 +39,7 @@ interface TowerVisualItemManagerProps {
   ) => Promise<{ ok: boolean; error?: string } | void>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
-  ) => Promise<{ ok: boolean; error?: string } | void>;
+  ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string } | void>;
 }
 
 const PokemonVisualSprite: React.FC<{
@@ -232,6 +233,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
     if (!onManageInventory || mutatingRun) return;
     const itemName = safeInventory[invIdx];
     if (!itemName) return;
+    const expectedSell = getTowerItemSellValueClient(itemName);
     setFeedback(null);
     setSelected(null);
     const res = await onManageInventory({
@@ -240,9 +242,13 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
     });
     if (res && typeof res === 'object' && 'ok' in res) {
       if (res.ok) {
-        setFeedback({ type: 'success', text: `${itemName} descartado da Mochila.` });
+        const gained = typeof res.coinsEarned === 'number' ? res.coinsEarned : expectedSell;
+        setFeedback({
+          type: 'success',
+          text: `${itemName} vendido por +${gained} moedas (30%)!`,
+        });
       } else {
-        setFeedback({ type: 'error', text: res.error || 'Não foi possível descartar o item.' });
+        setFeedback({ type: 'error', text: res.error || 'Não foi possível vender o item.' });
       }
     }
   };
@@ -714,6 +720,8 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
                 );
               }
 
+              const sellValue = getTowerItemSellValueClient(itemName);
+
               return (
                 <div
                   key={`inv-${slotIdx}-${itemName}`}
@@ -734,22 +742,22 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
                       type="button"
                       disabled={mutatingRun}
                       data-testid={`discard-inv-${slotIdx}`}
-                      aria-label={`Descartar ${itemName}`}
-                      title={`Descartar ${itemName}`}
+                      aria-label={`Vender ${itemName} por +${sellValue} moedas (30%)`}
+                      title={`Vender ${itemName} (+${sellValue} moedas · 30%)`}
                       onClick={(e) => {
                         e.stopPropagation();
                         void applyDiscardInventory(slotIdx);
                       }}
-                      className="absolute top-1 right-1 p-0.5 rounded text-[#6E7C8C] hover:text-red-300 transition-colors cursor-pointer"
+                      className="absolute top-1 right-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-mono text-[#8793A1] hover:text-amber-300 hover:bg-amber-500/15 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <span>+{sellValue}</span>
+                      <Trash2 className="w-2.5 h-2.5" />
                     </button>
                   )}
 
                   <ItemSprite
                     name={itemName}
                     className="w-7 h-7 object-contain pointer-events-none"
-                    loading="lazy"
                   />
                   <span className="text-[10px] font-mono text-[#E6ECF3] truncate max-w-full text-center">
                     {itemName}
@@ -762,7 +770,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
           <p className="text-[10px] text-[#7D8A99] leading-snug">
             {backpackDropState.allowed
               ? 'Solte ou clique num slot vazio para guardar o item selecionado.'
-              : 'Itens substituídos ficam salvos aqui. Arraste para a equipe para equipar.'}
+              : 'Arraste para a equipe para equipar ou clique na lixeira para vender por 30% do valor.'}
           </p>
         </section>
       </div>

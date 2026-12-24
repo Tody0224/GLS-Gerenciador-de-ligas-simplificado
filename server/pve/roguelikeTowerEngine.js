@@ -2115,10 +2115,83 @@ export const TOWER_SHOP_ITEMS = [
   { name: 'Chople Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Fighting super eficaz.' },
   { name: 'Colbur Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Dark super eficaz.' },
   { name: 'Roseli Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Fairy super eficaz.' },
+  { name: 'Wacan Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Electric super eficaz.' },
+  { name: 'Rindo Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Grass super eficaz.' },
+  { name: 'Passho Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Water super eficaz.' },
+  { name: 'Coba Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Flying super eficaz.' },
+  { name: 'Babiri Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Steel super eficaz.' },
+  { name: 'Charti Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Rock super eficaz.' },
+  { name: 'Haban Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Dragon super eficaz.' },
+  { name: 'Kasib Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Ghost super eficaz.' },
+  { name: 'Payapa Berry', category: 'Resistência', description: 'Reduz pela metade o dano de um golpe Psychic super eficaz.' },
+  { name: 'Electric Seed', category: 'Terreno', description: 'Consome em Electric Terrain para conceder +1 Defesa.' },
+  { name: 'Grassy Seed', category: 'Terreno', description: 'Consome em Grassy Terrain para conceder +1 Defesa.' },
+  { name: 'Psychic Seed', category: 'Terreno', description: 'Consome em Psychic Terrain para conceder +1 Defesa Especial.' },
+  { name: 'Misty Seed', category: 'Terreno', description: 'Consome em Misty Terrain para conceder +1 Defesa Especial.' },
+  { name: 'Terrain Extender', category: 'Terreno', description: 'Estende a duração de qualquer Terreno invocado de 5 para 8 turnos.' },
+  { name: 'Heat Rock', category: 'Clima', description: 'Estende a duração de Sol intenso (Sunny Day/Drought) de 5 para 8 turnos.' },
+  { name: 'Damp Rock', category: 'Clima', description: 'Estende a duração de Chuva (Rain Dance/Drizzle) de 5 para 8 turnos.' },
+  { name: 'Smooth Rock', category: 'Clima', description: 'Estende a duração de Sandstorm de 5 para 8 turnos.' },
+  { name: 'Icy Rock', category: 'Clima', description: 'Estende a duração de Neve (Snow) de 5 para 8 turnos.' },
+  { name: 'Booster Energy', category: 'Utilitário', description: 'Ativa Protosynthesis ou Quark Drive imediatamente sem depender de clima ou terreno.' },
+  { name: 'Room Service', category: 'Doubles', description: 'Reduz Velocidade em 1 estágio sob Trick Room para agir antes.' },
+  { name: 'Blunder Policy', category: 'Velocidade', description: 'Concede +2 Velocidade se um golpe errar por precisão (uso único).' },
+  { name: 'Adrenaline Orb', category: 'Velocidade', description: 'Concede +1 Velocidade ao sofrer Intimidate (uso único).' },
+  { name: 'Utility Umbrella', category: 'Defensivo', description: 'Ignora efeitos climáticos de Sol e Chuva sobre o portador.' },
+  { name: 'Power Herb', category: 'Ofensivo', description: 'Executa golpes de 2 turnos (Solar Beam, Meteor Beam) instantaneamente uma vez.' },
+  { name: 'Iron Ball', category: 'Utilitário', description: 'Reduz Velocidade pela metade (útil em Trick Room) e aterra o portador.' },
+  { name: 'Shed Shell', category: 'Utilitário', description: 'Permite trocar de campo livremente mesmo sob efeitos de aprisionamento.' },
+  { name: 'Metronome', category: 'Ofensivo', description: 'Aumenta progressivamente o dano ao repetir o mesmo golpe em turnos seguidos.' },
+  { name: 'Shell Bell', category: 'Sustentação', description: 'Recupera 1/8 do dano causado ao adversário a cada ataque.' },
+  { name: 'Quick Claw', category: 'Velocidade', description: '20% de chance de agir primeiro dentro da mesma faixa de prioridade.' },
+  { name: 'Razor Claw', category: 'Ofensivo', description: 'Aumenta em +1 o estágio de acerto crítico dos golpes.' },
+  { name: "King's Rock", category: 'Utilitário', description: 'Concede 10% de chance de causar flinch em ataques sem efeito secundário.' },
+  { name: 'Zoom Lens', category: 'Precisão', description: '+20% de precisão quando o portador age depois do alvo.' },
+  { name: 'Salac Berry', category: 'Velocidade', description: 'Concede +1 Velocidade ao cair para 25% ou menos de HP.' },
+  { name: 'Liechi Berry', category: 'Ofensivo', description: 'Concede +1 Ataque físico ao cair para 25% ou menos de HP.' },
+  { name: 'Petaya Berry', category: 'Ofensivo', description: 'Concede +1 Ataque Especial ao cair para 25% ou menos de HP.' },
+  { name: 'Custap Berry', category: 'Velocidade', description: 'Permite agir primeiro na faixa de prioridade ao ficar com 25% ou menos de HP.' },
+  { name: 'Kee Berry', category: 'Defensivo', description: 'Concede +1 Defesa após sofrer um ataque físico (uso único).' },
+  { name: 'Maranga Berry', category: 'Defensivo', description: 'Concede +1 Defesa Especial após sofrer um ataque especial (uso único).' },
+  { name: 'Figy Berry', category: 'Sustentação', description: 'Recupera 33% do HP ao ficar com 25% ou menos de vida (evite naturezas -Atk).' },
+  { name: 'Wiki Berry', category: 'Sustentação', description: 'Recupera 33% do HP ao ficar com 25% ou menos de vida (evite naturezas -SpA).' },
+  { name: 'Mago Berry', category: 'Sustentação', description: 'Recupera 33% do HP ao ficar com 25% ou menos de vida (evite naturezas -Spe).' },
+  { name: 'Aguav Berry', category: 'Sustentação', description: 'Recupera 33% do HP ao ficar com 25% ou menos de vida (evite naturezas -SpD).' },
+  { name: 'Iapapa Berry', category: 'Sustentação', description: 'Recupera 33% do HP ao ficar com 25% ou menos de vida (evite naturezas -Def).' },
+  { name: 'Fairy Feather', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Fairy.' },
+  { name: 'Miracle Seed', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Grass.' },
+  { name: 'Charcoal', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Fire.' },
+  { name: 'Mystic Water', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Water.' },
+  { name: 'Magnet', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Electric.' },
+  { name: 'Never-Melt Ice', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Ice.' },
+  { name: 'Black Belt', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Fighting.' },
+  { name: 'Poison Barb', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Poison.' },
+  { name: 'Soft Sand', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Ground.' },
+  { name: 'Sharp Beak', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Flying.' },
+  { name: 'Twisted Spoon', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Psychic.' },
+  { name: 'Silver Powder', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Bug.' },
+  { name: 'Hard Stone', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Rock.' },
+  { name: 'Spell Tag', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Ghost.' },
+  { name: 'Dragon Fang', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Dragon.' },
+  { name: 'Black Glasses', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Dark.' },
+  { name: 'Metal Coat', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Steel.' },
+  { name: 'Silk Scarf', category: 'Ofensivo', description: '+20% de dano em golpes do tipo Normal.' },
   { name: 'Eviolite', category: 'Evolução', description: '+50% Def e SpD para Pokémon que ainda podem evoluir.', requiresNotFullyEvolved: true },
 ];
 
 export const TOWER_SHOP_STOCK_SIZE = 9;
+export const TOWER_ITEM_SELL_RATE = 0.3;
+
+export function getTowerItemSellValue(itemName) {
+  if (!itemName) return 0;
+  if (getTowerMegaStoneByName(itemName)) {
+    return Math.round(TOWER_SHOP_COSTS.megaStone * TOWER_ITEM_SELL_RATE);
+  }
+  if (getTowerSignatureItemByName(itemName)) {
+    return Math.round(TOWER_SHOP_COSTS.signatureItem * TOWER_ITEM_SELL_RATE);
+  }
+  return Math.round(TOWER_SHOP_COSTS.itemSwap * TOWER_ITEM_SELL_RATE);
+}
 
 // ======================================================
 // EVENTO ESPECIAL NA LOJA DE MOEDAS: MEGA PEDRAS
@@ -2627,10 +2700,11 @@ export function rollTowerShopItems({
 
   const picked = [];
   const usedNames = new Set();
+  // Prioriza diversidade entre categorias com múltiplos itens (sem forçar categorias de 1 item como Velocidade em toda loja)
   const desiredCategories =
     format === 'doubles'
-      ? ['Ofensivo', 'Doubles', 'Defensivo', 'Sustentação', 'Velocidade', 'Utilitário', 'Resistência']
-      : ['Ofensivo', 'Defensivo', 'Sustentação', 'Velocidade', 'Utilitário', 'Suporte', 'Resistência'];
+      ? ['Ofensivo', 'Doubles', 'Defensivo', 'Sustentação', 'Utilitário', 'Resistência']
+      : ['Ofensivo', 'Defensivo', 'Sustentação', 'Utilitário', 'Suporte', 'Resistência'];
 
   for (const cat of desiredCategories) {
     if (picked.length >= count) break;
@@ -2647,6 +2721,12 @@ export function rollTowerShopItems({
       picked.push(it);
       usedNames.add(it.name);
     }
+  }
+
+  // Embaralha a vitrine final para que nenhuma categoria ou item fique preso no mesmo slot da grade
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
   }
 
   return picked;
@@ -3237,9 +3317,12 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
   const baseBuild = sets[setIdx] || sets[0];
   const isFinal = stageIdx >= line.stages.length - 1;
 
+  const isEnemyBuild = Boolean(options.isEnemy || options.forbidProtect || member.forbidProtect);
   const isItemless = member.customItem === TOWER_ITEMLESS_SENTINEL;
   let item = isItemless ? null : (member.customItem || baseBuild.item);
-  if (item === 'Eviolite' && isFinal) {
+  // Apenas inimigos gerados automaticamente trocam Eviolite se estiverem no estágio final;
+  // Pokémon da equipe do jogador sempre preservam exatamente o item equipado ao evoluir.
+  if (item === 'Eviolite' && isFinal && isEnemyBuild) {
     item = baseBuild.item === 'Eviolite' ? 'Sitrus Berry' : baseBuild.item;
   }
 
@@ -3267,7 +3350,6 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
   const effectiveEvs = evKitResolved.evs;
   const legalMoveIds = getLearnsetMoveIdsForSpecies(stage.species);
   const forbidProtect = Boolean(options.forbidProtect || member.forbidProtect);
-  const isEnemyBuild = Boolean(options.isEnemy || forbidProtect);
   const hasExplicitCustomMoves = Array.isArray(member.customMoves) && member.customMoves.length === 4;
 
   let moves;
@@ -4695,9 +4777,10 @@ export function advancePartyEvolutions({
           existingMoves,
           targetBuild.moves
         );
-        const isFinal = targetStage >= maxStage;
         const nextCustomItem =
-          isFinal && member.customItem === 'Eviolite' ? null : member.customItem || null;
+          member.customItem === TOWER_ITEMLESS_SENTINEL
+            ? TOWER_ITEMLESS_SENTINEL
+            : member.customItem || currentPreview?.item || TOWER_ITEMLESS_SENTINEL;
         const nextCustomAbility =
           member.customAbility && isAbilityLegalForSpecies(toStageObj.species, member.customAbility)
             ? member.customAbility

@@ -161,6 +161,9 @@ interface TowerPartySummaryGridProps {
     fromSlotIndex: number,
     toSlotIndex: number
   ) => Promise<{ ok: boolean; error?: string } | void>;
+  replacementTargetSpecies?: string | null;
+  onSelectReplacementSlot?: (partyIndex: number) => void;
+  onCancelReplacement?: () => void;
 }
 
 export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
@@ -180,6 +183,9 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
   onStoreItem,
   onReorderParty,
   onReorderMoves,
+  replacementTargetSpecies = null,
+  onSelectReplacementSlot,
+  onCancelReplacement,
 }) => {
   const [copied, setCopied] = useState(false);
   const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
@@ -208,9 +214,10 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
     return <p className="text-xs text-[#8793A1]">Sem Pokémon na equipe.</p>;
   }
 
-  const canSwapItems = Boolean(enableItemSwap && onSwapItems && party.length >= 2);
-  const canReorderParty = Boolean(enablePartyReorder && onReorderParty && party.length >= 2 && !mutatingRun);
-  const canReorderMoves = Boolean(enableMoveReorder && onReorderMoves && !mutatingRun);
+  const isReplacementMode = Boolean(replacementTargetSpecies && onSelectReplacementSlot);
+  const canSwapItems = Boolean(!isReplacementMode && enableItemSwap && onSwapItems && party.length >= 2);
+  const canReorderParty = Boolean(!isReplacementMode && enablePartyReorder && onReorderParty && party.length >= 2 && !mutatingRun);
+  const canReorderMoves = Boolean(!isReplacementMode && enableMoveReorder && onReorderMoves && !mutatingRun);
   const swapSourceMember =
     swapSourceIndex !== null && party[swapSourceIndex] ? party[swapSourceIndex] : null;
 
@@ -315,6 +322,32 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
         </div>
       )}
 
+      {isReplacementMode && (
+        <div
+          className="rounded border border-red-400/55 bg-red-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+          data-testid="tower-party-replacement-banner"
+        >
+          <div className="flex items-center gap-2 text-[#F0F2F5] min-w-0">
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+            <span className="truncate">
+              Clique no Pokémon da sua equipe abaixo que vai sair para entrar{' '}
+              <strong className="text-[#38C8E8]">{replacementTargetSpecies}</strong>
+            </span>
+          </div>
+          {onCancelReplacement && (
+            <button
+              type="button"
+              disabled={mutatingRun}
+              onClick={onCancelReplacement}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-[#141A24] border border-[#28313C] text-[#C8D2DE] hover:text-white cursor-pointer shrink-0 disabled:opacity-50"
+            >
+              <X className="w-3 h-3" />
+              <span>Cancelar</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {canSwapItems && swapSourceMember && (
         <div
           className="rounded border border-[#38C8E8]/55 bg-[#0F1B28] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -390,6 +423,23 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
             <article
               key={`${mon.lineId}-${idx}`}
               data-testid={`tower-party-card-${idx}`}
+              role={isReplacementMode ? 'button' : undefined}
+              tabIndex={isReplacementMode && !mutatingRun ? 0 : undefined}
+              onClick={
+                isReplacementMode && !mutatingRun
+                  ? () => onSelectReplacementSlot?.(idx)
+                  : undefined
+              }
+              onKeyDown={
+                isReplacementMode && !mutatingRun
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectReplacementSlot?.(idx);
+                      }
+                    }
+                  : undefined
+              }
               draggable={canReorderParty}
               onDragStart={(e) => {
                 if (!canReorderParty || dragMoveRef !== null) return;
@@ -418,19 +468,36 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 setDragOverPartyIdx(null);
               }}
               className={`relative border rounded p-3 flex flex-col gap-2.5 min-w-0 transition-colors ${
-                canReorderParty ? 'cursor-grab active:cursor-grabbing' : ''
+                isReplacementMode
+                  ? mutatingRun
+                    ? 'cursor-not-allowed opacity-60 border-[#28313C] bg-[#0B0E14]'
+                    : 'cursor-pointer border-red-400/45 bg-[#0B0E14] hover:border-red-400 hover:bg-red-500/8 ring-1 ring-red-400/20 hover:ring-red-400/60'
+                  : canReorderParty
+                    ? 'cursor-grab active:cursor-grabbing'
+                    : ''
               } ${
-                isPartyDropTarget
+                !isReplacementMode && isPartyDropTarget
                   ? 'border-[#38C8E8] bg-[#132234] ring-1 ring-[#38C8E8]/60'
-                  : isPartyDragSource
+                  : !isReplacementMode && isPartyDragSource
                     ? 'border-[#38C8E8]/70 opacity-70 bg-[#0B0E14]'
-                    : isSwapSource
+                    : !isReplacementMode && isSwapSource
                       ? 'border-[#38C8E8] bg-[#0F1B28]'
-                      : swapCompat?.allowed
+                      : !isReplacementMode && swapCompat?.allowed
                         ? 'border-emerald-500/45 bg-[#0B0E14]'
-                        : 'border-[#28313C] bg-[#0B0E14]'
+                        : !isReplacementMode
+                          ? 'border-[#28313C] bg-[#0B0E14]'
+                          : ''
               }`}
             >
+              {isReplacementMode && (
+                <div className="flex items-center justify-between gap-2 rounded bg-red-500/12 border border-red-400/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-200">
+                  <span className="truncate">Substituir {mon.species}</span>
+                  <span className="font-mono text-[10px] text-[#38C8E8] shrink-0">
+                    → {replacementTargetSpecies}
+                  </span>
+                </div>
+              )}
+
               {/* Cabeçalho: sprite, nome, ordem na equipe, nível/estágio, tipos, papel e evolução */}
               <div className="flex items-start gap-2.5 min-w-0">
                 <PartySprite

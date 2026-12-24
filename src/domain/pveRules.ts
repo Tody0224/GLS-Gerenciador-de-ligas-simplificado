@@ -187,7 +187,22 @@ const STRICT_SIGNATURE_SPECIES_BY_ITEM: Record<string, string[]> = {
   'lucky-punch': ['chansey'],
   'deep-sea-tooth': ['clamperl'],
   'deep-sea-scale': ['clamperl'],
+  'soul-dew': ['latias', 'latios'],
 };
+
+export const TOWER_ITEM_SELL_RATE = 0.3;
+
+export function getTowerItemSellValueClient(itemName: string): number {
+  const slug = normalizeItemSlug(itemName || '');
+  if (!slug) return 0;
+  if (MEGA_STONE_SLUGS.has(slug)) {
+    return Math.round(140 * TOWER_ITEM_SELL_RATE);
+  }
+  if (Object.prototype.hasOwnProperty.call(STRICT_SIGNATURE_SPECIES_BY_ITEM, slug)) {
+    return Math.round(95 * TOWER_ITEM_SELL_RATE);
+  }
+  return Math.round(70 * TOWER_ITEM_SELL_RATE);
+}
 
 function normalizeSpeciesLookup(species?: string | null): string {
   return String(species || '')

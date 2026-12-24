@@ -11,6 +11,7 @@ import {
   fetchAllPokemonIndex,
   fetchHoldableItemsIndex,
   fetchItemDetail,
+  getItemSpriteCandidates,
   getItemSpriteUrl,
   fetchPokemonDetail,
   fetchPokemonBaseStats,
@@ -205,6 +206,16 @@ describe('PokéAPI learnset and filters', () => {
       name: 'gold-berry', spriteUrl: null, description: expect.stringContaining('30 PS'),
     });
     expect(getItemSpriteUrl('gold-berry')).toBeNull();
+    expect(getItemSpriteCandidates('gold-berry')).toEqual([]);
+    expect(getItemSpriteCandidates('White Herb')).toEqual([
+      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/white-herb.png',
+      'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/white-herb.png',
+      '/api/item-sprite/white-herb.png',
+      'https://www.serebii.net/itemdex/sprites/sv/whiteherb.png',
+    ]);
+    expect(getItemSpriteUrl('Leek')).toBe(
+      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/stick.png'
+    );
   });
 
   it('carrega os seis atributos base e rejeita dados incompletos', async () => {

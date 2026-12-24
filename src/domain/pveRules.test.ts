@@ -6,6 +6,7 @@ import {
   formatDailyDatePtBr,
   formatScoreNumber,
   getNextRewardTabAfterSkip,
+  getTowerItemSellValueClient,
   resolveEvKitDisplay,
   TOWER_EV_KITS,
   TOWER_NATURE_LIST,
@@ -393,6 +394,15 @@ describe('pveRules', () => {
       plus: 'spe',
       minus: 'spa',
     });
+  });
+
+  it('calcula o valor de venda (30%) para itens regulares, assinatura e Mega Pedras', () => {
+    expect(getTowerItemSellValueClient('Life Orb')).toBe(21);
+    expect(getTowerItemSellValueClient("King's Rock")).toBe(21);
+    expect(getTowerItemSellValueClient('Light Ball')).toBe(29);
+    expect(getTowerItemSellValueClient('Soul Dew')).toBe(29);
+    expect(getTowerItemSellValueClient('Charizardite Y')).toBe(42);
+    expect(getTowerItemSellValueClient('')).toBe(0);
   });
 });
 

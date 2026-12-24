@@ -424,7 +424,12 @@ export const COMPETITIVE_ITEM_SLUGS = new Set<string>([
 ]);
 
 export function normalizeItemSlug(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, '-').replace(/--held$/, '');
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/--held$/, '');
 }
 
 export function getLegacyBattleItem(name: string): { id: number; description: string } | null {
@@ -433,9 +438,14 @@ export function getLegacyBattleItem(name: string): { id: number; description: st
   return index < 0 ? null : { id: -index - 1, description: entries[index][1] };
 }
 
+const POKEAPI_ITEM_SLUG_ALIASES: Record<string, string> = {
+  leek: 'stick',
+};
+
 export function getPokeApiItemSlug(name: string): string {
   const normalized = normalizeItemSlug(name);
-  return Z_CRYSTALS.has(normalized) ? `${normalized}--held` : normalized;
+  const aliased = POKEAPI_ITEM_SLUG_ALIASES[normalized] ?? normalized;
+  return Z_CRYSTALS.has(aliased) ? `${aliased}--held` : aliased;
 }
 
 export function isCompetitiveItem(name: string): boolean {

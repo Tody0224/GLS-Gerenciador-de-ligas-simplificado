@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Backpack } from 'lucide-react';
-import { getItemSpriteUrl } from '../../services/pokeapi/endpoints';
+import { getItemSpriteCandidates } from '../../services/pokeapi/endpoints';
 
 interface ItemSpriteProps {
   name: string;
@@ -10,20 +10,32 @@ interface ItemSpriteProps {
 }
 
 export const ItemSprite: React.FC<ItemSpriteProps> = ({ name, spriteUrl, className, loading }) => {
-  const src = spriteUrl ?? getItemSpriteUrl(name);
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(
+    () => getItemSpriteCandidates(name, spriteUrl),
+    [name, spriteUrl]
+  );
+  const candidatesKey = candidates.join('|');
+  const [errorState, setErrorState] = useState<{ key: string; idx: number }>({
+    key: candidatesKey,
+    idx: 0,
+  });
 
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
+  const activeIdx = errorState.key === candidatesKey ? errorState.idx : 0;
+  const src = candidates[activeIdx] ?? null;
 
-  return src && !failed ? (
+  return src ? (
     <img
+      key={src}
       src={src}
       alt={name}
       className={className}
       loading={loading}
-      onError={() => setFailed(true)}
+      onError={() => {
+        setErrorState((prev) => ({
+          key: candidatesKey,
+          idx: (prev.key === candidatesKey ? prev.idx : 0) + 1,
+        }));
+      }}
     />
   ) : (
     <Backpack role="img" aria-label={`${name}: imagem indisponível`} className={className} />

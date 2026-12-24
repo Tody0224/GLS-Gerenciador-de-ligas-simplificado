@@ -129,7 +129,7 @@ interface PvEState {
   ) => Promise<{ ok: boolean; error?: string }>;
   manageTowerInventory: (
     params: ManageTowerInventoryParams
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
   selectTowerEnemy: (tier: PvEEnemyTier) => Promise<{ ok: boolean; error?: string }>;
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
   rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
@@ -1018,7 +1018,11 @@ export const usePvEStore = create<PvEState>((set, get) => ({
         set({ mutatingRun: false, error: null });
         await get().fetchOverview(true);
       }
-      return { ok: true };
+      return {
+        ok: true,
+        ...(typeof data.coinsEarned === 'number' ? { coinsEarned: data.coinsEarned } : {}),
+        ...(typeof data.soldItem === 'string' ? { soldItem: data.soldItem } : {}),
+      };
     } catch {
       const msg = 'Falha de rede ao gerenciar a Mochila de Itens.';
       set({ mutatingRun: false, error: msg });

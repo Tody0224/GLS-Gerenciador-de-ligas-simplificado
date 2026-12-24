@@ -37,6 +37,7 @@ import {
   getTierForShopDivision,
   getTowerCoinsRewardForFloor,
   getTowerCoinsRewardForTier,
+  getTowerItemSellValue,
   getTowerMegaStoneByName,
   getTowerSignatureItemByName,
   getTowerTrainerForTier,
@@ -867,9 +868,10 @@ export class PvEManager {
             existingMoves,
             baseBuild.moves
           );
-          const isFinal = pending.targetStageIndex >= maxStage;
           const nextCustomItem =
-            isFinal && member.customItem === 'Eviolite' ? null : member.customItem || null;
+            member.customItem === TOWER_ITEMLESS_SENTINEL
+              ? TOWER_ITEMLESS_SENTINEL
+              : member.customItem || currentPreview?.item || TOWER_ITEMLESS_SENTINEL;
           const nextCustomAbility =
             member.customAbility && isAbilityLegalForSpecies(targetStage.species, member.customAbility)
               ? member.customAbility
@@ -2208,13 +2210,15 @@ export class PvEManager {
     const targetStage = resolveStageFromLine(line, pending.targetStageIndex, effectiveBranchId);
     const isFinal = pending.targetStageIndex >= line.stages.length - 1;
 
-    let nextCustomItem = member.customItem || null;
-    if (isFinal && nextCustomItem === 'Eviolite') {
-      nextCustomItem = null;
-    }
-
-    // Preserva rigorosamente o moveset atual do Pokémon ao evoluir
+    // Preserva rigorosamente o item e o moveset atuais do Pokémon ao evoluir
+    const uniquePartyBuilds = resolveUniqueTeamBuilds(run.party, format);
+    const resolvedEntry = uniquePartyBuilds.find((e) => e.member === member);
     const currentPreview = buildMemberPreview(member, format);
+    const currentEquippedItem = resolvedEntry?.resolved?.item ?? currentPreview?.item ?? null;
+    const nextCustomItem =
+      member.customItem === TOWER_ITEMLESS_SENTINEL
+        ? TOWER_ITEMLESS_SENTINEL
+        : member.customItem || currentEquippedItem || TOWER_ITEMLESS_SENTINEL;
     const existingMoves = currentPreview?.moves || [];
     const baseBuild = format === 'doubles' ? targetStage.doubles : targetStage.singles;
     const nextCustomMoves = sanitizeCustomMovesForStage(
@@ -3319,13 +3323,16 @@ export class PvEManager {
     const todayDateKey = getTodayDateKey();
     const now = new Date().toISOString();
 
+    let soldItem = null;
+    let coinsEarned = 0;
+
     if (action === 'store') {
       const pIdx = Number(partyIndex);
       if (!Number.isInteger(pIdx) || !Array.isArray(run.party) || pIdx < 0 || pIdx >= run.party.length) {
         throw new Error('Selecione um Pokémon válido para guardar o item.');
       }
       if (inv.length >= MAX_TOWER_INVENTORY_SLOTS) {
-        throw new Error(`Mochila cheia (${MAX_TOWER_INVENTORY_SLOTS}/${MAX_TOWER_INVENTORY_SLOTS}). Descarte ou equipe um item antes.`);
+        throw new Error(`Mochila cheia (${MAX_TOWER_INVENTORY_SLOTS}/${MAX_TOWER_INVENTORY_SLOTS}). Venda ou equipe um item antes.`);
       }
       const uniquePartyBuilds = resolveUniqueTeamBuilds(run.party, format);
       const rawMember = run.party[pIdx];
@@ -3388,10 +3395,13 @@ export class PvEManager {
     } else if (action === 'discard') {
       const invIdx = Number(inventoryIndex);
       if (!Number.isInteger(invIdx) || invIdx < 0 || invIdx >= inv.length) {
-        throw new Error('Selecione um item válido da Mochila para descartar.');
+        throw new Error('Selecione um item válido da Mochila para vender.');
       }
-      inv.splice(invIdx, 1);
+      const [removed] = inv.splice(invIdx, 1);
+      soldItem = removed || null;
+      coinsEarned = getTowerItemSellValue(soldItem);
       run.itemInventory = inv;
+      run.coins = (Number(run.coins) || 0) + coinsEarned;
       run.updatedAt = now;
     } else {
       throw new Error('Ação inválida na Mochila de Itens.');
@@ -3402,6 +3412,7 @@ export class PvEManager {
 
     return {
       ok: true,
+      ...(soldItem ? { soldItem, coinsEarned } : {}),
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,

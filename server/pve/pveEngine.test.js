@@ -64,6 +64,7 @@ import {
   getPlayerLineMinFloor,
   getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
+  getTowerItemSellValue,
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
   isRareLegendaryLine,
@@ -4550,6 +4551,164 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(ignored.restored).toBe(false);
     expect(ignored.profile.towerRun).toBeNull();
     expect(ignored.profile.towerSaves).toEqual([]);
+  });
+
+  it('embaralha os slots da loja de itens da Torre sem travar Choice Scarf ou categorias na mesma posição', () => {
+    const scarfIndices = new Set();
+    let scarfAppearances = 0;
+    const slot0Categories = new Set();
+    const slot4Categories = new Set();
+    const slot5Categories = new Set();
+
+    for (let i = 0; i < 80; i++) {
+      const stock = rollTowerShopItems({
+        seedKey: `shop-shuffle-check-${i}`,
+        format: i % 2 === 0 ? 'doubles' : 'singles',
+        party: [],
+        inventoryItems: [],
+      });
+      expect(stock).toHaveLength(9);
+      expect(new Set(stock.map((it) => it.name)).size).toBe(9);
+      slot0Categories.add(stock[0].category);
+      slot4Categories.add(stock[4].category);
+      slot5Categories.add(stock[5].category);
+
+      const scarfIdx = stock.findIndex((it) => it.name === 'Choice Scarf');
+      if (scarfIdx >= 0) {
+        scarfAppearances += 1;
+        scarfIndices.add(scarfIdx);
+      }
+    }
+
+    // Choice Scarf não aparece forçadamente em 100% das lojas e muda de posição quando aparece
+    expect(scarfAppearances).toBeGreaterThanOrEqual(2);
+    expect(scarfAppearances).toBeLessThan(80);
+    expect(scarfIndices.size).toBeGreaterThanOrEqual(2);
+    // Nenhuma posição da grade fica travada em uma única categoria
+    expect(slot0Categories.size).toBeGreaterThanOrEqual(4);
+    expect(slot4Categories.size).toBeGreaterThanOrEqual(4);
+    expect(slot5Categories.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('expande a pool competitiva da loja (Seeds, Loaded Dice, Climáticos, Berries e Boosts) todos válidos na Dex', () => {
+    const names = new Set(TOWER_SHOP_ITEMS.map((it) => it.name));
+    expect(TOWER_SHOP_ITEMS.length).toBeGreaterThanOrEqual(90);
+    for (const required of [
+      'Electric Seed',
+      'Grassy Seed',
+      'Psychic Seed',
+      'Misty Seed',
+      'Loaded Dice',
+      'Terrain Extender',
+      'Heat Rock',
+      'Damp Rock',
+      'Room Service',
+      'Blunder Policy',
+      'Power Herb',
+      'Fairy Feather',
+      'Miracle Seed',
+      'Custap Berry',
+      "King's Rock",
+    ]) {
+      expect(names.has(required)).toBe(true);
+    }
+    for (const entry of TOWER_SHOP_ITEMS) {
+      const dexItem = Dex.items.get(entry.name);
+      expect(dexItem?.exists, `Item inválido na Dex: ${entry.name}`).toBe(true);
+      expect(dexItem?.isNonstandard || null, `Item nonstandard: ${entry.name}`).toBeNull();
+    }
+  });
+
+  it('preserva exatamente o item equipado ao evoluir (inclusive Eviolite em Thwackey -> Rillaboom) e vende itens descartados por 30%', async () => {
+    const profiles = new Map();
+    const storage = {
+      getPvEProfile: async (uid) => profiles.get(uid) || null,
+      savePvEProfile: async (p) => {
+        profiles.set(p.userId, p);
+      },
+      listPvEProfiles: async () => Array.from(profiles.values()),
+    };
+    const manager = new PvEManager({ storage });
+    const userId = 'evo-item-sell-user';
+
+    const started = await manager.startTowerRun({ userId, format: 'doubles' });
+    const profile = profiles.get(userId);
+    const run = profile.towerRun;
+    run.phase = 'reward_draft';
+    run.coins = 100;
+    run.party = [
+      { lineId: 'grookey', stageIndex: 1, battlesWon: 5, setIndex: 0, customItem: 'Eviolite' },
+      { lineId: 'trapinch', stageIndex: 0, battlesWon: 2, setIndex: 0, customItem: TOWER_ITEMLESS_SENTINEL },
+    ];
+    run.itemInventory = ['Life Orb', 'Light Ball', 'Charizardite Y'];
+    run.pendingBranchEvolutions = [
+      {
+        partyIndex: 0,
+        lineId: 'grookey',
+        fromSpecies: 'Thwackey',
+        targetStageIndex: 2,
+        isBranched: false,
+      },
+      {
+        partyIndex: 1,
+        lineId: 'trapinch',
+        fromSpecies: 'Trapinch',
+        targetStageIndex: 1,
+        isBranched: false,
+      },
+    ];
+    await storage.savePvEProfile(profile);
+
+    // 1. Evolui Thwackey com Eviolite -> Rillaboom mantém Eviolite (não vira Miracle Seed!)
+    const evolvedRilla = await manager.chooseTowerBranchEvolution({
+      userId,
+      partyIndex: 0,
+      branchId: '__linear__',
+    });
+    expect(evolvedRilla.towerRun.party[0].species).toBe('Rillaboom');
+    expect(evolvedRilla.towerRun.party[0].item).toBe('Eviolite');
+
+    // 2. Evolui Trapinch sem item -> Vibrava continua sem item
+    const evolvedVibrava = await manager.chooseTowerBranchEvolution({
+      userId,
+      partyIndex: 1,
+      branchId: '__linear__',
+    });
+    expect(evolvedVibrava.towerRun.party[1].species).toBe('Vibrava');
+    expect(evolvedVibrava.towerRun.party[1].item).toBeNull();
+
+    // 3. Vender itens descartados da mochila devolve 30% do valor total (70 -> 21, 95 -> 29, 140 -> 42)
+    expect(getTowerItemSellValue('Life Orb')).toBe(21);
+    expect(getTowerItemSellValue('Light Ball')).toBe(29);
+    expect(getTowerItemSellValue('Charizardite Y')).toBe(42);
+
+    const sellRegular = await manager.manageTowerInventory({
+      userId,
+      action: 'discard',
+      inventoryIndex: 0,
+    });
+    expect(sellRegular.soldItem).toBe('Life Orb');
+    expect(sellRegular.coinsEarned).toBe(21);
+    expect(sellRegular.towerRun.coins).toBe(121);
+
+    const sellSig = await manager.manageTowerInventory({
+      userId,
+      action: 'discard',
+      inventoryIndex: 0,
+    });
+    expect(sellSig.soldItem).toBe('Light Ball');
+    expect(sellSig.coinsEarned).toBe(29);
+    expect(sellSig.towerRun.coins).toBe(150);
+
+    const sellMega = await manager.manageTowerInventory({
+      userId,
+      action: 'discard',
+      inventoryIndex: 0,
+    });
+    expect(sellMega.soldItem).toBe('Charizardite Y');
+    expect(sellMega.coinsEarned).toBe(42);
+    expect(sellMega.towerRun.coins).toBe(192);
+    expect(sellMega.towerRun.itemInventory).toEqual([]);
   });
 });
 

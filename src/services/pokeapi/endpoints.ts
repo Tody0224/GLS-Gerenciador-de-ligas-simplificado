@@ -180,6 +180,31 @@ export function getItemSpriteUrl(itemName: string): string | null {
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${getPokeApiItemSlug(itemName)}.png`;
 }
 
+export function getItemSpriteCandidates(
+  itemName: string,
+  explicitSpriteUrl?: string | null
+): string[] {
+  const candidates: string[] = [];
+  if (explicitSpriteUrl) {
+    candidates.push(explicitSpriteUrl);
+  }
+  if (!getLegacyBattleItem(itemName)) {
+    const slug = getPokeApiItemSlug(itemName);
+    if (slug) {
+      candidates.push(
+        `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${slug}.png`,
+        `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/${slug}.png`,
+        `/api/item-sprite/${encodeURIComponent(slug)}.png`
+      );
+      const compactSlug = slug.replace(/[^a-z0-9]/g, '');
+      if (compactSlug) {
+        candidates.push(`https://www.serebii.net/itemdex/sprites/sv/${compactSlug}.png`);
+      }
+    }
+  }
+  return Array.from(new Set(candidates));
+}
+
 export async function fetchAllPokemonIndex(): Promise<PokemonIndexItem[]> {
   const [rawPokemon, rawSpecies] = await Promise.all([
     fetchPokeApi<RawNamedListResponse>('/pokemon?limit=1500'),

@@ -117,7 +117,7 @@ interface BossTowerViewProps {
   onRerollStarters?: (choiceId: string) => Promise<{ ok: boolean; error?: string }>;
   onManageInventory?: (
     params: ManageTowerInventoryParams
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
   onSelectEnemy: (tier: PvEEnemyTier) => void;
   onChooseShopDivision: (division: PvEShopDivision) => void;
   onLoadSave: (runId: string) => void;
