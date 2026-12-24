@@ -80,6 +80,19 @@ export function startAccountSync(userId: string, token?: string): () => void {
     if (!savePending()) return () => {};
   }
 
+  let debounceTimer: number | null = null;
+
+  const scheduleSync = () => {
+    if (stopped) return;
+    if (debounceTimer !== null) {
+      window.clearTimeout(debounceTimer);
+    }
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = null;
+      void sync();
+    }, 1200);
+  };
+
   const track = (kind: Kind, current: Item[], previous: Item[]) => {
     if (applying || stopped) return;
     const before = new Map(previous.filter((item) => item.ownerUserId === userId).map((item) => [item.id, item]));
@@ -97,7 +110,7 @@ export function startAccountSync(userId: string, token?: string): () => void {
         changed = true;
       }
     }
-    if (changed && savePending()) void sync();
+    if (changed && savePending()) scheduleSync();
   };
 
   const unsubscribeTeams = useTeamsStore.subscribe((state, previous) => track('teams', state.teams, previous.teams));
@@ -106,7 +119,7 @@ export function startAccountSync(userId: string, token?: string): () => void {
   async function sync() {
     if (running || stopped) return;
     if (!token) {
-      useAccountSyncStatus.setState({ error: 'Entre novamente na conta para sincronizar equipes e regulações.' });
+      useAccountSyncStatus.setState({ error: null, isSyncing: false });
       return;
     }
     running = true;
@@ -115,6 +128,12 @@ export function startAccountSync(userId: string, token?: string): () => void {
       for (let attempt = 0; attempt < 5 && !stopped; attempt++) {
         const headers = { Authorization: `Bearer ${token}` };
         const response = await fetch('/api/account-data', { headers, cache: 'no-store' });
+        if (response.status === 503) {
+          if (!stopped) {
+            useAccountSyncStatus.setState({ error: null, isSyncing: false });
+          }
+          return;
+        }
         if (response.status === 401) {
           if (!stopped) {
             useAccountSyncStatus.setState({ error: 'Entre novamente na conta para sincronizar equipes e regulações.' });
@@ -135,6 +154,12 @@ export function startAccountSync(userId: string, token?: string): () => void {
             headers: { ...headers, 'Content-Type': 'application/json' },
             body: JSON.stringify({ revision: payload.revision, data: merged }),
           });
+          if (saved.status === 503) {
+            if (!stopped) {
+              useAccountSyncStatus.setState({ error: null, isSyncing: false });
+            }
+            return;
+          }
           if (saved.status === 409) continue;
           if (!saved.ok) throw new Error(`Erro ao salvar dados da conta (HTTP ${saved.status}).`);
           if (stopped) break;
@@ -175,10 +200,13 @@ export function startAccountSync(userId: string, token?: string): () => void {
   void sync();
   const interval = window.setInterval(() => {
     if (document.visibilityState === 'visible') void sync();
-  }, 15000);
+  }, 30000);
   return () => {
     stopped = true;
-    useAccountSyncStatus.setState({ isSyncing: false, hasLoaded: false });
+    if (debounceTimer !== null) {
+      window.clearTimeout(debounceTimer);
+    }
+    useAccountSyncStatus.setState({ error: null, isSyncing: false, hasLoaded: false });
     window.clearInterval(interval);
     unsubscribeTeams();
     unsubscribeRegulations();

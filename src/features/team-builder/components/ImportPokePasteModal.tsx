@@ -59,29 +59,34 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
     }
   }, [isOpen, activeTeamName]);
 
-  const { data: pokemonIndex = [] } = useQuery({
+  const pokemonIndexQuery = useQuery({
     queryKey: ['pokemon-index', 'catalog-v2'],
     queryFn: fetchAllPokemonIndex,
     enabled: isOpen,
   });
 
-  const { data: abilitiesIndex = [] } = useQuery({
+  const abilitiesIndexQuery = useQuery({
     queryKey: ['abilities-index'],
     queryFn: fetchAllAbilitiesIndex,
     enabled: isOpen,
   });
 
-  const { data: movesIndex = [] } = useQuery({
+  const movesIndexQuery = useQuery({
     queryKey: ['moves-index'],
     queryFn: fetchAllMovesIndex,
     enabled: isOpen,
   });
 
-  const { data: itemsIndex = [] } = useQuery({
+  const itemsIndexQuery = useQuery({
     queryKey: ['holdable-items-index'],
     queryFn: fetchHoldableItemsIndex,
     enabled: isOpen,
   });
+
+  const pokemonIndex = useMemo(() => pokemonIndexQuery.data ?? [], [pokemonIndexQuery.data]);
+  const abilitiesIndex = useMemo(() => abilitiesIndexQuery.data ?? [], [abilitiesIndexQuery.data]);
+  const movesIndex = useMemo(() => movesIndexQuery.data ?? [], [movesIndexQuery.data]);
+  const itemsIndex = useMemo(() => itemsIndexQuery.data ?? [], [itemsIndexQuery.data]);
 
   const parsed = useMemo(() => parsePokePasteText(rawPaste), [rawPaste]);
 
@@ -186,7 +191,7 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
           <div className="flex items-center gap-2.5">
             <FileText className="w-5 h-5 text-[#38C8E8]" />
             <h3 id="import-pokepaste-title" className="text-lg font-display font-bold text-[#F0F2F5]">
-              Importar PokéPaste (Pokémon Showdown)
+              Importar PokePaste
             </h3>
           </div>
           <button
@@ -205,7 +210,7 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
               htmlFor="pokepaste-textarea"
               className="text-xs font-medium text-[#F0F2F5]"
             >
-              Cole o texto exportado do Pokémon Showdown / PokéPaste:
+              Cole o texto do PokePaste abaixo:
             </label>
             <div>
               <input

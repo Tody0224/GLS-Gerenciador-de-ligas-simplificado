@@ -23,6 +23,15 @@ import { kickTournamentParticipant } from './tournamentKick.js';
 import { UserPresenceTracker } from './userPresence.js';
 import { PvEManager } from './pve/pveManager.js';
 import { getTodayDateKey } from './pve/pveCatalog.js';
+import {
+  BoundedMemoryStore,
+  createGuestToken,
+  DbCircuitBreaker,
+  isDatabaseUnavailableError,
+  isGuestUserId,
+  TtlCache,
+  verifyGuestToken,
+} from './dbCache.js';
 
 const { Pool } = pg;
 
@@ -31,9 +40,12 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+const FORCE_DB_UNAVAILABLE = process.env.FORCE_DB_UNAVAILABLE === '1';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
+const GUEST_TOKEN_SECRET =
+  (process.env.GUEST_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 
 const DEMO_USER_ID = 'demo-trainer-001';
 const DEMO_USERNAME = 'treinador';
@@ -50,8 +62,20 @@ process.on('unhandledRejection', (reason) => {
 });
 
 let pool = null;
+let pgSchemaInitialized = false;
+let recoveryProbeInFlight = false;
 
-if (DATABASE_URL) {
+const dbCache = new TtlCache({ maxEntries: 600 });
+const guestPveProfiles = new BoundedMemoryStore(500);
+const guestPveDailyEntries = new BoundedMemoryStore(1000);
+
+const dbBreaker = new DbCircuitBreaker({
+  hasPostgres: Boolean(DATABASE_URL),
+  forceUnavailable: FORCE_DB_UNAVAILABLE,
+  retryIntervalMs: 60_000,
+});
+
+if (DATABASE_URL && !FORCE_DB_UNAVAILABLE) {
   try {
     const isLocal =
       DATABASE_URL.includes('localhost') ||
@@ -63,16 +87,81 @@ if (DATABASE_URL) {
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 4,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 15000,
+      connectionTimeoutMillis: 8000,
     });
 
     pool.on('error', (err) => {
       console.error('Erro inesperado no pool PostgreSQL:', err);
+      if (isDatabaseUnavailableError(err)) {
+        dbBreaker.markUnavailable(err);
+        dbCache.clear();
+      }
     });
   } catch (err) {
-    console.warn('[GLS] PostgreSQL não conectado — usando fallback local db.json:', err.message);
+    console.warn('[GLS] PostgreSQL não inicializado:', err.message);
     pool = null;
+    dbBreaker.markUnavailable(err);
   }
+}
+
+function isDbAvailable() {
+  return dbBreaker.isDbAvailable();
+}
+
+function shouldUsePool() {
+  return dbBreaker.shouldUsePool(pool);
+}
+
+function triggerBackgroundDbProbe() {
+  if (!pool || recoveryProbeInFlight || !dbBreaker.shouldAttemptRecoveryProbe()) {
+    return;
+  }
+  recoveryProbeInFlight = true;
+  pool
+    .query('SELECT 1')
+    .then(async () => {
+      dbBreaker.markAvailable();
+      if (!pgSchemaInitialized) {
+        await initPostgresDatabase();
+      }
+      dbCache.clear();
+      console.log('[GLS] Conexão PostgreSQL restabelecida.');
+    })
+    .catch((err) => {
+      dbBreaker.markUnavailable(err);
+    })
+    .finally(() => {
+      recoveryProbeInFlight = false;
+    });
+}
+
+function requireDbAvailable(res) {
+  if (!isDbAvailable()) {
+    triggerBackgroundDbProbe();
+    res.status(503).json({
+      ok: false,
+      code: 'DB_UNAVAILABLE',
+      error: 'Este recurso não está disponível no momento.',
+    });
+    return false;
+  }
+  return true;
+}
+
+function handleDbRouteError(err, res, fallbackMessage, logLabel) {
+  if (isDatabaseUnavailableError(err)) {
+    dbBreaker.markUnavailable(err);
+    dbCache.clear();
+    return res.status(503).json({
+      ok: false,
+      code: 'DB_UNAVAILABLE',
+      error: 'Este recurso não está disponível no momento.',
+    });
+  }
+  if (logLabel) {
+    console.error(logLabel, err);
+  }
+  return res.status(500).json({ ok: false, error: fallbackMessage });
 }
 
 function hashPasswordServer(password, salt) {
@@ -333,6 +422,20 @@ async function initPostgresDatabase() {
     );
   `);
 
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_gls_account_sessions_expires_at ON gls_account_sessions (expires_at);
+    CREATE INDEX IF NOT EXISTS idx_gls_account_sessions_user_id ON gls_account_sessions (user_id);
+    CREATE INDEX IF NOT EXISTS idx_gls_friendships_requester ON gls_friendships (requester_id);
+    CREATE INDEX IF NOT EXISTS idx_gls_friendships_addressee ON gls_friendships (addressee_id);
+    CREATE INDEX IF NOT EXISTS idx_gls_messages_conv_created ON gls_messages (conversation_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_gls_messages_recipient_unread ON gls_messages (recipient_id) WHERE read_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_gls_tournaments_updated_at ON gls_tournaments (updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_gls_pve_daily_date_key ON gls_pve_daily_entries (date_key);
+  `);
+
+  await pool.query('DELETE FROM gls_account_sessions WHERE expires_at < NOW()');
+  pgSchemaInitialized = true;
+
   const { rows } = await pool.query('SELECT COUNT(*)::int AS total FROM gls_users');
   if (rows[0].total === 0) {
     const seed = createInitialSeedData();
@@ -418,23 +521,54 @@ app.use(cors());
 
 app.get(['/healthz', '/api/health'], (_req, res) => {
   const mem = process.memoryUsage();
+  const dbAvailable = isDbAvailable();
+  if (!dbAvailable) {
+    triggerBackgroundDbProbe();
+  }
   res.status(200).json({
     ok: true,
     status: 'up',
+    dbAvailable,
+    storage: shouldUsePool() ? 'postgres' : DATABASE_URL ? 'unavailable' : 'local-json',
     rssMB: Math.round(mem.rss / 1024 / 1024),
     heapUsedMB: Math.round(mem.heapUsed / 1024 / 1024),
     showdownMode: 'official-smogon (sim3.psim.us)',
     showdownBridgeConnected: Boolean(showdownBridge?.connected),
+    timestamp: new Date().toISOString(),
   });
 });
 
+app.get('/api/system/status', (_req, res) => {
+  const dbAvailable = isDbAvailable();
+  if (!dbAvailable) {
+    triggerBackgroundDbProbe();
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, dbAvailable });
+});
+
 app.use(express.json({ limit: '10mb' }));
+
+app.post('/api/auth/guest', (req, res) => {
+  const requestedId = typeof req.body?.guestId === 'string' ? req.body.guestId.trim() : '';
+  const issued = createGuestToken(requestedId, GUEST_TOKEN_SECRET);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    ok: true,
+    session: {
+      userId: issued.guestId,
+      username: 'Convidado',
+      isGuest: true,
+      token: issued.token,
+    },
+  });
+});
 
 async function createAccountToken(userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  if (pool) {
+  if (shouldUsePool()) {
     await pool.query('INSERT INTO gls_account_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [tokenHash, userId, expiresAt]);
   } else {
     const db = loadLocalDatabase();
@@ -442,28 +576,64 @@ async function createAccountToken(userId) {
     db.accountSessions.push({ tokenHash, userId, expiresAt });
     saveLocalDatabase(db);
   }
+  dbCache.set(`session:${tokenHash}`, userId, 60_000);
   return token;
 }
 
-async function accountUser(req) {
-  const match = /^Bearer ([a-f0-9]{64})$/.exec(req.get('Authorization') || '');
+async function accountUser(req, { allowGuest = false } = {}) {
+  const rawAuth = req.get('Authorization') || '';
+  if (rawAuth.startsWith('Bearer guest.')) {
+    if (!allowGuest) return null;
+    const guest = verifyGuestToken(rawAuth.slice('Bearer '.length).trim(), GUEST_TOKEN_SECRET);
+    return guest?.userId ?? null;
+  }
+
+  const match = /^Bearer ([a-f0-9]{64})$/.exec(rawAuth);
   if (!match) return null;
+  if (!isDbAvailable()) return null;
+
   const hash = crypto.createHash('sha256').update(match[1]).digest('hex');
-  if (pool) {
-    const { rows } = await pool.query('SELECT user_id FROM gls_account_sessions WHERE token_hash = $1 AND expires_at > NOW()', [hash]);
-    return rows[0]?.user_id ?? null;
+  const cacheKey = `session:${hash}`;
+  const cachedUserId = dbCache.get(cacheKey);
+  if (cachedUserId !== undefined) {
+    return cachedUserId;
+  }
+
+  if (shouldUsePool()) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT user_id FROM gls_account_sessions WHERE token_hash = $1 AND expires_at > NOW()',
+        [hash]
+      );
+      const userId = rows[0]?.user_id ?? null;
+      dbCache.set(cacheKey, userId, userId ? 60_000 : 10_000);
+      return userId;
+    } catch (err) {
+      if (isDatabaseUnavailableError(err)) {
+        dbBreaker.markUnavailable(err);
+        dbCache.clear();
+        return null;
+      }
+      throw err;
+    }
   }
   const session = loadLocalDatabase().accountSessions.find((item) => item.tokenHash === hash && item.expiresAt > new Date().toISOString());
-  return session?.userId ?? null;
+  const userId = session?.userId ?? null;
+  dbCache.set(cacheKey, userId, userId ? 30_000 : 5_000);
+  return userId;
 }
 
 app.delete('/api/account-session', async (req, res) => {
   try {
+    if (!isDbAvailable()) {
+      return res.json({ ok: true });
+    }
     const userId = await accountUser(req);
     if (!userId) return res.status(401).json({ ok: false, error: 'Sessão inválida ou expirada.' });
     const token = req.get('Authorization').slice('Bearer '.length);
     const hash = crypto.createHash('sha256').update(token).digest('hex');
-    if (pool) {
+    dbCache.delete(`session:${hash}`);
+    if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_account_sessions WHERE token_hash = $1', [hash]);
     } else {
       const db = loadLocalDatabase();
@@ -473,55 +643,64 @@ app.delete('/api/account-session', async (req, res) => {
     presenceTracker.markOffline(userId);
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro ao encerrar sessão da conta:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao encerrar sessão da conta.' });
+    return handleDbRouteError(err, res, 'Erro ao encerrar sessão da conta.', 'Erro ao encerrar sessão da conta:');
   }
 });
 
 app.post('/api/presence/heartbeat', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const userId = await accountUser(req);
     if (!userId) return res.status(401).json({ ok: false, error: 'Sessão inválida ou expirada.' });
     presenceTracker.markOnline(userId);
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ ok: true, userId, onlineUserIds: presenceTracker.getOnlineUserIds() });
   } catch (err) {
-    console.error('Erro em POST /api/presence/heartbeat:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao atualizar presença.' });
+    return handleDbRouteError(err, res, 'Erro ao atualizar presença.', 'Erro em POST /api/presence/heartbeat:');
   }
 });
 
 app.post('/api/presence/offline', async (req, res) => {
   try {
+    if (!isDbAvailable()) return res.json({ ok: true });
     const userId = await accountUser(req);
     if (!userId) return res.status(401).json({ ok: false, error: 'Sessão inválida ou expirada.' });
     presenceTracker.markOffline(userId);
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em POST /api/presence/offline:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao encerrar presença.' });
+    return handleDbRouteError(err, res, 'Erro ao encerrar presença.', 'Erro em POST /api/presence/offline:');
   }
 });
 
 app.get('/api/account-data', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const userId = await accountUser(req);
     if (!userId) return res.status(401).json({ ok: false, error: 'Entre novamente para sincronizar seus dados.' });
     presenceTracker.markOnline(userId);
-    if (pool) {
+    const cacheKey = `account_data:${userId}`;
+    const cached = dbCache.get(cacheKey);
+    if (cached !== undefined) {
+      return res.json({ ok: true, revision: cached.revision, data: cached.data });
+    }
+    if (shouldUsePool()) {
       const { rows } = await pool.query('SELECT revision, data FROM gls_account_data WHERE user_id = $1', [userId]);
-      return res.json({ ok: true, revision: rows[0]?.revision ?? 0, data: rows[0]?.data ?? { teams: {}, regulations: {} } });
+      const payload = { revision: rows[0]?.revision ?? 0, data: rows[0]?.data ?? { teams: {}, regulations: {} } };
+      dbCache.set(cacheKey, payload, 30_000);
+      return res.json({ ok: true, ...payload });
     }
     const saved = loadLocalDatabase().accountData[userId];
-    return res.json({ ok: true, revision: saved?.revision ?? 0, data: saved?.data ?? { teams: {}, regulations: {} } });
+    const payload = { revision: saved?.revision ?? 0, data: saved?.data ?? { teams: {}, regulations: {} } };
+    dbCache.set(cacheKey, payload, 30_000);
+    return res.json({ ok: true, ...payload });
   } catch (err) {
-    console.error('Erro ao carregar dados da conta:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao carregar dados da conta.' });
+    return handleDbRouteError(err, res, 'Erro ao carregar dados da conta.', 'Erro ao carregar dados da conta:');
   }
 });
 
 app.put('/api/account-data', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const userId = await accountUser(req);
     if (!userId) return res.status(401).json({ ok: false, error: 'Entre novamente para sincronizar seus dados.' });
     presenceTracker.markOnline(userId);
@@ -538,7 +717,21 @@ app.put('/api/account-data', async (req, res) => {
         }
       }
     }
-    if (pool) {
+    const cacheKey = `account_data:${userId}`;
+    if (shouldUsePool()) {
+      if (revision !== 0) {
+        const updated = await pool.query(
+          'UPDATE gls_account_data SET revision = revision + 1, data = $3::jsonb WHERE user_id = $1 AND revision = $2 RETURNING revision',
+          [userId, revision, JSON.stringify(data)]
+        );
+        if (!updated.rows.length) {
+          dbCache.delete(cacheKey);
+          return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
+        }
+        const nextRev = updated.rows[0].revision;
+        dbCache.set(cacheKey, { revision: nextRev, data }, 30_000);
+        return res.json({ ok: true, revision: nextRev });
+      }
       const { rows } = await pool.query(
         `INSERT INTO gls_account_data (user_id, revision, data)
          SELECT $1, 1, $3::jsonb WHERE $2 = 0
@@ -547,59 +740,28 @@ app.put('/api/account-data', async (req, res) => {
          RETURNING revision`,
         [userId, revision, JSON.stringify(data)]
       );
-      // Existing records need an UPDATE because the INSERT's SELECT is empty for nonzero revisions.
-      if (revision !== 0) {
-        const updated = await pool.query(
-          'UPDATE gls_account_data SET revision = revision + 1, data = $3::jsonb WHERE user_id = $1 AND revision = $2 RETURNING revision',
-          [userId, revision, JSON.stringify(data)]
-        );
-        if (!updated.rows.length) return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
-        return res.json({ ok: true, revision: updated.rows[0].revision });
+      if (!rows.length) {
+        dbCache.delete(cacheKey);
+        return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
       }
-      if (!rows.length) return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
-      return res.json({ ok: true, revision: rows[0].revision });
+      const nextRev = rows[0].revision;
+      dbCache.set(cacheKey, { revision: nextRev, data }, 30_000);
+      return res.json({ ok: true, revision: nextRev });
     }
     const db = loadLocalDatabase();
     const current = db.accountData[userId];
-    if ((current?.revision ?? 0) !== revision) return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
-    db.accountData[userId] = { revision: revision + 1, data };
-    saveLocalDatabase(db);
-    return res.json({ ok: true, revision: revision + 1 });
-  } catch (err) {
-    console.error('Erro ao salvar dados da conta:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao salvar dados da conta.' });
-  }
-});
-
-// ==========================================
-// HEALTH CHECK
-// ==========================================
-app.get('/api/health', async (_req, res) => {
-  if (pool) {
-    try {
-      await pool.query('SELECT 1');
-      return res.json({
-        ok: true,
-        status: 'online',
-        storage: 'postgres',
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err) {
-      return res.status(500).json({
-        ok: false,
-        status: 'db_error',
-        storage: 'postgres',
-        error: err.message,
-      });
+    if ((current?.revision ?? 0) !== revision) {
+      dbCache.delete(cacheKey);
+      return res.status(409).json({ ok: false, error: 'Dados alterados em outro dispositivo.' });
     }
+    const nextRev = revision + 1;
+    db.accountData[userId] = { revision: nextRev, data };
+    saveLocalDatabase(db);
+    dbCache.set(cacheKey, { revision: nextRev, data }, 30_000);
+    return res.json({ ok: true, revision: nextRev });
+  } catch (err) {
+    return handleDbRouteError(err, res, 'Erro ao salvar dados da conta.', 'Erro ao salvar dados da conta:');
   }
-
-  return res.json({
-    ok: true,
-    status: 'online',
-    storage: 'local-json',
-    timestamp: new Date().toISOString(),
-  });
 });
 
 // ==========================================
@@ -607,6 +769,7 @@ app.get('/api/health', async (_req, res) => {
 // ==========================================
 app.get('/api/users', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const callerId = await accountUser(req);
     if (callerId) {
       presenceTracker.markOnline(callerId);
@@ -615,35 +778,42 @@ app.get('/api/users', async (req, res) => {
     const onlineUserIds = presenceTracker.getOnlineUserIds();
     const onlineSet = new Set(onlineUserIds);
 
-    if (pool) {
-      const { rows } = await pool.query(
-        'SELECT id, username, normalized_username, created_at FROM gls_users ORDER BY username ASC'
-      );
-      const users = rows.map((r) => ({
-        id: r.id,
-        username: r.username,
-        normalizedUsername: r.normalized_username,
-        passwordHash: '',
-        salt: '',
-        createdAt: new Date(r.created_at).toISOString(),
-        isOnline: onlineSet.has(r.id),
-      }));
-      return res.json({ ok: true, users, onlineUserIds });
+    let baseUsers = dbCache.get('users:all');
+    if (baseUsers === undefined) {
+      if (shouldUsePool()) {
+        const { rows } = await pool.query(
+          'SELECT id, username, normalized_username, created_at FROM gls_users ORDER BY username ASC'
+        );
+        baseUsers = rows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          normalizedUsername: r.normalized_username,
+          passwordHash: '',
+          salt: '',
+          createdAt: new Date(r.created_at).toISOString(),
+        }));
+      } else {
+        const db = loadLocalDatabase();
+        baseUsers = db.users
+          .map((u) => toPublicUser(u, false))
+          .sort((a, b) => a.username.localeCompare(b.username));
+      }
+      dbCache.set('users:all', baseUsers, 15_000);
     }
 
-    const db = loadLocalDatabase();
-    const publicUsers = db.users
-      .map((u) => toPublicUser(u, onlineSet.has(u.id)))
-      .sort((a, b) => a.username.localeCompare(b.username));
-    return res.json({ ok: true, users: publicUsers, onlineUserIds });
+    const users = baseUsers.map((u) => ({
+      ...u,
+      isOnline: onlineSet.has(u.id),
+    }));
+    return res.json({ ok: true, users, onlineUserIds });
   } catch (err) {
-    console.error('Erro em GET /api/users:', err);
-    return res.status(500).json({ ok: false, error: 'Erro interno ao buscar usuários.' });
+    return handleDbRouteError(err, res, 'Erro interno ao buscar usuários.', 'Erro em GET /api/users:');
   }
 });
 
 app.post('/api/auth/register', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { username, password } = req.body ?? {};
     const trimmed = typeof username === 'string' ? username.trim() : '';
     const normalized = trimmed.toLowerCase();
@@ -674,7 +844,7 @@ app.post('/api/auth/register', async (req, res) => {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
 
-    if (pool) {
+    if (shouldUsePool()) {
       const existing = await pool.query(
         'SELECT id FROM gls_users WHERE normalized_username = $1 LIMIT 1',
         [normalized]
@@ -692,6 +862,7 @@ app.post('/api/auth/register', async (req, res) => {
         [id, trimmed, normalized, passwordHash, salt, createdAt]
       );
 
+      dbCache.delete('users:all');
       const token = await createAccountToken(id);
       presenceTracker.markOnline(id);
 
@@ -729,6 +900,7 @@ app.post('/api/auth/register', async (req, res) => {
 
     db.users.unshift(newUser);
     saveLocalDatabase(db);
+    dbCache.delete('users:all');
 
     const token = await createAccountToken(newUser.id);
     presenceTracker.markOnline(newUser.id);
@@ -739,13 +911,13 @@ app.post('/api/auth/register', async (req, res) => {
       user: toPublicUser(newUser, true),
     });
   } catch (err) {
-    console.error('Erro em POST /api/auth/register:', err);
-    return res.status(500).json({ ok: false, error: 'Erro interno ao criar conta.' });
+    return handleDbRouteError(err, res, 'Erro interno ao criar conta.', 'Erro em POST /api/auth/register:');
   }
 });
 
 app.post('/api/auth/login', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { username, password } = req.body ?? {};
     const trimmed = typeof username === 'string' ? username.trim() : '';
     const normalized = trimmed.toLowerCase();
@@ -759,7 +931,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     let user = null;
 
-    if (pool) {
+    if (shouldUsePool()) {
       const { rows } = await pool.query(
         'SELECT id, username, password_hash, salt FROM gls_users WHERE normalized_username = $1 LIMIT 1',
         [normalized]
@@ -807,13 +979,13 @@ app.post('/api/auth/login', async (req, res) => {
       session: { userId: user.id, username: user.username, token },
     });
   } catch (err) {
-    console.error('Erro em POST /api/auth/login:', err);
-    return res.status(500).json({ ok: false, error: 'Erro interno ao autenticar.' });
+    return handleDbRouteError(err, res, 'Erro interno ao autenticar.', 'Erro em POST /api/auth/login:');
   }
 });
 
 app.post('/api/auth/change-password', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { userId, currentPassword, newPassword } = req.body ?? {};
 
     if (!userId || typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
@@ -827,7 +999,7 @@ app.post('/api/auth/change-password', async (req, res) => {
       });
     }
 
-    if (pool) {
+    if (shouldUsePool()) {
       const { rows } = await pool.query(
         'SELECT id, password_hash, salt FROM gls_users WHERE id = $1 LIMIT 1',
         [userId]
@@ -879,41 +1051,54 @@ app.post('/api/auth/change-password', async (req, res) => {
 
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em POST /api/auth/change-password:', err);
-    return res.status(500).json({ ok: false, error: 'Erro interno ao alterar senha.' });
+    return handleDbRouteError(err, res, 'Erro interno ao alterar senha.', 'Erro em POST /api/auth/change-password:');
   }
 });
 
 // ==========================================
 // AMIZADES & SOLICITAÇÕES
 // ==========================================
+function invalidateFriendshipCaches() {
+  dbCache.deletePrefix('friendships:');
+  dbCache.deletePrefix('friendIds:');
+}
+
 app.get('/api/friendships/:userId', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { userId } = req.params;
+    const cacheKey = `friendships:${userId}`;
+    const cached = dbCache.get(cacheKey);
+    if (cached !== undefined) {
+      return res.json({ ok: true, friendships: cached });
+    }
 
-    if (pool) {
+    if (shouldUsePool()) {
       const { rows } = await pool.query(
         `SELECT * FROM gls_friendships
          WHERE requester_id = $1 OR addressee_id = $1
          ORDER BY updated_at DESC`,
         [userId]
       );
-      return res.json({ ok: true, friendships: rows.map(mapPgFriendship) });
+      const friendships = rows.map(mapPgFriendship);
+      dbCache.set(cacheKey, friendships, 10_000);
+      return res.json({ ok: true, friendships });
     }
 
     const db = loadLocalDatabase();
     const friendships = db.friendships.filter(
       (f) => f.requesterId === userId || f.addresseeId === userId
     );
+    dbCache.set(cacheKey, friendships, 10_000);
     return res.json({ ok: true, friendships });
   } catch (err) {
-    console.error('Erro em GET /api/friendships:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao carregar amizades.' });
+    return handleDbRouteError(err, res, 'Erro ao carregar amizades.', 'Erro em GET /api/friendships:');
   }
 });
 
 app.post('/api/friendships/request', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { requesterId, targetUsername } = req.body ?? {};
     const trimmed = typeof targetUsername === 'string' ? targetUsername.trim() : '';
 
@@ -928,7 +1113,7 @@ app.post('/api/friendships/request', async (req, res) => {
     const normalizedTarget = trimmed.toLowerCase();
     const now = new Date().toISOString();
 
-    if (pool) {
+    if (shouldUsePool()) {
       const reqRes = await pool.query(
         'SELECT id, username, normalized_username FROM gls_users WHERE id = $1 LIMIT 1',
         [requesterId]
@@ -984,6 +1169,7 @@ app.post('/api/friendships/request', async (req, res) => {
             `UPDATE gls_friendships SET status = 'accepted', updated_at = $1 WHERE id = $2`,
             [now, existing.id]
           );
+          invalidateFriendshipCaches();
           return res.json({
             ok: true,
             message: `Solicitação de ${targetUser.username} aceita! Vocês agora são amigos.`,
@@ -998,6 +1184,7 @@ app.post('/api/friendships/request', async (req, res) => {
            WHERE id = $6`,
           [requester.id, requester.username, targetUser.id, targetUser.username, now, existing.id]
         );
+        invalidateFriendshipCaches();
         return res.json({
           ok: true,
           message: `Solicitação de amizade enviada para ${targetUser.username}!`,
@@ -1017,6 +1204,7 @@ app.post('/api/friendships/request', async (req, res) => {
           now,
         ]
       );
+      invalidateFriendshipCaches();
 
       return res.status(201).json({
         ok: true,
@@ -1071,6 +1259,7 @@ app.post('/api/friendships/request', async (req, res) => {
 
         db.friendships[existingIndex] = { ...existing, status: 'accepted', updatedAt: now };
         saveLocalDatabase(db);
+        invalidateFriendshipCaches();
         return res.json({
           ok: true,
           message: `Solicitação de ${targetUser.username} aceita! Vocês agora são amigos.`,
@@ -1087,6 +1276,7 @@ app.post('/api/friendships/request', async (req, res) => {
         updatedAt: now,
       };
       saveLocalDatabase(db);
+      invalidateFriendshipCaches();
       return res.json({
         ok: true,
         message: `Solicitação de amizade enviada para ${targetUser.username}!`,
@@ -1104,23 +1294,24 @@ app.post('/api/friendships/request', async (req, res) => {
       updatedAt: now,
     });
     saveLocalDatabase(db);
+    invalidateFriendshipCaches();
 
     return res.status(201).json({
       ok: true,
       message: `Solicitação de amizade enviada para ${targetUser.username}!`,
     });
   } catch (err) {
-    console.error('Erro em POST /api/friendships/request:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao enviar solicitação.' });
+    return handleDbRouteError(err, res, 'Erro ao enviar solicitação.', 'Erro em POST /api/friendships/request:');
   }
 });
 
 app.post('/api/friendships/:id/accept', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { id } = req.params;
     const now = new Date().toISOString();
 
-    if (pool) {
+    if (shouldUsePool()) {
       const result = await pool.query(
         `UPDATE gls_friendships SET status = 'accepted', updated_at = $1 WHERE id = $2`,
         [now, id]
@@ -1128,6 +1319,7 @@ app.post('/api/friendships/:id/accept', async (req, res) => {
       if (result.rowCount === 0) {
         return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
       }
+      invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
 
@@ -1139,58 +1331,64 @@ app.post('/api/friendships/:id/accept', async (req, res) => {
 
     db.friendships[idx] = { ...db.friendships[idx], status: 'accepted', updatedAt: now };
     saveLocalDatabase(db);
+    invalidateFriendshipCaches();
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em accept friendship:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao aceitar solicitação.' });
+    return handleDbRouteError(err, res, 'Erro ao aceitar solicitação.', 'Erro em accept friendship:');
   }
 });
 
 app.post('/api/friendships/:id/decline', async (req, res) => {
   try {
-    if (pool) {
+    if (!requireDbAvailable(res)) return;
+    if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
+      invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
+    invalidateFriendshipCaches();
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em decline friendship:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao recusar solicitação.' });
+    return handleDbRouteError(err, res, 'Erro ao recusar solicitação.', 'Erro em decline friendship:');
   }
 });
 
 app.post('/api/friendships/:id/cancel', async (req, res) => {
   try {
-    if (pool) {
+    if (!requireDbAvailable(res)) return;
+    if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
+      invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
+    invalidateFriendshipCaches();
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em cancel friendship:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao cancelar solicitação.' });
+    return handleDbRouteError(err, res, 'Erro ao cancelar solicitação.', 'Erro em cancel friendship:');
   }
 });
 
 app.delete('/api/friendships/:id', async (req, res) => {
   try {
-    if (pool) {
+    if (!requireDbAvailable(res)) return;
+    if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
+      invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
+    invalidateFriendshipCaches();
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em delete friendship:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao remover amigo.' });
+    return handleDbRouteError(err, res, 'Erro ao remover amigo.', 'Erro em delete friendship:');
   }
 });
 
@@ -1199,31 +1397,40 @@ app.delete('/api/friendships/:id', async (req, res) => {
 // ==========================================
 app.get('/api/messages/:userId', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { userId } = req.params;
+    const cacheKey = `messages:${userId}`;
+    const cached = dbCache.get(cacheKey);
+    if (cached !== undefined) {
+      return res.json({ ok: true, messages: cached });
+    }
 
-    if (pool) {
+    if (shouldUsePool()) {
       const { rows } = await pool.query(
         `SELECT * FROM gls_messages
          WHERE sender_id = $1 OR recipient_id = $1
          ORDER BY created_at ASC`,
         [userId]
       );
-      return res.json({ ok: true, messages: rows.map(mapPgMessage) });
+      const messages = rows.map(mapPgMessage);
+      dbCache.set(cacheKey, messages, 6_000);
+      return res.json({ ok: true, messages });
     }
 
     const db = loadLocalDatabase();
     const messages = db.messages
       .filter((m) => m.senderId === userId || m.recipientId === userId)
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    dbCache.set(cacheKey, messages, 6_000);
     return res.json({ ok: true, messages });
   } catch (err) {
-    console.error('Erro em GET /api/messages:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao carregar mensagens.' });
+    return handleDbRouteError(err, res, 'Erro ao carregar mensagens.', 'Erro em GET /api/messages:');
   }
 });
 
 app.post('/api/messages', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const callerId = await accountUser(req);
     if (callerId) {
       presenceTracker.markOnline(callerId);
@@ -1243,7 +1450,7 @@ app.post('/api/messages', async (req, res) => {
     const conversationId = buildConversationId(senderId, recipientId);
     const createdAt = new Date().toISOString();
 
-    if (pool) {
+    if (shouldUsePool()) {
       const friendCheck = await pool.query(
         `SELECT id FROM gls_friendships
          WHERE status = 'accepted'
@@ -1280,6 +1487,8 @@ app.post('/api/messages', async (req, res) => {
         ]
       );
 
+      dbCache.delete(`messages:${senderId}`);
+      dbCache.delete(`messages:${recipientId}`);
       return res.status(201).json({
         ok: true,
         message: {
@@ -1326,16 +1535,18 @@ app.post('/api/messages', async (req, res) => {
 
     db.messages.push(newMsg);
     saveLocalDatabase(db);
+    dbCache.delete(`messages:${senderId}`);
+    dbCache.delete(`messages:${recipientId}`);
 
     return res.status(201).json({ ok: true, message: newMsg });
   } catch (err) {
-    console.error('Erro em POST /api/messages:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao enviar mensagem.' });
+    return handleDbRouteError(err, res, 'Erro ao enviar mensagem.', 'Erro em POST /api/messages:');
   }
 });
 
 app.post('/api/messages/read', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { userId, friendUserId } = req.body ?? {};
     if (!userId || !friendUserId) {
       return res.status(400).json({ ok: false, error: 'Parâmetros inválidos.' });
@@ -1344,12 +1555,14 @@ app.post('/api/messages/read', async (req, res) => {
     const convId = buildConversationId(userId, friendUserId);
     const now = new Date().toISOString();
 
-    if (pool) {
+    if (shouldUsePool()) {
       await pool.query(
         `UPDATE gls_messages SET read_at = $1
          WHERE conversation_id = $2 AND recipient_id = $3 AND read_at IS NULL`,
         [now, convId, userId]
       );
+      dbCache.delete(`messages:${userId}`);
+      dbCache.delete(`messages:${friendUserId}`);
       return res.json({ ok: true });
     }
 
@@ -1364,29 +1577,34 @@ app.post('/api/messages/read', async (req, res) => {
     });
 
     if (changed) saveLocalDatabase(db);
+    dbCache.delete(`messages:${userId}`);
+    dbCache.delete(`messages:${friendUserId}`);
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em POST /api/messages/read:', err);
-    return res.status(500).json({ ok: false });
+    return handleDbRouteError(err, res, 'Erro ao marcar mensagens como lidas.', 'Erro em POST /api/messages/read:');
   }
 });
 
 app.delete('/api/messages/:userId/:friendUserId', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const convId = buildConversationId(req.params.userId, req.params.friendUserId);
 
-    if (pool) {
+    if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_messages WHERE conversation_id = $1', [convId]);
+      dbCache.delete(`messages:${req.params.userId}`);
+      dbCache.delete(`messages:${req.params.friendUserId}`);
       return res.json({ ok: true });
     }
 
     const db = loadLocalDatabase();
     db.messages = db.messages.filter((m) => m.conversationId !== convId);
     saveLocalDatabase(db);
+    dbCache.delete(`messages:${req.params.userId}`);
+    dbCache.delete(`messages:${req.params.friendUserId}`);
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Erro em DELETE /api/messages:', err);
-    return res.status(500).json({ ok: false });
+    return handleDbRouteError(err, res, 'Erro ao limpar conversa.', 'Erro em DELETE /api/messages:');
   }
 });
 
@@ -1984,7 +2202,8 @@ function submitTournamentAuctionLineup(tournament, userId, matchId, selectedPoke
 
 async function updateTournamentAtomically(tournamentId, update) {
   tournamentReadCache.delete(tournamentId);
-  if (pool) {
+  dbCache.delete('tournaments:list');
+  if (shouldUsePool()) {
     const client = await pool.connect();
     let transactionStarted = false;
     try {
@@ -2035,39 +2254,43 @@ async function updateTournamentAtomically(tournamentId, update) {
 
 app.get('/api/tournaments', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     res.setHeader('Cache-Control', 'no-store');
     const viewerUserId =
       typeof req.query?.viewerUserId === 'string' && req.query.viewerUserId
         ? req.query.viewerUserId
         : null;
-    if (pool) {
-      const { rows } = await pool.query(
-        `SELECT t.data
-         FROM gls_tournaments t
-         WHERE NOT EXISTS (
-           SELECT 1 FROM gls_deleted_tournaments d WHERE d.id = t.id
-         )
-         ORDER BY t.updated_at DESC`
-      );
-      return res.json({
-        ok: true,
-        tournaments: rows.map((r) => toPublicTournament(r.data, viewerUserId)),
-      });
+
+    let rawTournaments = dbCache.get('tournaments:list');
+    if (rawTournaments === undefined) {
+      if (shouldUsePool()) {
+        const { rows } = await pool.query(
+          `SELECT t.data
+           FROM gls_tournaments t
+           WHERE NOT EXISTS (
+             SELECT 1 FROM gls_deleted_tournaments d WHERE d.id = t.id
+           )
+           ORDER BY t.updated_at DESC`
+        );
+        rawTournaments = rows.map((r) => r.data).filter(Boolean);
+      } else {
+        const db = loadLocalDatabase();
+        const deletedSet = new Set(
+          Array.isArray(db.deletedTournamentIds) ? db.deletedTournamentIds : []
+        );
+        rawTournaments = db.tournaments.filter(
+          (tournament) => tournament && !deletedSet.has(tournament.id)
+        );
+      }
+      dbCache.set('tournaments:list', rawTournaments, 8_000);
     }
 
-    const db = loadLocalDatabase();
-    const deletedSet = new Set(
-      Array.isArray(db.deletedTournamentIds) ? db.deletedTournamentIds : []
-    );
     return res.json({
       ok: true,
-      tournaments: db.tournaments
-        .filter((tournament) => tournament && !deletedSet.has(tournament.id))
-        .map((tournament) => toPublicTournament(tournament, viewerUserId)),
+      tournaments: rawTournaments.map((tournament) => toPublicTournament(tournament, viewerUserId)),
     });
   } catch (err) {
-    console.error('Erro em GET /api/tournaments:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao carregar campeonatos.' });
+    return handleDbRouteError(err, res, 'Erro ao carregar campeonatos.', 'Erro em GET /api/tournaments:');
   }
 });
 
@@ -2398,7 +2621,9 @@ app.post('/api/tournaments/:id/regulation', async (req, res) => {
 });
 
 app.put('/api/tournaments/:id', async (req, res) => {
+  if (!requireDbAvailable(res)) return;
   tournamentReadCache.delete(req.params.id);
+  dbCache.delete('tournaments:list');
   try {
     const { id } = req.params;
     const { tournament } = req.body ?? {};
@@ -2406,7 +2631,7 @@ app.put('/api/tournaments/:id', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Dados do campeonato inválidos.' });
     }
 
-    if (pool) {
+    if (shouldUsePool()) {
       const client = await pool.connect();
       let transactionStarted = false;
       let savedTournament = tournament;
@@ -2510,8 +2735,7 @@ app.put('/api/tournaments/:id', async (req, res) => {
       tournament: toPublicTournament(idx === -1 ? db.tournaments[0] : db.tournaments[idx]),
     });
   } catch (err) {
-    console.error('Erro em PUT /api/tournaments:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao salvar campeonato.' });
+    return handleDbRouteError(err, res, 'Erro ao salvar campeonato.', 'Erro em PUT /api/tournaments:');
   }
 });
 
@@ -2549,7 +2773,7 @@ async function loadTournamentAndMatch(tournamentId, matchId) {
   if (cached && now - cached.cachedAt < TOURNAMENT_READ_CACHE_TTL_MS) {
     tournament = cached.tournament;
   } else {
-    if (pool) {
+    if (shouldUsePool()) {
       const { rows } = await pool.query('SELECT data FROM gls_tournaments WHERE id = $1', [
         tournamentId,
       ]);
@@ -2610,9 +2834,7 @@ app.post('/api/tournaments/:id/matches/:matchId/battle/prepare', async (req, res
           fallbackTeamSnapshot: req.body?.teamSnapshot ?? null,
         });
 
-    const clientBaseUrl = (
-      process.env.SHOWDOWN_CLIENT_URL || '/showdown-client'
-    ).replace(/\/$/, '');
+    const clientBaseUrl = resolveShowdownClientBaseUrl();
     const roomParam = session.battleRoomId
       ? `&room=${encodeURIComponent(session.battleRoomId)}`
       : '';
@@ -2745,14 +2967,16 @@ app.get('/api/tournaments/:id/matches/:matchId/battle/status', async (req, res) 
 
 app.delete('/api/tournaments/:id', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const { id } = req.params;
     const callerId = await accountUser(req);
     if (!callerId) {
       return res.status(401).json({ ok: false, error: 'Entre novamente para excluir o campeonato.' });
     }
     tournamentReadCache.delete(id);
+    dbCache.delete('tournaments:list');
 
-    if (pool) {
+    if (shouldUsePool()) {
       const client = await pool.connect();
       let transactionStarted = false;
       try {
@@ -2825,7 +3049,7 @@ async function lookupRegisteredUser({ userId = '', username = '' }) {
   const cleanName = typeof username === 'string' ? username.trim().toLowerCase() : '';
   if (!cleanId && !cleanName) return null;
 
-  if (pool) {
+  if (shouldUsePool()) {
     if (cleanId) {
       const { rows } = await pool.query(
         'SELECT id, username, normalized_username FROM gls_users WHERE id = $1 LIMIT 1',
@@ -2860,8 +3084,12 @@ async function lookupRegisteredUser({ userId = '', username = '' }) {
 }
 
 async function getAcceptedFriendIdsForUser(userId) {
-  if (!userId) return new Set();
-  if (pool) {
+  if (!userId || isGuestUserId(userId) || !isDbAvailable()) return new Set();
+  const cacheKey = `friendIds:${userId}`;
+  const cached = dbCache.get(cacheKey);
+  if (cached !== undefined) return new Set(cached);
+
+  if (shouldUsePool()) {
     const { rows } = await pool.query(
       `SELECT requester_id, addressee_id
        FROM gls_friendships
@@ -2872,6 +3100,7 @@ async function getAcceptedFriendIdsForUser(userId) {
     for (const r of rows) {
       ids.add(r.requester_id === userId ? r.addressee_id : r.requester_id);
     }
+    dbCache.set(cacheKey, Array.from(ids), 10_000);
     return ids;
   }
 
@@ -2882,17 +3111,34 @@ async function getAcceptedFriendIdsForUser(userId) {
     if (f.requesterId === userId) ids.add(f.addresseeId);
     else if (f.addresseeId === userId) ids.add(f.requesterId);
   }
+  dbCache.set(cacheKey, Array.from(ids), 10_000);
   return ids;
 }
 
+function resolveShowdownClientBaseUrl(rawValue = process.env.SHOWDOWN_CLIENT_URL) {
+  const raw = String(rawValue || '').trim().replace(/\/+$/, '');
+  if (!raw) return '/showdown-client';
+  if (raw.startsWith('/')) return raw;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return raw;
+    }
+  } catch {
+    // Valor inválido (ex.: placeholder no ambiente) — mantém o cliente embutido local
+  }
+  return '/showdown-client';
+}
+
 function buildShowdownBattleUrl(token, battleRoomId = null) {
-  const clientBaseUrl = (process.env.SHOWDOWN_CLIENT_URL || '/showdown-client').replace(/\/$/, '');
+  const clientBaseUrl = resolveShowdownClientBaseUrl();
   const roomParam = battleRoomId ? `&room=${encodeURIComponent(battleRoomId)}` : '';
   return `${clientBaseUrl}/index.html?embed=1&token=${encodeURIComponent(token)}${roomParam}`;
 }
 
 app.get('/api/friendly-battles', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const callerId = await accountUser(req);
     if (!callerId) {
       return res.status(401).json({ ok: false, error: 'Faça login para ver batalhas amistosas.' });
@@ -2904,13 +3150,13 @@ app.get('/api/friendly-battles', async (req, res) => {
     const spectatableBattles = showdownBridge.listSpectatableFriendlyBattles(callerId, friendIds);
     return res.json({ ok: true, invites, spectatableBattles });
   } catch (err) {
-    console.error('Erro em GET /api/friendly-battles:', err);
-    return res.status(500).json({ ok: false, error: 'Erro ao listar batalhas amistosas.' });
+    return handleDbRouteError(err, res, 'Erro ao listar batalhas amistosas.', 'Erro em GET /api/friendly-battles:');
   }
 });
 
 app.post('/api/friendly-battles/invite', async (req, res) => {
   try {
+    if (!requireDbAvailable(res)) return;
     const callerId = await accountUser(req);
     if (!callerId) {
       return res.status(401).json({ ok: false, error: 'Faça login para convidar para uma batalha.' });
@@ -3193,43 +3439,102 @@ app.post('/api/friendly-battles/:inviteId/room', async (req, res) => {
 // ==========================================
 // MODO PVE (DESAFIO DIÁRIO & TORRE DE CHEFES)
 // ==========================================
+function pveAccountUser(req) {
+  return accountUser(req, { allowGuest: true });
+}
+
 async function getUserRecordById(userId) {
   if (!userId) return null;
-  if (pool) {
-    const { rows } = await pool.query(
-      'SELECT id, username FROM gls_users WHERE id = $1 LIMIT 1',
-      [userId]
-    );
-    return rows[0] ? { id: rows[0].id, username: rows[0].username } : null;
+  if (isGuestUserId(userId)) {
+    return { id: userId, username: 'Convidado' };
+  }
+  if (!isDbAvailable()) {
+    return { id: userId, username: 'Convidado' };
+  }
+  const cacheKey = `user_record:${userId}`;
+  const cached = dbCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  if (shouldUsePool()) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT id, username FROM gls_users WHERE id = $1 LIMIT 1',
+        [userId]
+      );
+      const record = rows[0] ? { id: rows[0].id, username: rows[0].username } : null;
+      dbCache.set(cacheKey, record, 60_000);
+      return record;
+    } catch (err) {
+      if (isDatabaseUnavailableError(err)) {
+        dbBreaker.markUnavailable(err);
+        dbCache.clear();
+        return { id: userId, username: 'Treinador' };
+      }
+      throw err;
+    }
   }
   const db = loadLocalDatabase();
   const user = db.users.find((u) => u.id === userId);
-  return user ? { id: user.id, username: user.username } : null;
+  const record = user ? { id: user.id, username: user.username } : null;
+  dbCache.set(cacheKey, record, 30_000);
+  return record;
 }
 
 const pveStorageAdapter = {
   async getPvEProfile(userId) {
     if (!userId) return null;
-    if (pool) {
-      const { rows } = await pool.query(
-        'SELECT data FROM gls_pve_profiles WHERE user_id = $1',
-        [userId]
-      );
-      return rows[0]?.data ?? null;
+    if (isGuestUserId(userId) || !isDbAvailable()) {
+      return guestPveProfiles.get(userId);
+    }
+    const cacheKey = `pve_profile:${userId}`;
+    const cached = dbCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    if (shouldUsePool()) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT data FROM gls_pve_profiles WHERE user_id = $1',
+          [userId]
+        );
+        const profile = rows[0]?.data ?? null;
+        dbCache.set(cacheKey, profile, 15_000);
+        return profile;
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          return guestPveProfiles.get(userId);
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
-    return db.pveProfiles?.[userId] ?? null;
+    const profile = db.pveProfiles?.[userId] ?? null;
+    dbCache.set(cacheKey, profile, 15_000);
+    return profile;
   },
 
   async getPvEProfilesForUsers(userIds) {
     const ids = Array.from(new Set((userIds || []).filter(Boolean)));
     if (ids.length === 0) return [];
-    if (pool) {
-      const { rows } = await pool.query(
-        'SELECT data FROM gls_pve_profiles WHERE user_id = ANY($1::text[])',
-        [ids]
-      );
-      return rows.map((r) => r.data).filter(Boolean);
+    if (!isDbAvailable() || ids.every((id) => isGuestUserId(id))) {
+      return ids.map((id) => guestPveProfiles.get(id)).filter(Boolean);
+    }
+    if (shouldUsePool()) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT data FROM gls_pve_profiles WHERE user_id = ANY($1::text[])',
+          [ids]
+        );
+        return rows.map((r) => r.data).filter(Boolean);
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          return ids.map((id) => guestPveProfiles.get(id)).filter(Boolean);
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
     return ids.map((id) => db.pveProfiles?.[id]).filter(Boolean);
@@ -3237,15 +3542,30 @@ const pveStorageAdapter = {
 
   async savePvEProfile(profile) {
     if (!profile?.userId) return;
-    if (pool) {
-      await pool.query(
-        `INSERT INTO gls_pve_profiles (user_id, data, updated_at)
-         VALUES ($1, $2::jsonb, NOW())
-         ON CONFLICT (user_id)
-         DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-        [profile.userId, JSON.stringify(profile)]
-      );
+    if (isGuestUserId(profile.userId) || !isDbAvailable()) {
+      guestPveProfiles.set(profile.userId, profile);
       return;
+    }
+    dbCache.set(`pve_profile:${profile.userId}`, profile, 15_000);
+    if (shouldUsePool()) {
+      try {
+        await pool.query(
+          `INSERT INTO gls_pve_profiles (user_id, data, updated_at)
+           VALUES ($1, $2::jsonb, NOW())
+           ON CONFLICT (user_id)
+           DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+          [profile.userId, JSON.stringify(profile)]
+        );
+        return;
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          guestPveProfiles.set(profile.userId, profile);
+          return;
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
     db.pveProfiles = db.pveProfiles || {};
@@ -3255,26 +3575,59 @@ const pveStorageAdapter = {
 
   async getPvEDailyEntry(userId, dateKey) {
     if (!userId || !dateKey) return null;
-    if (pool) {
-      const { rows } = await pool.query(
-        'SELECT data FROM gls_pve_daily_entries WHERE user_id = $1 AND date_key = $2',
-        [userId, dateKey]
-      );
-      return rows[0]?.data ?? null;
+    const compositeKey = `${userId}__${dateKey}`;
+    if (isGuestUserId(userId) || !isDbAvailable()) {
+      return guestPveDailyEntries.get(compositeKey);
+    }
+    const cacheKey = `pve_daily:${compositeKey}`;
+    const cached = dbCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    if (shouldUsePool()) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT data FROM gls_pve_daily_entries WHERE user_id = $1 AND date_key = $2',
+          [userId, dateKey]
+        );
+        const entry = rows[0]?.data ?? null;
+        dbCache.set(cacheKey, entry, 15_000);
+        return entry;
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          return guestPveDailyEntries.get(compositeKey);
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
-    return db.pveDailyEntries?.[`${userId}__${dateKey}`] ?? null;
+    const entry = db.pveDailyEntries?.[compositeKey] ?? null;
+    dbCache.set(cacheKey, entry, 15_000);
+    return entry;
   },
 
   async getPvEDailyEntriesForUsers(userIds, dateKey) {
     const ids = Array.from(new Set((userIds || []).filter(Boolean)));
     if (ids.length === 0 || !dateKey) return [];
-    if (pool) {
-      const { rows } = await pool.query(
-        'SELECT data FROM gls_pve_daily_entries WHERE date_key = $1 AND user_id = ANY($2::text[])',
-        [dateKey, ids]
-      );
-      return rows.map((r) => r.data).filter(Boolean);
+    if (!isDbAvailable() || ids.every((id) => isGuestUserId(id))) {
+      return ids.map((id) => guestPveDailyEntries.get(`${id}__${dateKey}`)).filter(Boolean);
+    }
+    if (shouldUsePool()) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT data FROM gls_pve_daily_entries WHERE date_key = $1 AND user_id = ANY($2::text[])',
+          [dateKey, ids]
+        );
+        return rows.map((r) => r.data).filter(Boolean);
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          return ids.map((id) => guestPveDailyEntries.get(`${id}__${dateKey}`)).filter(Boolean);
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
     return ids
@@ -3284,36 +3637,61 @@ const pveStorageAdapter = {
 
   async savePvEDailyEntry(entry) {
     if (!entry?.userId || !entry?.dateKey) return;
-    if (pool) {
-      await pool.query(
-        `INSERT INTO gls_pve_daily_entries (user_id, date_key, data, updated_at)
-         VALUES ($1, $2, $3::jsonb, NOW())
-         ON CONFLICT (user_id, date_key)
-         DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-        [entry.userId, entry.dateKey, JSON.stringify(entry)]
-      );
+    const compositeKey = `${entry.userId}__${entry.dateKey}`;
+    if (isGuestUserId(entry.userId) || !isDbAvailable()) {
+      guestPveDailyEntries.set(compositeKey, entry);
       return;
+    }
+    dbCache.set(`pve_daily:${compositeKey}`, entry, 15_000);
+    if (shouldUsePool()) {
+      try {
+        await pool.query(
+          `INSERT INTO gls_pve_daily_entries (user_id, date_key, data, updated_at)
+           VALUES ($1, $2, $3::jsonb, NOW())
+           ON CONFLICT (user_id, date_key)
+           DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+          [entry.userId, entry.dateKey, JSON.stringify(entry)]
+        );
+        return;
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          guestPveDailyEntries.set(compositeKey, entry);
+          return;
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
     db.pveDailyEntries = db.pveDailyEntries || {};
-    db.pveDailyEntries[`${entry.userId}__${entry.dateKey}`] = entry;
+    db.pveDailyEntries[compositeKey] = entry;
     saveLocalDatabase(db);
   },
 
   async getAcceptedFriendsForUser(userId) {
-    if (!userId) return [];
-    if (pool) {
-      const { rows } = await pool.query(
-        `SELECT requester_id, requester_username, addressee_id, addressee_username
-         FROM gls_friendships
-         WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)`,
-        [userId]
-      );
-      return rows.map((row) =>
-        row.requester_id === userId
-          ? { userId: row.addressee_id, username: row.addressee_username }
-          : { userId: row.requester_id, username: row.requester_username }
-      );
+    if (!userId || isGuestUserId(userId) || !isDbAvailable()) return [];
+    if (shouldUsePool()) {
+      try {
+        const { rows } = await pool.query(
+          `SELECT requester_id, requester_username, addressee_id, addressee_username
+           FROM gls_friendships
+           WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)`,
+          [userId]
+        );
+        return rows.map((row) =>
+          row.requester_id === userId
+            ? { userId: row.addressee_id, username: row.addressee_username }
+            : { userId: row.requester_id, username: row.requester_username }
+        );
+      } catch (err) {
+        if (isDatabaseUnavailableError(err)) {
+          dbBreaker.markUnavailable(err);
+          dbCache.clear();
+          return [];
+        }
+        throw err;
+      }
     }
     const db = loadLocalDatabase();
     return (db.friendships || [])
@@ -3336,7 +3714,7 @@ const pveManager = new PvEManager({
 
 app.get('/api/pve/overview', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida para acessar o modo PvE.' });
     }
@@ -3353,14 +3731,14 @@ app.get('/api/pve/overview', async (req, res) => {
 
 app.post('/api/pve/start', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida para iniciar batalha PvE.' });
     }
     presenceTracker.markOnline(userId);
     const user = await getUserRecordById(userId);
     const { mode, format, rentalOptionIndex } = req.body ?? {};
-    const clientBaseUrl = (process.env.SHOWDOWN_CLIENT_URL || '/showdown-client').replace(/\/$/, '');
+    const clientBaseUrl = resolveShowdownClientBaseUrl();
 
     const sessionInfo = await pveManager.startSession({
       userId,
@@ -3382,7 +3760,7 @@ app.post('/api/pve/start', async (req, res) => {
 
 app.post('/api/pve/tower/run/start', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida para iniciar a Torre.' });
     }
@@ -3400,7 +3778,7 @@ app.post('/api/pve/tower/run/start', async (req, res) => {
 
 app.post('/api/pve/tower/run/pick', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3425,7 +3803,7 @@ app.post('/api/pve/tower/run/pick', async (req, res) => {
 
 app.post('/api/pve/tower/run/starter/reroll', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3443,7 +3821,7 @@ app.post('/api/pve/tower/run/starter/reroll', async (req, res) => {
 
 app.post('/api/pve/tower/run/augment/pick', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3461,7 +3839,7 @@ app.post('/api/pve/tower/run/augment/pick', async (req, res) => {
 
 app.post('/api/pve/tower/run/augment/reroll', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3479,7 +3857,7 @@ app.post('/api/pve/tower/run/augment/reroll', async (req, res) => {
 
 app.post('/api/pve/tower/run/evolve-branch', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3502,7 +3880,7 @@ app.post('/api/pve/tower/run/evolve-branch', async (req, res) => {
 
 app.post('/api/pve/tower/run/signature-move', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3529,7 +3907,7 @@ app.post('/api/pve/tower/run/signature-move', async (req, res) => {
 
 app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3566,7 +3944,7 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
 
 app.post('/api/pve/tower/run/reward/skip-step', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3587,7 +3965,7 @@ app.post('/api/pve/tower/run/reward/skip-step', async (req, res) => {
 
 app.post('/api/pve/tower/run/party/swap-items', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3609,7 +3987,7 @@ app.post('/api/pve/tower/run/party/swap-items', async (req, res) => {
 
 app.post('/api/pve/tower/run/party/ev-kit', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3631,7 +4009,7 @@ app.post('/api/pve/tower/run/party/ev-kit', async (req, res) => {
 
 app.post('/api/pve/tower/run/party/nature', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3653,7 +4031,7 @@ app.post('/api/pve/tower/run/party/nature', async (req, res) => {
 
 app.post('/api/pve/tower/run/party/reorder', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3675,7 +4053,7 @@ app.post('/api/pve/tower/run/party/reorder', async (req, res) => {
 
 app.post('/api/pve/tower/run/party/reorder-moves', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3698,7 +4076,7 @@ app.post('/api/pve/tower/run/party/reorder-moves', async (req, res) => {
 
 app.post('/api/pve/tower/run/inventory', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3721,7 +4099,7 @@ app.post('/api/pve/tower/run/inventory', async (req, res) => {
 
 app.post('/api/pve/tower/run/shop/reroll', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3738,7 +4116,7 @@ app.post('/api/pve/tower/run/shop/reroll', async (req, res) => {
 
 app.post('/api/pve/tower/run/enemy/select', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3756,7 +4134,7 @@ app.post('/api/pve/tower/run/enemy/select', async (req, res) => {
 
 app.post('/api/pve/tower/run/shop/division', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3774,7 +4152,7 @@ app.post('/api/pve/tower/run/shop/division', async (req, res) => {
 
 app.post('/api/pve/tower/run/recruit/reroll', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3791,7 +4169,7 @@ app.post('/api/pve/tower/run/recruit/reroll', async (req, res) => {
 
 app.post('/api/pve/tower/run/abandon', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3809,7 +4187,7 @@ app.post('/api/pve/tower/run/abandon', async (req, res) => {
 
 app.post('/api/pve/tower/saves/load', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3827,7 +4205,7 @@ app.post('/api/pve/tower/saves/load', async (req, res) => {
 
 app.post('/api/pve/tower/saves/pause', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3844,7 +4222,7 @@ app.post('/api/pve/tower/saves/pause', async (req, res) => {
 
 app.delete('/api/pve/tower/saves/:runId', async (req, res) => {
   try {
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3863,7 +4241,7 @@ app.delete('/api/pve/tower/saves/:runId', async (req, res) => {
 app.get('/api/pve/sessions/:sessionId/status', async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     const token = typeof req.query?.token === 'string' ? req.query.token : '';
 
     const status = pveManager.getSessionStatus(sessionId, { userId, token });
@@ -3884,7 +4262,7 @@ app.get('/api/pve/sessions/:sessionId/status', async (req, res) => {
 app.post('/api/pve/sessions/:sessionId/leave', async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     if (!userId) {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
@@ -3898,7 +4276,7 @@ app.post('/api/pve/sessions/:sessionId/leave', async (req, res) => {
 app.post('/api/pve/sessions/:sessionId/room', async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const userId = await accountUser(req);
+    const userId = await pveAccountUser(req);
     const token = typeof req.body?.token === 'string' ? req.body.token : '';
     const status = pveManager.getSessionStatus(sessionId, { userId, token });
     if (!status || status.forbidden) {
@@ -4290,20 +4668,35 @@ async function startServer() {
     });
   });
 
-  if (pool) {
+  if (shouldUsePool()) {
     try {
       await initPostgresDatabase();
       console.log('[2/3] Banco PostgreSQL inicializado com sucesso.');
     } catch (pgErr) {
-      console.error('[2/3] Falha ao conectar no PostgreSQL (usando fallback local db.json):', pgErr.message);
-      pool = null;
-      ensureDataDir();
-      loadLocalDatabase();
+      console.error('[2/3] Falha ao conectar no PostgreSQL (modo convidado ativo até reconexão):', pgErr.message);
+      dbBreaker.markUnavailable(pgErr);
+      dbCache.clear();
     }
-  } else {
+  } else if (!DATABASE_URL && !FORCE_DB_UNAVAILABLE) {
     ensureDataDir();
     loadLocalDatabase();
     console.log('[2/3] Banco local JSON carregado.');
+  } else {
+    console.log('[2/3] Banco de dados indisponível — executando em modo convidado.');
+  }
+
+  // Limpeza periódica de sessões expiradas (reduz carga e armazenamento no PostgreSQL)
+  const sessionCleanupTimer = setInterval(() => {
+    if (!shouldUsePool()) return;
+    pool.query('DELETE FROM gls_account_sessions WHERE expires_at < NOW()').catch((err) => {
+      if (isDatabaseUnavailableError(err)) {
+        dbBreaker.markUnavailable(err);
+        dbCache.clear();
+      }
+    });
+  }, 30 * 60 * 1000);
+  if (typeof sessionCleanupTimer.unref === 'function') {
+    sessionCleanupTimer.unref();
   }
 
   showdownBridge.connect();

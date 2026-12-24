@@ -1,14 +1,15 @@
-import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import React, { useEffect } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const session = useAuthStore((state) => state.session);
-  const location = useLocation();
+  const enterGuestMode = useAuthStore((state) => state.enterGuestMode);
 
-  if (!session) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
+  useEffect(() => {
+    if (!session) {
+      void enterGuestMode();
+    }
+  }, [session, enterGuestMode]);
 
   return <>{children}</>;
 };

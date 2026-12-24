@@ -562,10 +562,10 @@ export const ShowdownBattleModal: React.FC<ShowdownBattleModalProps> = ({
               </div>
               <p className="text-[11px] text-[#8793A1] truncate">
                 {mode === 'spectator'
-                  ? 'Assistindo partida ao vivo • O placar é sincronizado automaticamente'
+                  ? 'Assistindo partida ao vivo · Placar atualizado automaticamente'
                   : isFriendly
-                    ? 'Batalha amistosa integrada no Pokémon Showdown • Sem impacto em campeonatos'
-                    : 'Arena Pokémon Showdown integrada • O resultado é salvo automaticamente ao término'}
+                    ? 'Batalha amistosa · Sem impacto em campeonatos'
+                    : 'Partida oficial · O resultado é registrado automaticamente ao término'}
               </p>
             </div>
           </div>
@@ -714,7 +714,7 @@ export const ShowdownBattleModal: React.FC<ShowdownBattleModalProps> = ({
           {isLoadingFrame && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-[#8793A1] bg-[#080A0E]">
               <GlsGeoLoader className="w-7 h-7" />
-              <span className="font-mono">Conectando à arena do Pokémon Showdown...</span>
+              <span className="font-mono">Conectando à arena de batalha...</span>
             </div>
           )}
 

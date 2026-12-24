@@ -346,14 +346,9 @@ export const TournamentsPage: React.FC = () => {
     <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 shrink-0">
         <GlsSectionHeader
-          code="GLS / 004"
           title="Campeonatos"
           glyph={<GlsGlyphTournaments className="w-4 h-4" />}
-          subtitle={
-            <>
-              Crie torneios com <strong className="text-[#F0F2F5]">fase suíça e eliminatórias finais</strong>, vinculados a uma regulação, e convide treinadores por link.
-            </>
-          }
+          subtitle="Organize campeonatos com fase suíça, Top Cut, Snake Draft ou Leilão e convide treinadores por link."
           rightSlot={
             <button
               type="button"
@@ -385,7 +380,7 @@ export const TournamentsPage: React.FC = () => {
               setInviteInput(e.target.value);
               setInviteError('');
             }}
-            placeholder="Cole o link (/campeonatos/convite/...) ou digite o código (ex.: PK-7A9X2B)"
+            placeholder="Cole o link de convite ou digite o código (ex.: PK-7A9X2B)"
             className="flex-1 px-3.5 py-2 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs font-mono text-[#F0F2F5] placeholder:text-[#8793A1]/60 focus:outline-none focus:border-[#38C8E8]"
           />
 

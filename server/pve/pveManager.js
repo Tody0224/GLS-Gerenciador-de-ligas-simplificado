@@ -572,6 +572,10 @@ export class PvEManager {
       return {
         tier,
         laneIndex,
+        visualOrder: typeof laneNode?.visualOrder === 'number' ? laneNode.visualOrder : laneIndex,
+        xSlot: typeof laneNode?.xSlot === 'number' ? laneNode.xSlot : laneIndex * 2,
+        xJitter: typeof laneNode?.xJitter === 'number' ? laneNode.xJitter : 0,
+        nodeKind: laneNode?.nodeKind || (floorMeta.isMilestone ? 'milestone' : tier === 'hard' ? 'elite' : 'standard'),
         reachable: reachableSet.has(laneIndex),
         label: shopLabel,
         rewardShopDivision: division,
@@ -720,8 +724,12 @@ export class PvEManager {
       teamLevelBonus: mods.playerLevelBonus,
     });
 
+    const rawChoicesForPreview =
+      run.phase === 'reward_draft'
+        ? (run.pendingChoices || []).map((c) => ({ ...c, customItem: TOWER_ITEMLESS_SENTINEL }))
+        : run.pendingChoices || [];
     const pendingChoices = resolveUniqueChoicePreviews(
-      run.pendingChoices || [],
+      rawChoicesForPreview,
       run.party || [],
       format,
       {
@@ -1666,7 +1674,7 @@ export class PvEManager {
           stageIndex: picked.stageIndex || 0,
           branchId: picked.branchId || null,
           setIndex: picked.setIndex || 0,
-          customItem: picked.customItem || null,
+          customItem: TOWER_ITEMLESS_SENTINEL,
           levelOffset: Number(picked.levelOffset) || 0,
           battlesWon: 0,
         };
@@ -2017,7 +2025,7 @@ export class PvEManager {
       branchId: c.branchId || null,
       setIndex: c.setIndex || 0,
       levelOffset: Number(c.levelOffset) || 0,
-      customItem: c.customItem || null,
+      customItem: TOWER_ITEMLESS_SENTINEL,
     }));
     run.updatedAt = new Date().toISOString();
 
@@ -3733,7 +3741,20 @@ export class PvEManager {
       roomEndpoint: `/api/pve/sessions/${encodeURIComponent(sessionId)}/room`,
     });
 
-    const base = String(clientBaseUrl || '/showdown-client').replace(/\/$/, '');
+    const rawBase = String(clientBaseUrl || '').trim().replace(/\/+$/, '');
+    let base = '/showdown-client';
+    if (rawBase.startsWith('/')) {
+      base = rawBase;
+    } else if (rawBase) {
+      try {
+        const parsed = new URL(rawBase);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          base = rawBase;
+        }
+      } catch {
+        base = '/showdown-client';
+      }
+    }
     const battleUrl = `${base}/index.html?embed=1&token=${encodeURIComponent(token)}&room=${encodeURIComponent(roomInfo.roomId)}`;
 
     return {
@@ -4020,7 +4041,7 @@ export class PvEManager {
               branchId: c.branchId || null,
               setIndex: c.setIndex || 0,
               levelOffset: Number(c.levelOffset) || 0,
-              customItem: c.customItem || null,
+              customItem: TOWER_ITEMLESS_SENTINEL,
             }));
             needsRewardDraft = true;
           }

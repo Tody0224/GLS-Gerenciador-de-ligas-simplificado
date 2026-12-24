@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   UserCircle2,
+  LogIn,
   LogOut,
   KeyRound,
   Sparkles,
@@ -19,6 +20,11 @@ import { FriendlyBattleOverlay } from '../features/social/components/FriendlyBat
 import { AsyncStateNotice } from '../components/feedback/AsyncStateNotice';
 import { startAccountSync, useAccountSyncStatus } from '../services/storage/accountSync';
 import {
+  isAuthenticatedAccount,
+  shouldRunCloudSync,
+  shouldShowLoginControls,
+} from '../domain/authAccess';
+import {
   GlsBrandMark,
   GlsGlyphPokedex,
   GlsGlyphRegulations,
@@ -28,7 +34,14 @@ import {
 } from '../components/gls';
 
 export const Layout: React.FC = () => {
-  const { session, logout, syncUsersFromStorage, sendPresenceHeartbeat } = useAuthStore();
+  const {
+    session,
+    dbAvailable,
+    dbStatusChecked,
+    logout,
+    syncUsersFromStorage,
+    sendPresenceHeartbeat,
+  } = useAuthStore();
   const { regulations, activeRegulationId, claimLegacyRegulations, syncTournamentRegulation } = useRegulationsStore();
   const { claimLegacyTeams } = useTeamsStore();
   const { friendships, messages, initSocialForUser } = useSocialStore();
@@ -42,14 +55,22 @@ export const Layout: React.FC = () => {
   const accountSyncError = useAccountSyncStatus((s) => s.error);
   const accountHasLoaded = useAccountSyncStatus((s) => s.hasLoaded);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const isTeamBuilder = pathname === '/team-builder';
   const isTournaments = pathname === '/campeonatos' || pathname.startsWith('/campeonatos/');
+  const isPve = pathname === '/pve' || pathname.startsWith('/pve/');
+  const isSocialOrTournaments = pathname.startsWith('/amigos') || isTournaments;
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
+  const canSyncCloud = shouldRunCloudSync({ dbAvailable, session });
+  const isRealAccount = isAuthenticatedAccount(session);
+  const showLoginButton =
+    dbStatusChecked && shouldShowLoginControls({ dbAvailable, session });
+
   useEffect(() => {
-    if (!session?.userId) return;
+    if (!canSyncCloud || !session?.userId) return;
 
     claimLegacyRegulations(session.userId);
     claimLegacyTeams(session.userId);
@@ -67,6 +88,7 @@ export const Layout: React.FC = () => {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
+    const pollIntervalMs = isSocialOrTournaments ? 15000 : 25000;
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void sendPresenceHeartbeat();
@@ -74,7 +96,7 @@ export const Layout: React.FC = () => {
         void syncUsersFromStorage();
         void syncTournamentsFromServer();
       }
-    }, 15000);
+    }, pollIntervalMs);
 
     return () => {
       stopAccountSync();
@@ -82,6 +104,8 @@ export const Layout: React.FC = () => {
       window.clearInterval(interval);
     };
   }, [
+    canSyncCloud,
+    isSocialOrTournaments,
     session?.userId,
     session?.token,
     claimLegacyRegulations,
@@ -93,14 +117,14 @@ export const Layout: React.FC = () => {
   ]);
 
   useEffect(() => {
-    if (!session?.userId) return;
+    if (!canSyncCloud || !session?.userId) return;
     for (const tournament of tournaments) {
       syncTournamentRegulation(tournament, session.userId, accountHasLoaded);
     }
-  }, [session?.userId, regulations, tournaments, syncTournamentRegulation, accountHasLoaded]);
+  }, [canSyncCloud, session?.userId, regulations, tournaments, syncTournamentRegulation, accountHasLoaded]);
 
   const socialBadgeCount = useMemo(() => {
-    if (!session?.userId) return 0;
+    if (!canSyncCloud || !session?.userId) return 0;
     const unreadMessages = messages.filter(
       (m) => m.recipientId === session.userId && !m.readAt
     ).length;
@@ -111,7 +135,7 @@ export const Layout: React.FC = () => {
       (inv) => inv.status === 'pending' && inv.targetId === session.userId
     ).length;
     return unreadMessages + pendingRequests + pendingFriendlyInvites;
-  }, [session?.userId, messages, friendships, friendlyInvites]);
+  }, [canSyncCloud, session?.userId, messages, friendships, friendlyInvites]);
 
   const userRegulations = regulations.filter(
     (r) => !r.ownerUserId || r.ownerUserId === session?.userId
@@ -230,14 +254,15 @@ export const Layout: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden xl:flex items-center gap-2 text-xs bg-[#080A0E] border border-[#28313C] px-3 py-1.5 rounded-sm max-w-[155px] 2xl:max-w-[210px] truncate">
-              <span className="w-1.5 h-1.5 rotate-45 bg-[#38C8E8] shrink-0" />
-              <span className="font-mono text-[11px] font-medium text-[#F0F2F5] truncate">
-                {activeRegulation ? activeRegulation.name : 'Sem regulação'}
-              </span>
-            </div>
+            {activeRegulation && (
+              <div className="hidden xl:flex items-center text-xs bg-[#080A0E] border border-[#28313C] px-3 py-1.5 rounded-sm max-w-[165px] 2xl:max-w-[220px] truncate">
+                <span className="font-mono text-[11px] font-medium text-[#F0F2F5] truncate">
+                  {activeRegulation.name}
+                </span>
+              </div>
+            )}
 
-            {session && (
+            {isRealAccount && session ? (
               <div className="flex items-center gap-1 bg-[#080A0E] border border-[#28313C] pl-2.5 pr-1.5 py-1 rounded-sm">
                 <UserCircle2 className="w-4 h-4 text-[#38C8E8] shrink-0" />
                 <span className="font-mono text-xs font-medium text-[#F0F2F5] max-w-[76px] xl:max-w-[100px] truncate">
@@ -252,14 +277,16 @@ export const Layout: React.FC = () => {
                   <Sparkles className="w-3.5 h-3.5" />
                 </NavLink>
 
-                <button
-                  type="button"
-                  onClick={() => setIsPasswordModalOpen(true)}
-                  title="Alterar senha"
-                  className="p-1.5 rounded-sm text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] transition-colors"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                </button>
+                {dbAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPasswordModalOpen(true)}
+                    title="Alterar senha"
+                    className="p-1.5 rounded-sm text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -272,14 +299,48 @@ export const Layout: React.FC = () => {
                   <span className="hidden xl:inline">Sair</span>
                 </button>
               </div>
+            ) : (
+              <div className="flex items-center gap-1 bg-[#080A0E] border border-[#28313C] pl-2.5 pr-1.5 py-1 rounded-sm">
+                <UserCircle2 className="w-4 h-4 text-[#8793A1] shrink-0" />
+                <span className="font-mono text-xs font-medium text-[#C3CCD6] max-w-[84px] xl:max-w-[110px] truncate">
+                  Convidado
+                </span>
+
+                <NavLink
+                  to="/sobre"
+                  title="Apresentação da plataforma"
+                  className="p-1.5 rounded-sm text-[#8793A1] hover:text-[#38C8E8] hover:bg-[#1A2029] transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </NavLink>
+
+                {showLoginButton && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/login', { state: { from: location } })}
+                    title="Entrar na conta"
+                    aria-label="Entrar na conta"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] text-xs font-semibold text-[#080A0E] transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Entrar</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
       </header>
 
-      <main className={`flex-1 min-h-0 w-full mx-auto pt-3 pb-20 lg:pb-3 flex flex-col overflow-hidden ${
-        isTeamBuilder || isTournaments ? '' : 'max-w-7xl px-4 sm:px-6'
-      }`}>
+      <main
+        className={`flex-1 min-h-0 w-full mx-auto flex flex-col overflow-hidden ${
+          isPve
+            ? ''
+            : isTeamBuilder || isTournaments
+              ? 'pt-3 pb-20 lg:pb-3'
+              : 'max-w-7xl px-4 sm:px-6 pt-3 pb-20 lg:pb-3'
+        }`}
+      >
         <Outlet />
       </main>
 
@@ -318,7 +379,7 @@ export const Layout: React.FC = () => {
         </NavLink>
       </nav>
 
-      {(accountSyncError || syncError) && (
+      {canSyncCloud && (accountSyncError || syncError) && (
         <div className="fixed bottom-32 right-4 z-40 flex max-w-sm flex-col gap-2 shadow-2xl sm:bottom-14">
           {accountSyncError && <AsyncStateNotice state="error" message={accountSyncError} />}
           {syncError && (
@@ -331,12 +392,14 @@ export const Layout: React.FC = () => {
         </div>
       )}
 
-      <ChangePasswordModal
-        isOpen={isPasswordModalOpen}
-        onClose={() => setIsPasswordModalOpen(false)}
-      />
+      {isRealAccount && dbAvailable && (
+        <ChangePasswordModal
+          isOpen={isPasswordModalOpen}
+          onClose={() => setIsPasswordModalOpen(false)}
+        />
+      )}
 
-      <FriendlyBattleOverlay />
+      {canSyncCloud && <FriendlyBattleOverlay />}
     </div>
   );
 };

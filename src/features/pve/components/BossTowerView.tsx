@@ -830,8 +830,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     );
 
     return (
-      <div className="space-y-4">
+      <div className="flex flex-col">
         <TowerRunHeader
+          attachedBottom
           accentStyle={isEndedRun ? (isVictory ? 'emerald' : 'danger') : 'rainbow'}
           eyebrow={
             isEndedRun && activeRun ? (
@@ -861,7 +862,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               : undefined
           }
           topRightSlot={topBarRightSlot}
-          alertSlot={errorBanner}
           rightSlot={
             !topBarRightSlot ? (
               <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
@@ -875,20 +875,21 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           }
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
-          <TowerTabRail
-            tabs={landingTabs}
-            activeTab={landingViewTab}
-            onSelectTab={(tabId) => {
-              if (tabId === 'combate' || (tabId === 'time' && hasEndedParty)) {
-                setActiveHubTab(tabId);
-              }
-            }}
-            resolvedCount={isEndedRun ? 5 : 0}
-            totalSteps={5}
-            isRewardPhase={false}
-          />
+        <TowerTabRail
+          tabs={landingTabs}
+          activeTab={landingViewTab}
+          onSelectTab={(tabId) => {
+            if (tabId === 'combate' || (tabId === 'time' && hasEndedParty)) {
+              setActiveHubTab(tabId);
+            }
+          }}
+          resolvedCount={isEndedRun ? 5 : 0}
+          totalSteps={5}
+          isRewardPhase={false}
+        />
 
+        <div className="mt-4 space-y-4">
+          {errorBanner}
           {landingViewTab === 'time' && hasEndedParty && activeRun ? (
             <main className="gls-panel p-4 sm:p-5 min-w-0">
               <TowerPartySummaryGrid
@@ -997,8 +998,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     ];
 
     return (
-      <div className="space-y-4">
+      <div className="flex flex-col">
         <TowerRunHeader
+          attachedBottom
           accentStyle="rainbow"
           eyebrow={
             <>
@@ -1047,19 +1049,19 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           onPauseRun={onPauseRun}
           onAbandonRun={onAbandonRun}
           topRightSlot={topBarRightSlot}
-          alertSlot={errorBanner}
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
-          <TowerTabRail
-            tabs={draftTabs}
-            activeTab="time"
-            onSelectTab={() => {}}
-            resolvedCount={selectedStarterIds.length}
-            totalSteps={starterTarget}
-            isRewardPhase={false}
-          />
+        <TowerTabRail
+          tabs={draftTabs}
+          activeTab="time"
+          onSelectTab={() => {}}
+          resolvedCount={selectedStarterIds.length}
+          totalSteps={starterTarget}
+          isRewardPhase={false}
+        />
 
+        <div className="mt-4 space-y-4">
+          {errorBanner}
           <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
             {/* Barra de progresso e confirmação do Draft 4 de 6 */}
             <div className="rounded border border-[#28313C] bg-[#0B0E14] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1248,8 +1250,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         : 'combate';
 
     return (
-      <div className="space-y-4">
+      <div className="flex flex-col">
         <TowerRunHeader
+          attachedBottom
           accentStyle="rainbow"
           eyebrow={
             <>
@@ -1275,7 +1278,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           onPauseRun={onPauseRun}
           onAbandonRun={onAbandonRun}
           topRightSlot={topBarRightSlot}
-          alertSlot={errorBanner}
           footer={
             <ActiveAugmentsStrip
               augments={activeRun.activeAugments || []}
@@ -1284,28 +1286,29 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           }
         />
 
-        {pendingSigAug.length > 0 && onClaimSignatureMove && (
-          <TowerSignatureMoveBanner
-            pending={pendingSigAug}
-            party={activeRun.party}
-            mutatingRun={mutatingRun}
-            onClaim={onClaimSignatureMove}
-          />
-        )}
+        <TowerTabRail
+          tabs={augmentTabs}
+          activeTab={augmentViewTab}
+          onSelectTab={(tabId) => {
+            if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
+              setActiveHubTab(tabId);
+            }
+          }}
+          resolvedCount={5}
+          totalSteps={5}
+          isRewardPhase={false}
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
-          <TowerTabRail
-            tabs={augmentTabs}
-            activeTab={augmentViewTab}
-            onSelectTab={(tabId) => {
-              if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
-                setActiveHubTab(tabId);
-              }
-            }}
-            resolvedCount={5}
-            totalSteps={5}
-            isRewardPhase={false}
-          />
+        <div className="mt-4 space-y-4">
+          {errorBanner}
+          {pendingSigAug.length > 0 && onClaimSignatureMove && (
+            <TowerSignatureMoveBanner
+              pending={pendingSigAug}
+              party={activeRun.party}
+              mutatingRun={mutatingRun}
+              onClaim={onClaimSignatureMove}
+            />
+          )}
 
           {augmentViewTab === 'time' ? (
             <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
@@ -1509,8 +1512,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       : 'combate';
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col">
       <TowerRunHeader
+        attachedBottom
         accentStyle="rainbow"
         eyebrow={
           <>
@@ -1572,7 +1576,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onPauseRun={onPauseRun}
         onAbandonRun={onAbandonRun}
         topRightSlot={topBarRightSlot}
-        alertSlot={errorBanner}
         footer={
           isAugmentsMode ? (
             <ActiveAugmentsStrip
@@ -1583,7 +1586,22 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         }
       />
 
-      {isAugmentsMode && activeRun.lastAugmentNotice && (
+      <TowerTabRail
+        tabs={readyTabs}
+        activeTab={readyViewTab}
+        onSelectTab={(tabId) => {
+          if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
+            setActiveHubTab(tabId);
+          }
+        }}
+        resolvedCount={5}
+        totalSteps={5}
+        isRewardPhase={false}
+      />
+
+      <div className="mt-4 space-y-4">
+        {errorBanner}
+        {isAugmentsMode && activeRun.lastAugmentNotice && (
         <div className="rounded border border-[#38C8E8]/35 bg-[#0E1822] px-4 py-3 flex items-center gap-2.5 text-xs text-[#D7DFE8]">
           <Sparkles className="w-4 h-4 text-[#38C8E8] shrink-0" />
           <span>{activeRun.lastAugmentNotice}</span>
@@ -1729,21 +1747,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </div>
         </section>
       )}
-
-      {/* Abas verticais à ESQUERDA + Aba de Combate em foco com grafo detalhado */}
-      <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
-        <TowerTabRail
-          tabs={readyTabs}
-          activeTab={readyViewTab}
-          onSelectTab={(tabId) => {
-            if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
-              setActiveHubTab(tabId);
-            }
-          }}
-          resolvedCount={5}
-          totalSteps={5}
-          isRewardPhase={false}
-        />
 
         {readyViewTab === 'time' ? (
           <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">

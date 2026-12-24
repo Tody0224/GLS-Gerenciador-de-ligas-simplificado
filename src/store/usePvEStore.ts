@@ -135,13 +135,53 @@ interface PvEState {
   closeArena: (forfeitIfActive?: boolean) => Promise<void>;
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const token = useAuthStore.getState().session?.token;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+async function ensurePvEToken(forceRefresh = false): Promise<string | null> {
+  const auth = useAuthStore.getState();
+  const currentSession = auth.session;
+  if (!forceRefresh && currentSession?.token) {
+    return currentSession.token;
   }
-  return headers;
+  if (!currentSession || currentSession.isGuest || !currentSession.token) {
+    const guestSession = await auth.enterGuestMode(forceRefresh);
+    return guestSession?.token ?? null;
+  }
+  return currentSession.token ?? null;
+}
+
+async function pveFetch(
+  url: string,
+  init: RequestInit = {}
+): Promise<Response | null> {
+  const token = await ensurePvEToken(false);
+  if (!token) return null;
+
+  const buildHeaders = (bearer: string): Record<string, string> => {
+    const headers: Record<string, string> = {
+      ...(init.headers as Record<string, string> | undefined),
+      Authorization: `Bearer ${bearer}`,
+    };
+    if (init.body !== undefined && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return headers;
+  };
+
+  let res = await fetch(url, {
+    ...init,
+    headers: buildHeaders(token),
+  });
+
+  if (res.status === 401 && useAuthStore.getState().session?.isGuest) {
+    const refreshed = await ensurePvEToken(true);
+    if (refreshed) {
+      res = await fetch(url, {
+        ...init,
+        headers: buildHeaders(refreshed),
+      });
+    }
+  }
+
+  return res;
 }
 
 export const usePvEStore = create<PvEState>((set, get) => ({
@@ -161,20 +201,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   clearError: () => set({ error: null }),
 
   fetchOverview: async (silent = false) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      set({ error: 'Faça login para acessar a Arena PvE.', loading: false });
-      return;
-    }
-
     if (!silent) {
       set({ loading: true, error: null });
     }
 
     try {
-      const res = await fetch('/api/pve/overview', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await pveFetch('/api/pve/overview');
+      if (!res) {
+        set({ error: 'Não foi possível iniciar a sessão da Arena PvE.', loading: false });
+        return;
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok) {
         set({
@@ -206,20 +242,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   startBattle: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ starting: true, error: null });
     try {
-      const res = await fetch('/api/pve/start', {
+      const res = await pveFetch('/api/pve/start', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ starting: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.session) {
         const msg = data?.error || 'Não foi possível iniciar a batalha PvE.';
@@ -241,20 +274,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   startTowerRun: async (format, towerMode = 'classic') => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/start', {
+      const res = await pveFetch('/api/pve/tower/run/start', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ format, towerMode }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível iniciar a Torre.';
@@ -292,20 +322,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   pickTowerChoice: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/pick', {
+      const res = await pveFetch('/api/pve/tower/run/pick', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível registrar sua escolha.';
@@ -343,20 +370,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   pickTowerAugment: async (augmentId) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/augment/pick', {
+      const res = await pveFetch('/api/pve/tower/run/augment/pick', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ augmentId }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível confirmar o Augment.';
@@ -394,20 +418,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   rerollTowerAugmentSlot: async (slotIndex) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/augment/reroll', {
+      const res = await pveFetch('/api/pve/tower/run/augment/reroll', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ slotIndex }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível trocar a carta de Augment.';
@@ -445,20 +466,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   chooseTowerBranchEvolution: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/evolve-branch', {
+      const res = await pveFetch('/api/pve/tower/run/evolve-branch', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível confirmar a evolução escolhida.';
@@ -496,20 +514,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   claimTowerSignatureMove: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/signature-move', {
+      const res = await pveFetch('/api/pve/tower/run/signature-move', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível reivindicar o golpe assinatura.';
@@ -547,20 +562,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   buyTowerShop: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/shop/buy', {
+      const res = await pveFetch('/api/pve/tower/run/shop/buy', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível concluir a compra na Loja da Torre.';
@@ -603,20 +615,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   skipTowerRewardStep: async (step) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/reward/skip-step', {
+      const res = await pveFetch('/api/pve/tower/run/reward/skip-step', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ step }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível pular esta etapa.';
@@ -654,20 +663,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   swapTowerPartyItems: async (fromIndex, toIndex) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/party/swap-items', {
+      const res = await pveFetch('/api/pve/tower/run/party/swap-items', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ fromIndex, toIndex }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível trocar os itens da equipe.';
@@ -705,20 +711,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   changeTowerMemberEvKit: async (partyIndex, evKitId) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/party/ev-kit', {
+      const res = await pveFetch('/api/pve/tower/run/party/ev-kit', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ partyIndex, evKitId }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível trocar o kit de EVs.';
@@ -756,20 +759,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   changeTowerMemberNature: async (partyIndex, nature) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/party/nature', {
+      const res = await pveFetch('/api/pve/tower/run/party/nature', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ partyIndex, nature }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível trocar a natureza.';
@@ -807,20 +807,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   reorderTowerParty: async (fromIndex, toIndex) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/party/reorder', {
+      const res = await pveFetch('/api/pve/tower/run/party/reorder', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ fromIndex, toIndex }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível reordenar a equipe.';
@@ -858,20 +855,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   reorderTowerMoves: async (partyIndex, fromSlotIndex, toSlotIndex) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/party/reorder-moves', {
+      const res = await pveFetch('/api/pve/tower/run/party/reorder-moves', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ partyIndex, fromSlotIndex, toSlotIndex }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível reordenar os golpes.';
@@ -909,20 +903,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   manageTowerInventory: async (params) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/inventory', {
+      const res = await pveFetch('/api/pve/tower/run/inventory', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(params),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível gerenciar a Mochila de Itens.';
@@ -960,19 +951,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   rerollTowerShop: async () => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/shop/reroll', {
+      const res = await pveFetch('/api/pve/tower/run/shop/reroll', {
         method: 'POST',
-        headers: getAuthHeaders(),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível atualizar a vitrine da loja.';
@@ -1009,19 +997,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   rerollTowerRecruit: async () => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/recruit/reroll', {
+      const res = await pveFetch('/api/pve/tower/run/recruit/reroll', {
         method: 'POST',
-        headers: getAuthHeaders(),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível atualizar o draft de recrutamento.';
@@ -1058,20 +1043,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   rerollTowerStarters: async (choiceId) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/starter/reroll', {
+      const res = await pveFetch('/api/pve/tower/run/starter/reroll', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ choiceId }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível sortear novos iniciais.';
@@ -1109,20 +1091,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   selectTowerEnemy: async (tier) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/enemy/select', {
+      const res = await pveFetch('/api/pve/tower/run/enemy/select', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ tier }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível selecionar o oponente.';
@@ -1159,20 +1138,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   chooseTowerShopDivision: async (division) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/shop/division', {
+      const res = await pveFetch('/api/pve/tower/run/shop/division', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ division }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível escolher a divisão da loja.';
@@ -1209,20 +1185,17 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   loadTowerSave: async (runId) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada. Entre novamente para jogar.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/saves/load', {
+      const res = await pveFetch('/api/pve/tower/saves/load', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ runId }),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.towerRun) {
         const msg = data?.error || 'Não foi possível carregar este save da Torre.';
@@ -1260,19 +1233,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   pauseTowerRun: async () => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/saves/pause', {
+      const res = await pveFetch('/api/pve/tower/saves/pause', {
         method: 'POST',
-        headers: getAuthHeaders(),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok) {
         const msg = data?.error || 'Não foi possível voltar para a lista de saves.';
@@ -1309,19 +1279,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   deleteTowerSave: async (runId) => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch(`/api/pve/tower/saves/${encodeURIComponent(runId)}`, {
+      const res = await pveFetch(`/api/pve/tower/saves/${encodeURIComponent(runId)}`, {
         method: 'DELETE',
-        headers: getAuthHeaders(),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok) {
         const msg = data?.error || 'Não foi possível apagar este save.';
@@ -1358,19 +1325,16 @@ export const usePvEStore = create<PvEState>((set, get) => ({
   },
 
   abandonTowerRun: async () => {
-    const token = useAuthStore.getState().session?.token;
-    if (!token) {
-      const msg = 'Sessão expirada.';
-      set({ error: msg });
-      return { ok: false, error: msg };
-    }
-
     set({ mutatingRun: true, error: null });
     try {
-      const res = await fetch('/api/pve/tower/run/abandon', {
+      const res = await pveFetch('/api/pve/tower/run/abandon', {
         method: 'POST',
-        headers: getAuthHeaders(),
       });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       if (!res.ok || !data?.ok) {
         const msg = data?.error || 'Não foi possível apagar a escalada.';
@@ -1422,13 +1386,11 @@ export const usePvEStore = create<PvEState>((set, get) => ({
 
   closeArena: async (forfeitIfActive = false) => {
     const session = get().activeSession;
-    const token = useAuthStore.getState().session?.token;
 
-    if (session && forfeitIfActive && token) {
+    if (session && forfeitIfActive) {
       try {
-        await fetch(`/api/pve/sessions/${encodeURIComponent(session.sessionId)}/leave`, {
+        await pveFetch(`/api/pve/sessions/${encodeURIComponent(session.sessionId)}/leave`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
         });
       } catch {
         // Ignora erro de saída ao fechar o modal

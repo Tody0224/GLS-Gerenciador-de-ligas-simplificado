@@ -45,6 +45,7 @@ export interface PokemonDetail {
   shinyArtworkUrl?: string | null;
   moves: PokemonMoveLearnDetail[];
   genderRate?: number;
+  weightKg?: number;
 }
 
 export interface MoveDetail {

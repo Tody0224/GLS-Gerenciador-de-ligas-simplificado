@@ -31,6 +31,7 @@ interface TowerTabRailProps {
   resolvedCount: number;
   totalSteps: number;
   isRewardPhase: boolean;
+  attachedToHeader?: boolean;
 }
 
 const TAB_ICONS: Record<TowerHubTabId, React.ComponentType<{ className?: string }>> = {
@@ -60,20 +61,23 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
   resolvedCount,
   totalSteps,
   isRewardPhase,
+  attachedToHeader = true,
 }) => {
   const combatUnlocked = !isRewardPhase || resolvedCount >= totalSteps;
 
   return (
     <nav
-      aria-label="Etapas entre batalhas da Torre"
+      aria-label="Etapas da Torre"
       data-testid="tower-left-tab-rail"
-      className="gls-panel p-2.5 lg:p-3 flex flex-col gap-2 lg:self-start tall:sticky tall:top-4 tall:h-[540px]"
+      className={`sticky top-0 z-20 border border-[#28313C] bg-[#0D1117]/95 backdrop-blur-md px-2.5 sm:px-3 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.42)] flex items-center gap-2 ${
+        attachedToHeader ? 'rounded-b-sm rounded-t-none border-t-[#1F2733]' : 'rounded-sm'
+      }`}
     >
       {isRewardPhase && (
-        <div className="px-2 pb-1.5 border-b border-[#222B36] flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em] shrink-0">
+        <div className="hidden sm:flex items-center gap-1.5 pr-2.5 mr-0.5 border-r border-[#222B36] text-[10px] font-mono uppercase tracking-[0.06em] shrink-0">
           <span className="text-[#8793A1]">Etapas</span>
           <span
-            className={combatUnlocked ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}
+            className={combatUnlocked ? 'text-emerald-300 font-bold tabular-nums' : 'text-amber-300 font-bold tabular-nums'}
             data-testid="tower-steps-progress"
           >
             {resolvedCount}/{totalSteps}
@@ -81,7 +85,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
         </div>
       )}
 
-      <div className="flex lg:flex-col lg:flex-1 lg:min-h-0 gap-1.5 lg:gap-2 overflow-x-auto lg:overflow-x-visible pb-0.5 lg:pb-0">
+      <div className="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
         {tabs.map((tab) => {
           const Icon = TAB_ICONS[tab.id];
           const isActive = activeTab === tab.id;
@@ -95,11 +99,11 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
             'border-[#222B36] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3A4859] hover:text-[#F0F2F5]';
           if (isLocked) {
             containerClasses =
-              'border-[#1C232F] bg-[#080B10] text-[#5C6877] opacity-65 cursor-not-allowed';
+              'border-[#1B222D] bg-[#080B10]/85 text-[#5C6877] opacity-60 cursor-not-allowed';
           } else if (isActive) {
             containerClasses = isCombat
-              ? 'border-emerald-400/80 bg-emerald-500/14 text-[#F0F2F5] shadow-[inset_3px_0_0_#34d399]'
-              : 'border-[#38C8E8]/85 bg-[#12202E] text-[#F0F2F5] shadow-[inset_3px_0_0_#38c8e8]';
+              ? 'border-emerald-400/75 bg-emerald-500/14 text-[#F0F2F5] shadow-[inset_0_-2px_0_#34d399]'
+              : 'border-[#38C8E8]/80 bg-[#12202E] text-[#F0F2F5] shadow-[inset_0_-2px_0_#38c8e8]';
           } else if (isDone) {
             containerClasses =
               'border-emerald-500/45 bg-emerald-500/[0.08] text-emerald-100 hover:border-emerald-400/75';
@@ -108,27 +112,33 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
               'border-dashed border-[#34404F] bg-[#0A0E14] text-[#8793A1] hover:border-[#4B5A6E] hover:text-[#C3CCD6]';
           } else if (isReady) {
             containerClasses =
-              'border-emerald-400/70 bg-emerald-500/12 text-emerald-100 hover:bg-emerald-500/18 shadow-[0_0_12px_rgba(52,211,153,0.16)]';
+              'border-emerald-400/70 bg-emerald-500/12 text-emerald-100 hover:bg-emerald-500/18 shadow-[0_0_10px_rgba(52,211,153,0.16)]';
           }
+
+          const compactCounter =
+            tab.badgeText && tab.badgeText !== 'Pós-luta' && tab.badgeText !== 'Encerrada'
+              ? tab.badgeText
+              : null;
 
           return (
             <button
               key={tab.id}
               type="button"
               disabled={isLocked}
+              title={tab.subtitle ? `${tab.label} · ${tab.subtitle}` : tab.label}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`tower-tab-${tab.id}`}
               data-status={tab.status}
               onClick={() => {
                 if (!isLocked) onSelectTab(tab.id);
               }}
-              className={`relative shrink-0 lg:shrink lg:flex-1 lg:w-full min-w-[132px] lg:min-w-0 lg:min-h-[46px] tall:min-h-[54px] rounded border px-3 py-2 text-left transition-colors flex items-center justify-between gap-2.5 ${
+              className={`relative shrink-0 lg:flex-1 min-w-[116px] lg:min-w-0 h-10 rounded-sm border px-2.5 text-left transition-colors flex items-center justify-between gap-2 ${
                 isLocked ? '' : 'cursor-pointer'
               } ${containerClasses}`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <div
-                  className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                  className={`w-6 h-6 rounded-sm border flex items-center justify-center shrink-0 transition-colors ${
                     isLocked
                       ? 'border-[#222B36] bg-[#0C1017] text-[#5C6877]'
                       : isActive
@@ -143,40 +153,36 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
                   }`}
                 >
                   {isLocked ? (
-                    <Lock className="w-3.5 h-3.5" />
+                    <Lock className="w-3 h-3" />
                   ) : (
                     <Icon className="w-3.5 h-3.5" />
                   )}
                 </div>
 
-                <div className="min-w-0 leading-tight">
-                  <div className="text-xs font-semibold truncate">{tab.label}</div>
-                  <div className="text-[10px] font-mono text-[#7E8B9B] truncate mt-0.5">
-                    {tab.subtitle}
-                  </div>
-                </div>
+                <span className="text-xs font-semibold truncate">{tab.label}</span>
               </div>
 
               <div className="shrink-0 flex items-center">
                 {isDone ? (
                   <span
-                    className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300"
+                    className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300"
                     title="Etapa concluída"
                   >
-                    <Check className="w-3 h-3" />
+                    <Check className="w-2.5 h-2.5" />
                   </span>
                 ) : isSkipped ? (
                   <span
-                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#141A23] border border-[#2C3745] text-[9px] font-mono text-[#8793A1]"
+                    className="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-[#141A23] border border-[#2C3745] text-[#8793A1]"
                     title="Etapa pulada"
                   >
                     <SkipForward className="w-2.5 h-2.5" />
-                    <span className="hidden lg:inline">Pulada</span>
                   </span>
                 ) : isLocked ? (
-                  <span className="text-[9px] font-mono text-[#6E7C8C] tabular-nums">
-                    {tab.badgeText || `${resolvedCount}/${totalSteps}`}
-                  </span>
+                  compactCounter ? (
+                    <span className="text-[10px] font-mono text-[#6E7C8C] tabular-nums">
+                      {compactCounter}
+                    </span>
+                  ) : null
                 ) : tab.status === 'pending' && isRewardPhase ? (
                   <span
                     className="w-2 h-2 rounded-full bg-amber-400/90"
@@ -184,8 +190,12 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
                     aria-label="Pendente"
                   />
                 ) : isReady && isCombat ? (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-mono text-emerald-300 font-semibold">
+                  <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-mono text-emerald-300 font-semibold">
                     Ir
+                  </span>
+                ) : compactCounter ? (
+                  <span className="text-[10px] font-mono text-[#8793A1] tabular-nums">
+                    {compactCounter}
                   </span>
                 ) : null}
               </div>

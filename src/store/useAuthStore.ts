@@ -4,6 +4,7 @@ import { generateSalt, hashPassword } from '../services/auth/passwordHash';
 
 const USERS_STORAGE_KEY = 'poke-builder-users-v1';
 const SESSION_STORAGE_KEY = 'poke-builder-session-v1';
+const GUEST_ID_STORAGE_KEY = 'gls-guest-id-v1';
 
 export const DEMO_USER_ID = 'demo-trainer-001';
 export const DEMO_USERNAME = 'treinador';
@@ -17,6 +18,20 @@ const SEED_ACCOUNTS: Array<{ id: string; username: string; password: string }> =
   { id: DEMO_RIVAL_CYNTHIA_ID, username: 'cynthia', password: DEMO_PASSWORD },
   { id: DEMO_RIVAL_RED_ID, username: 'red', password: DEMO_PASSWORD },
 ];
+
+function getOrCreateLocalGuestId(): string {
+  try {
+    const existing = localStorage.getItem(GUEST_ID_STORAGE_KEY);
+    if (existing && /^guest-[a-zA-Z0-9_-]{4,64}$/.test(existing)) {
+      return existing;
+    }
+    const generated = `guest-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    localStorage.setItem(GUEST_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `guest-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
 
 function loadStoredUsers(): UserAccount[] {
   try {
@@ -135,7 +150,12 @@ interface AuthState {
   onlineUserIds: string[];
   session: AuthSession | null;
   isReady: boolean;
+  dbAvailable: boolean;
+  dbStatusChecked: boolean;
   isUserOnline: (userId: string) => boolean;
+  checkSystemStatus: () => Promise<boolean>;
+  markDbUnavailable: () => void;
+  enterGuestMode: (forceRefreshToken?: boolean) => Promise<AuthSession>;
   sendPresenceHeartbeat: () => Promise<void>;
   initAuth: () => Promise<void>;
   syncUsersFromStorage: () => Promise<void>;
@@ -155,31 +175,130 @@ interface AuthState {
 }
 
 const initialSession = loadStoredSession();
+let guestSessionInFlight: Promise<AuthSession> | null = null;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   users: loadStoredUsers(),
-  onlineUserIds: initialSession?.userId ? [initialSession.userId] : [],
+  onlineUserIds: initialSession?.userId && !initialSession.isGuest ? [initialSession.userId] : [],
   session: initialSession,
   isReady: false,
+  dbAvailable: true,
+  dbStatusChecked: false,
 
   isUserOnline: (userId) => {
     if (!userId) return false;
     const state = get();
-    if (state.session?.userId === userId) return true;
+    if (state.session?.userId === userId && !state.session.isGuest) return true;
     if (state.onlineUserIds.includes(userId)) return true;
     const matched = state.users.find((u) => u.id === userId);
     return matched?.isOnline === true;
   },
 
+  checkSystemStatus: async () => {
+    try {
+      const res = await fetch('/api/system/status', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; dbAvailable?: boolean };
+        const available = data.dbAvailable !== false;
+        set({ dbAvailable: available, dbStatusChecked: true });
+        return available;
+      }
+      if (res.status === 503) {
+        set({ dbAvailable: false, dbStatusChecked: true });
+        return false;
+      }
+    } catch {
+      // Mantém estado anterior em falhas transitórias de rede
+    }
+    set((state) => ({ dbStatusChecked: true, dbAvailable: state.dbAvailable }));
+    return get().dbAvailable;
+  },
+
+  markDbUnavailable: () => {
+    const current = get().session;
+    set({ dbAvailable: false, dbStatusChecked: true });
+    if (!current || !current.isGuest) {
+      void get().enterGuestMode();
+    }
+  },
+
+  enterGuestMode: async (forceRefreshToken = false) => {
+    const existing = get().session;
+    if (!forceRefreshToken && existing?.isGuest && existing.token?.startsWith('guest.')) {
+      return existing;
+    }
+    if (guestSessionInFlight) {
+      return guestSessionInFlight;
+    }
+
+    guestSessionInFlight = (async () => {
+      const localGuestId =
+        existing?.isGuest && existing.userId.startsWith('guest-')
+          ? existing.userId
+          : getOrCreateLocalGuestId();
+
+      let guestSession: AuthSession = {
+        userId: localGuestId,
+        username: 'Convidado',
+        isGuest: true,
+        loggedInAt: new Date().toISOString(),
+        token: existing?.isGuest ? existing.token : undefined,
+      };
+
+      try {
+        const res = await fetch('/api/auth/guest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guestId: localGuestId }),
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            session?: { userId?: string; username?: string; token?: string };
+          };
+          if (data.ok && data.session?.userId && data.session?.token) {
+            try {
+              localStorage.setItem(GUEST_ID_STORAGE_KEY, data.session.userId);
+            } catch {
+              // ignore storage quota errors
+            }
+            guestSession = {
+              userId: data.session.userId,
+              username: data.session.username || 'Convidado',
+              isGuest: true,
+              loggedInAt: new Date().toISOString(),
+              token: data.session.token,
+            };
+          }
+        }
+      } catch {
+        // Permite modo convidado local mesmo se offline
+      }
+
+      persistSession(guestSession, true);
+      set({ session: guestSession, onlineUserIds: [] });
+      return guestSession;
+    })().finally(() => {
+      guestSessionInFlight = null;
+    });
+
+    return guestSessionInFlight;
+  },
+
   sendPresenceHeartbeat: async () => {
-    const session = get().session;
-    if (!session?.token || !session?.userId) return;
+    const { session, dbAvailable } = get();
+    if (!dbAvailable || !session?.token || !session?.userId || session.isGuest) return;
     try {
       const res = await fetch('/api/presence/heartbeat', {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.token}` },
         cache: 'no-store',
       });
+      if (res.status === 503) {
+        get().markDbUnavailable();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { ok?: boolean; onlineUserIds?: unknown };
       if (data.ok && Array.isArray(data.onlineUserIds)) {
@@ -204,22 +323,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   initAuth: async () => {
     const existing = loadStoredUsers();
     const updated = await ensureDemoAccountsExist(existing);
+    const storedSession = loadStoredSession();
     set({
       users: updated,
-      session: loadStoredSession(),
+      session: storedSession,
       isReady: true,
     });
-    await get().syncUsersFromStorage();
+
+    const dbAvailable = await get().checkSystemStatus();
+    if (!dbAvailable) {
+      await get().enterGuestMode();
+      return;
+    }
+
+    if (storedSession && !storedSession.isGuest) {
+      await get().syncUsersFromStorage();
+    } else if (storedSession?.isGuest && !storedSession.token?.startsWith('guest.')) {
+      await get().enterGuestMode(true);
+    }
   },
 
   syncUsersFromStorage: async () => {
-    const session = get().session;
-    const token = session?.token;
+    const { session, dbAvailable } = get();
+    if (!dbAvailable || !session || session.isGuest) return;
+    const token = session.token;
     try {
       const res = await fetch('/api/users', {
         cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
+      if (res.status === 503) {
+        get().markDbUnavailable();
+        return;
+      }
       const data = await res.json();
       if (data.ok && Array.isArray(data.users)) {
         const nextOnlineIds: string[] = Array.isArray(data.onlineUserIds)
@@ -236,24 +372,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
     } catch {
-      // fallback para armazenamento local se offline
+      // fallback silencioso se offline
     }
-    const fallbackOnline = session?.userId ? [session.userId] : [];
-    set({
-      users: loadStoredUsers().map((u) => ({
-        ...u,
-        isOnline: session?.userId ? u.id === session.userId : false,
-      })),
-      onlineUserIds: fallbackOnline,
-    });
   },
 
   login: async (usernameInput, password, rememberMe = true) => {
     const trimmed = usernameInput.trim();
-    const normalized = trimmed.toLowerCase();
 
     if (!trimmed || !password) {
       return { ok: false, error: 'Preencha o nome de usuário e a senha.' };
+    }
+
+    if (!get().dbAvailable) {
+      return { ok: false, error: 'Este recurso não está disponível no momento.' };
     }
 
     try {
@@ -263,53 +394,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ username: trimmed, password }),
       });
       const data = await res.json();
+      if (res.status === 503 || data?.code === 'DB_UNAVAILABLE') {
+        get().markDbUnavailable();
+        return { ok: false, error: 'Este recurso não está disponível no momento.' };
+      }
       if (data.ok && data.session) {
         const session: AuthSession = {
           userId: data.session.userId,
           username: data.session.username,
           loggedInAt: new Date().toISOString(),
           token: data.session.token,
+          isGuest: false,
         };
         persistSession(session, rememberMe);
         set((state) => ({
           session,
+          dbAvailable: true,
+          dbStatusChecked: true,
           onlineUserIds: Array.from(new Set([...state.onlineUserIds, session.userId])),
         }));
         await get().syncUsersFromStorage();
         return { ok: true };
-      } else if (data.error) {
-        return { ok: false, error: data.error };
       }
+      return { ok: false, error: data.error || 'Não foi possível autenticar.' };
     } catch {
-      // fallback para modo local
+      return { ok: false, error: 'Não foi possível conectar ao servidor no momento.' };
     }
-
-    const users = await ensureDemoAccountsExist(get().users);
-    const user = users.find((u) => u.normalizedUsername === normalized);
-
-    if (!user) {
-      return { ok: false, error: 'Usuário não encontrado. Verifique o nome ou crie uma conta.' };
-    }
-
-    const computedHash = await hashPassword(password, user.salt);
-    if (computedHash !== user.passwordHash && !(user.passwordHash === 'seed-hash-1234' && password === '1234')) {
-      return { ok: false, error: 'Senha incorreta. Tente novamente.' };
-    }
-
-    const session: AuthSession = {
-      userId: user.id,
-      username: user.username,
-      loggedInAt: new Date().toISOString(),
-    };
-
-    persistSession(session, rememberMe);
-    set({ users, session, onlineUserIds: [session.userId] });
-    return { ok: true };
   },
 
   register: async (usernameInput, password, confirmPassword, rememberMe = true) => {
     const trimmed = usernameInput.trim();
-    const normalized = trimmed.toLowerCase();
 
     if (trimmed.length < 3) {
       return { ok: false, error: 'O nome de usuário deve ter pelo menos 3 caracteres.' };
@@ -330,6 +444,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { ok: false, error: 'A confirmação de senha não confere.' };
     }
 
+    if (!get().dbAvailable) {
+      return { ok: false, error: 'Este recurso não está disponível no momento.' };
+    }
+
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -337,62 +455,42 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ username: trimmed, password }),
       });
       const data = await res.json();
+      if (res.status === 503 || data?.code === 'DB_UNAVAILABLE') {
+        get().markDbUnavailable();
+        return { ok: false, error: 'Este recurso não está disponível no momento.' };
+      }
       if (data.ok && data.session) {
         const session: AuthSession = {
           userId: data.session.userId,
           username: data.session.username,
           loggedInAt: new Date().toISOString(),
           token: data.session.token,
+          isGuest: false,
         };
         persistSession(session, rememberMe);
         set((state) => ({
           session,
+          dbAvailable: true,
+          dbStatusChecked: true,
           onlineUserIds: Array.from(new Set([...state.onlineUserIds, session.userId])),
         }));
         await get().syncUsersFromStorage();
         return { ok: true };
-      } else if (data.error) {
-        return { ok: false, error: data.error };
       }
+      return { ok: false, error: data.error || 'Não foi possível criar a conta.' };
     } catch {
-      // fallback para modo local
+      return { ok: false, error: 'Não foi possível conectar ao servidor no momento.' };
     }
-
-    const users = await ensureDemoAccountsExist(get().users);
-    if (users.some((u) => u.normalizedUsername === normalized)) {
-      return { ok: false, error: 'Este nome de usuário já está em uso.' };
-    }
-
-    const salt = generateSalt();
-    const passwordHash = await hashPassword(password, salt);
-
-    const newUser: UserAccount = {
-      id: crypto.randomUUID(),
-      username: trimmed,
-      normalizedUsername: normalized,
-      passwordHash,
-      salt,
-      createdAt: new Date().toISOString(),
-    };
-
-    const nextUsers = [newUser, ...users];
-    saveStoredUsers(nextUsers);
-
-    const session: AuthSession = {
-      userId: newUser.id,
-      username: newUser.username,
-      loggedInAt: new Date().toISOString(),
-    };
-
-    persistSession(session, rememberMe);
-    set({ users: nextUsers, session, onlineUserIds: [session.userId] });
-    return { ok: true };
   },
 
   changePassword: async (currentPassword, newPassword, confirmNewPassword) => {
     const session = get().session;
-    if (!session) {
-      return { ok: false, error: 'Nenhuma sessão ativa.' };
+    if (!session || session.isGuest) {
+      return { ok: false, error: 'Nenhuma conta autenticada ativa.' };
+    }
+
+    if (!get().dbAvailable) {
+      return { ok: false, error: 'Este recurso não está disponível no momento.' };
     }
 
     if (newPassword.length < 4) {
@@ -414,48 +512,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }),
       });
       const data = await res.json();
+      if (res.status === 503 || data?.code === 'DB_UNAVAILABLE') {
+        get().markDbUnavailable();
+        return { ok: false, error: 'Este recurso não está disponível no momento.' };
+      }
       if (data.ok) {
         return { ok: true };
-      } else if (data.error) {
-        return { ok: false, error: data.error };
       }
+      return { ok: false, error: data.error || 'Não foi possível alterar a senha.' };
     } catch {
-      // fallback para modo local
+      return { ok: false, error: 'Não foi possível conectar ao servidor no momento.' };
     }
-
-    const users = get().users;
-    const targetUser = users.find((u) => u.id === session.userId);
-    if (!targetUser) {
-      return { ok: false, error: 'Conta de usuário não encontrada.' };
-    }
-
-    const currentHash = await hashPassword(currentPassword, targetUser.salt);
-    if (currentHash !== targetUser.passwordHash) {
-      return { ok: false, error: 'A senha atual está incorreta.' };
-    }
-
-    const newSalt = generateSalt();
-    const newHash = await hashPassword(newPassword, newSalt);
-
-    const updatedUsers = users.map((u) =>
-      u.id === targetUser.id ? { ...u, salt: newSalt, passwordHash: newHash } : u
-    );
-
-    saveStoredUsers(updatedUsers);
-    set({ users: updatedUsers });
-    return { ok: true };
   },
 
   logout: () => {
-    const token = get().session?.token;
-    if (token) {
+    const session = get().session;
+    if (session && !session.isGuest && session.token) {
       void fetch('/api/account-session', {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${session.token}` },
         keepalive: true,
-      }).then((response) => {
-        if (!response.ok) console.warn('Não foi possível encerrar a sessão no servidor:', response.status);
-      }).catch((error: unknown) => console.warn('Não foi possível encerrar a sessão no servidor:', error));
+      }).catch(() => {});
     }
     persistSession(null);
     set((state) => ({

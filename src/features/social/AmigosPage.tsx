@@ -425,9 +425,8 @@ export const AmigosPage: React.FC = () => {
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
       <GlsSectionHeader
-        code="GLS / 005"
-        title="Amigos & Chat"
-        subtitle="Adicione treinadores, converse, compartilhe regulações e convide amigos ou qualquer nick para batalhas amistosas."
+        title="Amigos"
+        subtitle="Adicione treinadores, converse no chat, compartilhe regulações e desafie para batalhas amistosas."
         glyph={<GlsGlyphSocial className="w-4 h-4" />}
         rightSlot={
           <button

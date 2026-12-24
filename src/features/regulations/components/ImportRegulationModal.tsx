@@ -150,7 +150,7 @@ export const ImportRegulationModal: React.FC<ImportRegulationModalProps> = ({
               <span className="text-sm font-medium text-[#F0F2F5]">
                 {fileName
                   ? `Arquivo: ${fileName}`
-                  : 'Clique ou arraste um arquivo .json aqui'}
+                  : 'Clique ou arraste o arquivo da regulação aqui'}
               </span>
               <span className="text-xs text-[#8793A1]">
                 Suporta arquivos de regulação única ou pacotes exportados
@@ -163,14 +163,14 @@ export const ImportRegulationModal: React.FC<ImportRegulationModalProps> = ({
               htmlFor="regulation-json-textarea"
               className="block font-mono text-[11px] uppercase tracking-wider font-medium text-[#8793A1]"
             >
-              Ou cole o código JSON da regulação abaixo:
+              Ou cole o código compartilhado abaixo:
             </label>
             <textarea
               id="regulation-json-textarea"
               rows={5}
               value={rawJson}
               onChange={(e) => handleValidateText(e.target.value)}
-              placeholder='{"schema": "pokerules-regulation-v1", "regulations": [...]}'
+              placeholder="Cole aqui o código copiado de outra regulação..."
               className="w-full rounded-sm bg-[#080A0E] border border-[#28313C] focus:border-[#38C8E8] focus:outline-none p-3 text-xs font-mono text-[#F0F2F5] placeholder:text-[#8793A1]/50"
             />
           </div>

@@ -422,8 +422,8 @@ export const PokemonDetailModal: React.FC<PokemonDetailModalProps> = ({
                   resolvedMoves.effectiveVersionGroup ===
                     CHAMPIONS_FALLBACK_VERSION_GROUP && (
                     <p className="rounded-sm border border-[#38C8E8]/40 bg-[#1A2029] px-3 py-2 text-xs text-[#F0F2F5]">
-                      Sem lista própria de Pokémon Champions na PokéAPI; exibindo a
-                      lista de Scarlet & Violet.
+                      Sem lista própria de Pokémon Champions; exibindo a lista de
+                      Scarlet & Violet.
                     </p>
                   )}
 

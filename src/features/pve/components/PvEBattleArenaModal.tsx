@@ -906,7 +906,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#080A0E]">
               <GlsGeoLoader />
               <div className="text-xs font-mono text-[#8793A1]">
-                Conectando à arena Pokémon Showdown...
+                Conectando à arena de batalha...
               </div>
             </div>
           )}

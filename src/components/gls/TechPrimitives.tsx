@@ -96,26 +96,26 @@ export const GlsGeoLoader: React.FC<{ className?: string }> = ({ className = 'w-
 );
 
 export const GlsCornerTicks: React.FC<{ active?: boolean }> = ({ active = false }) => (
-  <>
+  <div aria-hidden="true" className="pointer-events-none absolute inset-0 !m-0">
     <span
-      className={`pointer-events-none absolute top-0 left-0 w-2 h-2 border-t border-l transition-colors ${
+      className={`absolute top-0 left-0 w-2 h-2 border-t border-l transition-colors ${
         active ? 'border-[#38C8E8]' : 'border-[#38C8E8]/40'
       }`}
     />
     <span
-      className={`pointer-events-none absolute top-0 right-0 w-2 h-2 border-t border-r transition-colors ${
+      className={`absolute top-0 right-0 w-2 h-2 border-t border-r transition-colors ${
         active ? 'border-[#38C8E8]' : 'border-[#38C8E8]/40'
       }`}
     />
     <span
-      className={`pointer-events-none absolute bottom-0 left-0 w-2 h-2 border-b border-l transition-colors ${
+      className={`absolute bottom-0 left-0 w-2 h-2 border-b border-l transition-colors ${
         active ? 'border-[#38C8E8]' : 'border-[#38C8E8]/40'
       }`}
     />
     <span
-      className={`pointer-events-none absolute bottom-0 right-0 w-2 h-2 border-b border-r transition-colors ${
+      className={`absolute bottom-0 right-0 w-2 h-2 border-b border-r transition-colors ${
         active ? 'border-[#38C8E8]' : 'border-[#38C8E8]/40'
       }`}
     />
-  </>
+  </div>
 );

@@ -8,7 +8,10 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useToastStore } from '../../store/useToastStore';
+import {
+  isAuthenticatedAccount,
+  shouldShowLoginControls,
+} from '../../domain/authAccess';
 import {
   GlsBrandMark,
   GlsCornerTicks,
@@ -16,10 +19,8 @@ import {
   GlsGlyphRegulations,
   GlsGlyphSpeed,
   GlsGlyphSynergy,
-  GlsGlyphSystem,
   GlsGlyphTeams,
   GlsGlyphTournaments,
-  GlsHudDivider,
 } from '../../components/gls';
 
 interface LandingPageProps {
@@ -28,49 +29,43 @@ interface LandingPageProps {
 
 const CORE_MODULES = [
   {
-    code: 'MOD / 01',
     Glyph: GlsGlyphRegulations,
-    badge: 'Regras & Formatos',
+    category: 'Regras e formatos',
     title: 'Regulações Customizáveis',
     description:
-      'Crie formatos VGC, Smogon ou ligas próprias com whitelist, banlist, limite de geração e importação/exportação em JSON.',
+      'Crie formatos VGC, Smogon ou ligas próprias com lista de permitidos, banidos, limite de geração e exportação simples.',
   },
   {
-    code: 'MOD / 02',
     Glyph: GlsGlyphTeams,
-    badge: 'Showdown & OTS',
-    title: 'Team Builder Competitivo',
+    category: 'PokePaste e OTS',
+    title: 'Montagem de Equipes',
     description:
-      'Configure EVs, IVs, Nature, itens e golpes com validação automática contra a regulation e exportação PokePaste / Open Team Sheet.',
+      'Configure EVs, IVs, Nature, itens e golpes com validação automática na regulação e exportação PokePaste ou Open Team Sheet.',
   },
   {
-    code: 'MOD / 03',
     Glyph: GlsGlyphCalculator,
-    badge: '16 Rolls & KO %',
-    title: 'Calculadora de Dano Integrada',
+    category: '16 rolls e KO %',
+    title: 'Calculadora de Dano',
     description:
-      'Simule dano ofensivo e defensivo direto contra os Pokémon permitidos da sua regulation, com clima, terreno, screens e estágios.',
+      'Simule dano ofensivo e defensivo direto contra os Pokémon permitidos da sua regulação, com clima, terreno, barreiras e estágios.',
   },
   {
-    code: 'MOD / 04',
     Glyph: GlsGlyphSpeed,
-    badge: 'Speed Control',
-    title: 'Comparação de Velocidade',
+    category: 'Todos os status',
+    title: 'Comparação de Status',
     description:
-      'Compare a velocidade real da sua equipe contra todo o elenco permitido da regulation sob Tailwind, Trick Room, Scarf e boosts.',
+      'Compare HP, Ataque, Defesa, SpA, SpD e Velocidade reais da sua equipe contra todo o elenco da regulação sob boosts, itens e condições de campo.',
   },
   {
-    code: 'MOD / 05',
     Glyph: GlsGlyphTournaments,
-    badge: 'Draft & Leilão',
-    title: 'Ligas com Snake Draft & Leilão',
+    category: 'Draft e leilão',
+    title: 'Ligas com Snake Draft e Leilão',
     description:
-      'Organize temporadas completas com sala de lances por orçamento, draft em serpentina, rodadas suíças e chaveamento Top Cut.',
+      'Organize temporadas completas com lances por orçamento, draft em serpentina, rodadas suíças e chaveamento Top Cut.',
   },
   {
-    code: 'MOD / 06',
     Glyph: GlsGlyphSynergy,
-    badge: 'Sinergia & Cobertura',
+    category: 'Sinergia e cobertura',
     title: 'Matriz Defensiva e Ofensiva',
     description:
       'Identifique fraquezas compartilhadas (2x/4x), imunidades da equipe e cobertura super efetiva dos golpes antes de entrar no torneio.',
@@ -80,34 +75,27 @@ const CORE_MODULES = [
 export const LandingPage: React.FC<LandingPageProps> = ({
   allowAuthenticatedView = false,
 }) => {
-  const { session, login } = useAuthStore();
-  const pushToast = useToastStore((s) => s.pushToast);
+  const { session, dbAvailable, dbStatusChecked, enterGuestMode } = useAuthStore();
   const navigate = useNavigate();
-  const [isEnteringDemo, setIsEnteringDemo] = useState(false);
+  const [isEnteringGuest, setIsEnteringGuest] = useState(false);
 
-  if (session && !allowAuthenticatedView) {
+  const isRealAccount = isAuthenticatedAccount(session);
+  const showLoginControls =
+    dbStatusChecked && shouldShowLoginControls({ dbAvailable, session });
+
+  if (isRealAccount && !allowAuthenticatedView) {
     return <Navigate to="/regulacoes" replace />;
   }
 
-  const handleDemoAccess = async () => {
-    if (session) {
+  const handleGuestAccess = async () => {
+    if (isRealAccount) {
       navigate('/regulacoes');
       return;
     }
-    setIsEnteringDemo(true);
-    const result = await login('treinador', '1234', true);
-    setIsEnteringDemo(false);
-
-    if (result.ok) {
-      pushToast({
-        variant: 'success',
-        title: 'Sessão de demonstração iniciada',
-        description: 'Você entrou como treinador. Explore regulações, equipes e torneios!',
-      });
-      navigate('/regulacoes');
-    } else {
-      navigate('/login');
-    }
+    setIsEnteringGuest(true);
+    await enterGuestMode();
+    setIsEnteringGuest(false);
+    navigate('/regulacoes');
   };
 
   return (
@@ -131,7 +119,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </Link>
 
           <div className="flex items-center gap-2.5">
-            {session ? (
+            {isRealAccount && session ? (
               <Link
                 to="/regulacoes"
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] text-xs sm:text-sm font-semibold text-[#080A0E] transition-colors"
@@ -139,7 +127,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span>Ir para o Painel ({session.username})</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
-            ) : (
+            ) : showLoginControls ? (
               <>
                 <Link
                   to="/login"
@@ -156,7 +144,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span>Criar Conta</span>
                 </Link>
               </>
-            )}
+            ) : dbStatusChecked ? (
+              <button
+                type="button"
+                onClick={() => void handleGuestAccess()}
+                disabled={isEnteringGuest}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] disabled:opacity-60 text-xs sm:text-sm font-semibold text-[#080A0E] transition-colors cursor-pointer"
+              >
+                <span>{isEnteringGuest ? 'Abrindo...' : 'Acessar Plataforma'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : null}
           </div>
         </div>
       </header>
@@ -165,47 +163,44 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7 space-y-6 animate-gls-fade">
-              <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-sm bg-[#11151B] border border-[#28313C] font-mono text-[11px] uppercase tracking-[0.14em] text-[#8793A1]">
-                <GlsGlyphSystem className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span className="text-[#F0F2F5]">GLS / 001</span>
-                <span className="text-[#28313C]">|</span>
-                <span className="text-[#38C8E8]">SEASON / 026</span>
-                <span className="hidden sm:inline text-[#28313C]">|</span>
-                <span className="hidden sm:inline text-emerald-400">SYSTEM / ACTIVE</span>
-              </div>
-
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-bold text-[#F0F2F5] tracking-tight leading-[1.08]">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-bold text-[#F0F2F5] tracking-tight leading-[1.08] [text-wrap:balance]">
                 Organize campeonatos e valide equipes{' '}
                 <span className="text-[#38C8E8]">sem planilhas manuais.</span>
               </h1>
 
               <p className="text-sm sm:text-base text-[#8793A1] leading-relaxed max-w-2xl">
-                Do <strong className="text-[#F0F2F5] font-medium">Team Builder com PokePaste e Open Team Sheet</strong> até{' '}
-                <strong className="text-[#F0F2F5] font-medium">Snake Draft, Leilão de Pokémon, Rodadas Suíças e Calculadora de Dano</strong>{' '}
-                integrada à sua regulation — tudo em um único sistema competitivo.
+                Do <strong className="text-[#F0F2F5] font-medium">construtor de equipes com PokePaste e Open Team Sheet</strong> até{' '}
+                <strong className="text-[#F0F2F5] font-medium">Snake Draft, Leilão, Rodadas Suíças, Arena PvE e Calculadora de Dano</strong>{' '}
+                integrados à sua regulação.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => void handleDemoAccess()}
-                  disabled={isEnteringDemo}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] disabled:opacity-60 text-sm font-semibold text-[#080A0E] transition-colors"
+                  onClick={() => void handleGuestAccess()}
+                  disabled={isEnteringGuest}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] disabled:opacity-60 text-sm font-semibold text-[#080A0E] transition-colors cursor-pointer"
                 >
                   <Swords className="w-4 h-4" />
                   <span>
-                    {isEnteringDemo ? 'Abrindo ambiente...' : 'Testar Agora (Conta Demo)'}
+                    {isEnteringGuest
+                      ? 'Abrindo ambiente...'
+                      : isRealAccount
+                        ? 'Ir para o Painel'
+                        : 'Acessar como Convidado'}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <Link
-                  to="/login?mode=register"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-sm bg-[#11151B] hover:bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8]/60 text-sm font-medium text-[#F0F2F5] transition-colors"
-                >
-                  <UserPlus className="w-4 h-4 text-[#38C8E8]" />
-                  <span>Criar Conta Gratuita</span>
-                </Link>
+                {showLoginControls && (
+                  <Link
+                    to="/login?mode=register"
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-sm bg-[#11151B] hover:bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8]/60 text-sm font-medium text-[#F0F2F5] transition-colors"
+                  >
+                    <UserPlus className="w-4 h-4 text-[#38C8E8]" />
+                    <span>Criar Conta Gratuita</span>
+                  </Link>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-4 pt-5 border-t border-[#28313C] max-w-xl">
@@ -214,12 +209,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     100%
                   </div>
                   <div className="text-[11px] text-[#8793A1] mt-0.5">
-                    Compatível com PokePaste & OTS
+                    Compatível com PokePaste e OTS
                   </div>
                 </div>
                 <div>
                   <div className="font-mono text-xl sm:text-2xl font-bold text-[#38C8E8] tabular-nums">
-                    03 MODOS
+                    3 modos
                   </div>
                   <div className="text-[11px] text-[#8793A1] mt-0.5">
                     Padrão, Snake Draft e Leilão
@@ -227,10 +222,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div>
                   <div className="font-mono text-xl sm:text-2xl font-bold text-[#F0F2F5] tabular-nums">
-                    16 ROLLS
+                    16 rolls
                   </div>
                   <div className="text-[11px] text-[#8793A1] mt-0.5">
-                    Cálculo de dano por regulation
+                    Cálculo de dano por regulação
                   </div>
                 </div>
               </div>
@@ -240,14 +235,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="relative gls-panel p-5 space-y-4 shadow-arena-glow">
                 <GlsCornerTicks active />
                 <div className="flex items-center justify-between border-b border-[#28313C] pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2 h-2 rotate-45 bg-[#38C8E8]" />
-                    <span className="font-mono text-xs text-[#8793A1] tracking-wide">
-                      liga-temporada-2026.gls
-                    </span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-sm bg-[#080A0E] border border-emerald-500/40 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                    Validação Ativa
+                  <span className="font-display text-sm font-semibold text-[#F0F2F5]">
+                    Preparação e torneios integrados
                   </span>
                 </div>
 
@@ -259,7 +248,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[#F0F2F5]">
-                          Snake Draft & Leilão de Elenco
+                          Snake Draft e Leilão de Elenco
                         </div>
                         <div className="text-[11px] text-[#8793A1]">
                           Orçamento automático e exclusividade por treinador
@@ -276,14 +265,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[#F0F2F5]">
-                          Calculadora de Dano na Regulation
+                          Calculadora de Dano na Regulação
                         </div>
                         <div className="text-[11px] text-[#8793A1] font-mono tabular-nums">
-                          186–220 PS (92.0% – 108.9%) • 56.3% OHKO
+                          186–220 PS (92.0% – 108.9%) · 56.3% OHKO
                         </div>
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rounded-sm bg-rose-950/80 text-rose-300 border border-rose-700/60 font-mono text-[10px] font-semibold">
+                    <span className="font-mono text-xs font-semibold text-rose-300 shrink-0">
                       OHKO
                     </span>
                   </div>
@@ -295,7 +284,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[#F0F2F5]">
-                          Rodadas Suíças + Top Cut
+                          Rodadas Suíças e Top Cut
                         </div>
                         <div className="text-[11px] text-[#8793A1]">
                           Pareamento, critérios de desempate e revelação de OTS
@@ -314,17 +303,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 space-y-10">
-          <div className="space-y-4">
-            <GlsHudDivider label="ARQUITETURA DO SISTEMA // GLS" />
-            <div className="max-w-2xl space-y-2">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F0F2F5]">
-                Tudo que jogadores e organizadores precisam
-              </h2>
-              <p className="text-xs sm:text-sm text-[#8793A1]">
-                Cada módulo conversa com a regulation escolhida para evitar equipes ilegais e acelerar a preparação.
-              </p>
-            </div>
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 space-y-8">
+          <div className="border-t border-[#28313C] pt-10 max-w-2xl space-y-2">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F0F2F5]">
+              Tudo que jogadores e organizadores precisam
+            </h2>
+            <p className="text-xs sm:text-sm text-[#8793A1]">
+              Cada ferramenta segue a regulação escolhida para evitar equipes ilegais e agilizar a preparação.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -333,20 +319,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               return (
                 <div
                   key={mod.title}
-                  className="relative gls-panel p-5 space-y-3.5 hover:border-[#38C8E8]/55 transition-colors flex flex-col justify-between"
+                  className="gls-panel p-5 space-y-3 hover:border-[#38C8E8]/55 transition-colors flex flex-col justify-between"
                 >
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#28313C]">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-sm bg-[#080A0E] border border-[#28313C] flex items-center justify-center text-[#38C8E8]">
-                          <Glyph className="w-4 h-4" />
-                        </div>
-                        <span className="font-mono text-[10px] tracking-[0.14em] text-[#8793A1]">
-                          {mod.code}
-                        </span>
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-sm bg-[#080A0E] border border-[#28313C] flex items-center justify-center text-[#38C8E8] shrink-0">
+                        <Glyph className="w-4 h-4" />
                       </div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#38C8E8] bg-[#080A0E] px-2 py-0.5 rounded-sm border border-[#28313C]">
-                        {mod.badge}
+                      <span className="text-xs font-medium text-[#8793A1]">
+                        {mod.category}
                       </span>
                     </div>
 

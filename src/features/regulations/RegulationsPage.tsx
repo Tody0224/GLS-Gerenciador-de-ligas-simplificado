@@ -102,10 +102,9 @@ export const RegulationsPage: React.FC = () => {
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
       <GlsSectionHeader
-        code="GLS / 001"
-        title="Regulações Competitivas"
+        title="Regulações"
         glyph={<GlsGlyphRegulations className="w-4 h-4" />}
-        subtitle="Crie formatos personalizados, defina o jogo de referência e controle quais Pokémon são permitidos."
+        subtitle="Defina regras, jogo de referência e quais Pokémon podem ser usados."
         rightSlot={
           <>
             <button
@@ -163,7 +162,7 @@ export const RegulationsPage: React.FC = () => {
           <div className="space-y-1">
             <h3 className="font-display text-lg font-semibold text-[#F0F2F5]">Nenhuma regulação criada ainda</h3>
             <p className="text-sm text-[#8793A1] max-w-md mx-auto">
-              Crie uma regulação do zero ou importe um arquivo .json / código compartilhado por outro organizador.
+              Crie uma regulação do zero ou importe um arquivo ou código compartilhado por outro organizador.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -181,7 +180,7 @@ export const RegulationsPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-[#1A2029] hover:bg-[#28313C] border border-[#28313C] text-sm font-medium text-[#F0F2F5]"
             >
               <Upload className="w-4 h-4 text-[#38C8E8]" />
-              <span>Importar Regulação (.json)</span>
+              <span>Importar Regulação</span>
             </button>
           </div>
         </div>
@@ -313,17 +312,17 @@ export const RegulationsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => downloadRegulationsFile([reg])}
-                        title="Baixar arquivo .json desta regulação"
+                        title="Baixar arquivo desta regulação"
                         className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-[#080A0E] hover:bg-[#1A2029] border border-[#28313C] text-xs font-mono font-medium text-emerald-300 transition-colors"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Exportar .json</span>
+                        <span>Baixar arquivo</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleCopyRegulationJson(reg)}
-                        title="Copiar JSON para compartilhar no chat"
+                        title="Copiar código para compartilhar"
                         className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-[#080A0E] hover:bg-[#1A2029] border border-[#28313C] text-xs font-mono font-medium text-[#F0F2F5] transition-colors"
                       >
                         {copiedRegId === reg.id ? (
@@ -334,7 +333,7 @@ export const RegulationsPage: React.FC = () => {
                         ) : (
                           <>
                             <Copy className="w-3.5 h-3.5 text-[#38C8E8]" />
-                            <span>Copiar JSON</span>
+                            <span>Copiar código</span>
                           </>
                         )}
                       </button>

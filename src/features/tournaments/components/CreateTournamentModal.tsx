@@ -450,7 +450,7 @@ export const CreateTournamentModal: React.FC<CreateTournamentModalProps> = ({
                 <p className="mt-1.5 text-[11px] text-[#8793A1] flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
                   <span>
-                    Uma cópia congelada (snapshot) desta regulação será salva no torneio para validar automaticamente todas as equipes inscritas.
+                    As regras desta regulação serão fixadas no campeonato para validar automaticamente todas as equipes inscritas.
                   </span>
                 </p>
               </>

@@ -54,17 +54,18 @@ export const PvEPage: React.FC = () => {
 
   useEffect(() => {
     void fetchOverview();
-  }, [fetchOverview, session?.userId]);
+  }, [fetchOverview, session?.userId, session?.token]);
 
   useEffect(() => {
     if (!session?.userId || activeSession || starting || mutatingRun) return;
+    const pollIntervalMs = session.isGuest ? 30_000 : 15_000;
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void fetchOverview(true);
       }
-    }, 15_000);
+    }, pollIntervalMs);
     return () => window.clearInterval(intervalId);
-  }, [fetchOverview, session?.userId, activeSession, starting, mutatingRun]);
+  }, [fetchOverview, session?.userId, session?.isGuest, activeSession, starting, mutatingRun]);
 
   const activeDailyBundle = useMemo(() => {
     if (!overview) return null;
@@ -199,7 +200,8 @@ export const PvEPage: React.FC = () => {
   const isTowerReady = Boolean(overview && activeDailyBundle && activeTab === 'tower');
 
   return (
-    <div className="h-full overflow-y-auto pr-0.5 pb-16 lg:pb-12 space-y-5">
+    <div className="h-full w-full overflow-y-auto">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-24 lg:pb-12 space-y-5">
       {/* Cabeçalho único: na Torre Roguelike é mesclado diretamente ao TowerRunHeader */}
       {!isTowerReady && (
         <>
@@ -209,10 +211,7 @@ export const PvEPage: React.FC = () => {
                 <Shield className="w-3.5 h-3.5" />
                 <span>Arena PvE</span>
               </div>
-              <h1
-                className="text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight"
-                style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-              >
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight">
                 Desafio Diário & Torre
               </h1>
             </div>
@@ -300,6 +299,7 @@ export const PvEPage: React.FC = () => {
           />
         )
       ) : null}
+      </div>
 
       {/* Arena Pokémon Showdown PvE em Modal */}
       {activeSession && (

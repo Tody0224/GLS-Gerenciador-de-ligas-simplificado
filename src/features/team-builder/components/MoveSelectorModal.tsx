@@ -234,7 +234,7 @@ export const MoveSelectorModal: React.FC<MoveSelectorModalProps> = ({
 
         {fallbackMode === 'national_dex_unavailable' && (
           <div className="px-6 py-2.5 bg-amber-950/40 border-b border-amber-800/60 text-xs text-amber-200">
-            Nenhuma lista de golpes de um jogo elegível está disponível para este Pokémon na PokéAPI.
+            Nenhuma lista de golpes está disponível para este Pokémon.
           </div>
         )}
 
@@ -249,8 +249,8 @@ export const MoveSelectorModal: React.FC<MoveSelectorModalProps> = ({
 
         {fallbackMode === 'unavailable' && (
             <div className="px-6 py-2.5 bg-amber-950/40 border-b border-amber-800/60 text-xs text-amber-200">
-              Este Pokémon não possui uma lista exclusiva de golpes registrada em{' '}
-              <strong>{getVersionLabel(versionGroup)}</strong> na PokéAPI. A legalidade dos golpes não pode ser verificada.
+              Este Pokémon não possui lista própria de golpes registrada em{' '}
+              <strong>{getVersionLabel(versionGroup)}</strong>. A legalidade dos golpes não pode ser verificada.
             </div>
           )}
 

@@ -812,9 +812,10 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const remainingFloors = Math.max(0, run.totalFloors - run.floorsCleared);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col">
       {/* Header unificado entre batalhas */}
       <TowerRunHeader
+        attachedBottom
         accentStyle="rainbow"
         eyebrow={
           <span className="inline-flex flex-wrap items-center gap-2 text-emerald-400">
@@ -834,7 +835,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         mutatingRun={mutatingRun}
         onPauseRun={onPauseRun}
         topRightSlot={topBarRightSlot}
-        alertSlot={errorBanner}
         rightSlot={
           <div className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 flex items-center gap-1.5">
             <Coins className="w-4 h-4 text-amber-300 shrink-0" />
@@ -858,17 +858,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
         }
       />
 
-      {/* Corpo principal: Abas verticais à ESQUERDA + Aba aberta à direita */}
-      <div className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-4 items-start">
-        <TowerTabRail
-          tabs={tabs}
-          activeTab={activeTab}
-          onSelectTab={handleSelectTab}
-          resolvedCount={resolvedCount}
-          totalSteps={totalSteps}
-          isRewardPhase
-        />
+      <TowerTabRail
+        tabs={tabs}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        resolvedCount={resolvedCount}
+        totalSteps={totalSteps}
+        isRewardPhase
+      />
 
+      <div className="mt-4 space-y-4">
+        {errorBanner}
         <main
           className="gls-panel p-4 sm:p-5 space-y-4 min-w-0"
           data-testid={`tower-active-panel-${activeTab}`}

@@ -459,7 +459,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
                 className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-[#8793A1]"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Regulamento (Opcional)</span>
+                <span>Regulação (Opcional)</span>
               </label>
               {selectedRegulation && (
                 <span className="font-mono text-[11px] text-emerald-300 font-medium tabular-nums">
@@ -476,7 +476,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
               onChange={(e) => handleRegulationChange(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] focus:border-[#38C8E8] focus:outline-none text-xs sm:text-sm text-[#F0F2F5]"
             >
-              <option value="">Livre (sem restrição de regulamento)</option>
+              <option value="">Livre (sem restrição de regulação)</option>
               {userRegulations.map((reg) => (
                 <option key={reg.id} value={reg.id}>
                   {reg.name} ({reg.battleFormat === 'doubles' ? 'Doubles' : 'Singles'} • Gen{' '}
@@ -612,7 +612,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
                     htmlFor="friendly-extra-custom-rules"
                     className="block font-mono text-[10px] uppercase tracking-wider font-semibold text-[#8793A1]"
                   >
-                    Regras adicionais no padrão Showdown (separadas por vírgula)
+                    Regras adicionais (separadas por vírgula)
                   </label>
                   <input
                     id="friendly-extra-custom-rules"

@@ -226,7 +226,7 @@ export const TournamentDetailPage: React.FC = () => {
     pushToast({
       variant: 'success',
       title: 'Regulação atualizada',
-      description: `A regulação "${liveOrganizerRegulation.name}" foi sincronizada com o campeonato.`,
+      description: `A regulação "${liveOrganizerRegulation.name}" foi atualizada no campeonato.`,
     });
     window.setTimeout(() => setRegRefreshedNotice(false), 3000);
   };
@@ -446,7 +446,7 @@ export const TournamentDetailPage: React.FC = () => {
         pushToast({
           variant: 'error',
           title: 'Não foi possível abrir a arena',
-          description: data.error ?? 'Verifique se o servidor Showdown local está ativo.',
+          description: data.error ?? 'Não foi possível iniciar a sala de batalha agora. Tente novamente em instantes.',
         });
         return;
       }
@@ -460,7 +460,7 @@ export const TournamentDetailPage: React.FC = () => {
       pushToast({
         variant: 'error',
         title: 'Falha de conexão com a arena',
-        description: 'Não foi possível comunicar com o servidor da partida.',
+        description: 'Não foi possível abrir a sala de batalha. Verifique sua conexão e tente novamente.',
       });
     } finally {
       setLaunchingMatchId(null);

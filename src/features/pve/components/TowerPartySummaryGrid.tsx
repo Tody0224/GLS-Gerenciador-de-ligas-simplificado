@@ -302,12 +302,12 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
               {copied ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-300" />
-                  <span className="text-emerald-300">PokéPaste copiado</span>
+                  <span className="text-emerald-300">PokePaste copiado</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Copiar PokéPaste</span>
+                  <span>Copiar PokePaste</span>
                 </>
               )}
             </button>

@@ -54,6 +54,7 @@ const evolutionFamilyCache = new Map<number, Promise<Set<number>>>();
 interface RawPokemonResponse {
   id: number;
   name: string;
+  weight?: number;
   forms?: { name: string }[];
   species: { name: string; url: string };
   types: { slot: number; type: { name: string } }[];
@@ -563,6 +564,7 @@ export async function fetchPokemonDetail(idOrName: number | string): Promise<Pok
       null,
     moves: uniqueMoves,
     genderRate: initialSpecies.gender_rate,
+    weightKg: typeof raw.weight === 'number' && raw.weight > 0 ? raw.weight / 10 : undefined,
   };
 }
 

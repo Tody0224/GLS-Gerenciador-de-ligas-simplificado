@@ -14,6 +14,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { shouldRunCloudSync } from '../../../domain/authAccess';
 import { useTeamsStore } from '../../../store/useTeamsStore';
 import { useSocialStore } from '../../../store/useSocialStore';
 import {
@@ -34,10 +35,12 @@ export const FriendlyBattleOverlay: React.FC = () => {
   const location = useLocation();
   const isSocialChatPage = location.pathname.startsWith('/amigos');
   const session = useAuthStore((s) => s.session);
+  const dbAvailable = useAuthStore((s) => s.dbAvailable);
   const users = useAuthStore((s) => s.users);
   const onlineUserIds = useAuthStore((s) => s.onlineUserIds);
   const syncUsersFromStorage = useAuthStore((s) => s.syncUsersFromStorage);
   const sendPresenceHeartbeat = useAuthStore((s) => s.sendPresenceHeartbeat);
+  const canSyncCloud = shouldRunCloudSync({ dbAvailable, session });
   const teams = useTeamsStore((s) => s.teams);
   const friendships = useSocialStore((s) => s.friendships);
   const {
@@ -68,7 +71,7 @@ export const FriendlyBattleOverlay: React.FC = () => {
   const authToken = session?.token;
 
   useEffect(() => {
-    if (!currentUserId || !authToken) {
+    if (!canSyncCloud || !currentUserId || !authToken) {
       resetForLogout();
       seenIncomingIdsRef.current.clear();
       setIsDockOpen(false);
@@ -83,14 +86,14 @@ export const FriendlyBattleOverlay: React.FC = () => {
     }, 5000);
 
     return () => window.clearInterval(interval);
-  }, [currentUserId, authToken, syncFriendlyBattles, resetForLogout]);
+  }, [canSyncCloud, currentUserId, authToken, syncFriendlyBattles, resetForLogout]);
 
   useEffect(() => {
     if (!isDockOpen) {
       setQuickChallengeError(null);
       return;
     }
-    if (!currentUserId) return;
+    if (!canSyncCloud || !currentUserId) return;
     void useSocialStore.getState().initSocialForUser(currentUserId);
     void sendPresenceHeartbeat();
     void syncUsersFromStorage();
@@ -102,7 +105,7 @@ export const FriendlyBattleOverlay: React.FC = () => {
     }, 5000);
 
     return () => window.clearInterval(presenceInterval);
-  }, [isDockOpen, currentUserId, syncUsersFromStorage, sendPresenceHeartbeat]);
+  }, [isDockOpen, canSyncCloud, currentUserId, syncUsersFromStorage, sendPresenceHeartbeat]);
 
   const availableTeams = useMemo(() => {
     return teams
@@ -275,7 +278,7 @@ export const FriendlyBattleOverlay: React.FC = () => {
     setBusyInviteId(null);
   };
 
-  if (!session) return null;
+  if (!canSyncCloud || !session) return null;
 
   const incomingCount = incomingInvites.length;
   const activeCount = ongoingInvites.length;
@@ -361,7 +364,7 @@ export const FriendlyBattleOverlay: React.FC = () => {
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-sm bg-[#38C8E8] hover:bg-[#5CD6F0] font-mono text-xs uppercase tracking-wider font-bold text-[#080A0E] transition-colors"
                 >
                   <Swords className="w-4 h-4" />
-                  <span>Nova Batalha (Regulamento & Regras)</span>
+                  <span>Nova Batalha</span>
                 </button>
 
                 {/* Desafiar rápido por nick */}

@@ -7,17 +7,25 @@ import {
   EyeOff,
   LogIn,
   UserPlus,
-  ShieldCheck,
   ArrowLeft,
+  Compass,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useToastStore } from '../../store/useToastStore';
-import { GlsBrandMark, GlsCornerTicks, GlsGlyphAuth } from '../../components/gls';
+import { GlsBrandMark, GlsCornerTicks } from '../../components/gls';
+import { isAuthenticatedAccount, resolveGuestDestination } from '../../domain/authAccess';
 
 type AuthMode = 'login' | 'register';
 
 export const LoginPage: React.FC = () => {
-  const { session, login, register } = useAuthStore();
+  const {
+    session,
+    dbAvailable,
+    dbStatusChecked,
+    login,
+    register,
+    enterGuestMode,
+  } = useAuthStore();
   const pushToast = useToastStore((s) => s.pushToast);
   const navigate = useNavigate();
   const location = useLocation();
@@ -34,6 +42,7 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isEnteringGuest, setIsEnteringGuest] = useState(false);
 
   useEffect(() => {
     const requested = searchParams.get('mode');
@@ -42,6 +51,12 @@ export const LoginPage: React.FC = () => {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    if (dbStatusChecked && !dbAvailable) {
+      void enterGuestMode();
+    }
+  }, [dbStatusChecked, dbAvailable, enterGuestMode]);
+
   const fromLocation = (
     location.state as { from?: { pathname?: string; search?: string } } | null
   )?.from;
@@ -49,7 +64,11 @@ export const LoginPage: React.FC = () => {
     ? `${fromLocation.pathname}${fromLocation.search ?? ''}`
     : '/regulacoes';
 
-  if (session) {
+  if (dbStatusChecked && !dbAvailable) {
+    return <Navigate to={resolveGuestDestination(fromLocation?.pathname)} replace />;
+  }
+
+  if (isAuthenticatedAccount(session)) {
     return <Navigate to={destination} replace />;
   }
 
@@ -85,6 +104,14 @@ export const LoginPage: React.FC = () => {
     navigate(destination, { replace: true });
   };
 
+  const handleGuestAccess = async () => {
+    setError('');
+    setIsEnteringGuest(true);
+    await enterGuestMode();
+    setIsEnteringGuest(false);
+    navigate(resolveGuestDestination(fromLocation?.pathname), { replace: true });
+  };
+
   return (
     <div className="min-h-screen bg-[#080A0E] text-[#F0F2F5] flex flex-col justify-center items-center px-4 py-10 arena-grid-bg">
       <div className="w-full max-w-md space-y-6 animate-gls-fade">
@@ -96,10 +123,6 @@ export const LoginPage: React.FC = () => {
             <ArrowLeft className="w-3.5 h-3.5 text-[#38C8E8]" />
             <span>Voltar ao início</span>
           </Link>
-          <span className="font-mono text-[10px] tracking-[0.16em] text-[#8793A1] uppercase inline-flex items-center gap-1.5">
-            <GlsGlyphAuth className="w-3.5 h-3.5 text-[#38C8E8]" />
-            AUTH / 001
-          </span>
         </div>
 
         <div className="flex flex-col items-center text-center space-y-1.5">
@@ -230,22 +253,17 @@ export const LoginPage: React.FC = () => {
                 />
                 <span>Manter conectado</span>
               </label>
-
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#8793A1]">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                SHA-256 Local
-              </span>
             </div>
 
             <button
               type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 px-4 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] disabled:opacity-50 text-sm font-semibold text-[#080A0E] transition-colors flex items-center justify-center gap-2"
+              disabled={isLoading || isEnteringGuest}
+              className="w-full py-2.5 px-4 rounded-sm bg-[#38C8E8] hover:bg-[#5cd4ef] disabled:opacity-50 text-sm font-semibold text-[#080A0E] transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {mode === 'login' ? (
                 <>
                   <LogIn className="w-4 h-4" />
-                  <span>{isLoading ? 'Entrando...' : 'Entrar no Sistema'}</span>
+                  <span>{isLoading ? 'Entrando...' : 'Entrar'}</span>
                 </>
               ) : (
                 <>
@@ -254,6 +272,32 @@ export const LoginPage: React.FC = () => {
                 </>
               )}
             </button>
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-[#28313C]" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-[#11151B] px-3 font-mono text-[10px] uppercase tracking-widest text-[#8793A1]">
+                  ou
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => void handleGuestAccess()}
+                disabled={isLoading || isEnteringGuest}
+                className="w-full py-2.5 px-4 rounded-sm bg-[#080A0E] hover:bg-[#1A2029] border border-[#28313C] hover:border-[#38C8E8]/60 disabled:opacity-50 text-sm font-medium text-[#F0F2F5] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Compass className="w-4 h-4 text-[#38C8E8]" />
+                <span>{isEnteringGuest ? 'Abrindo modo convidado...' : 'Continuar como Convidado'}</span>
+              </button>
+              <p className="text-[11px] text-center text-[#8793A1]">
+                Use Regulações, Pokédex, Equipes e Arena PvE sem precisar de conta.
+              </p>
+            </div>
           </form>
         </div>
       </div>

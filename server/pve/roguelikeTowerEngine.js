@@ -9,6 +9,9 @@ import { buildExtraRoguelikeLinesBatch7 } from './roguelikeExtraLinesBatch7.js';
 import { buildExtraRoguelikeLinesBatch8 } from './roguelikeExtraLinesBatch8.js';
 import { buildExtraRoguelikeLinesBatch9 } from './roguelikeExtraLinesBatch9.js';
 import { buildExtraRoguelikeLinesBatch10 } from './roguelikeExtraLinesBatch10.js';
+import { buildExtraRoguelikeLinesBatch11 } from './roguelikeExtraLinesBatch11.js';
+import { buildExtraRoguelikeLinesBatch12 } from './roguelikeExtraLinesBatch12.js';
+import { buildExtraRoguelikeLinesBatch13 } from './roguelikeExtraLinesBatch13.js';
 import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
@@ -2016,6 +2019,9 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   ...buildExtraRoguelikeLinesBatch8({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch9({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch10({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch11({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch12({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch13({ makeStage, makeBranchedStage }),
   ...buildRoguelikeMegaLines({ makeStage, makeBranchedStage }),
 ];
 
@@ -2762,27 +2768,100 @@ export const TOWER_PATH_MODIFIERS = [
   },
 ];
 
-const TOWER_ROUTE_BRANCH_PATTERNS = [
-  [[0, 1], [0, 2], [1, 2]],
-  [[0, 2], [0, 1], [1, 2]],
-  [[1, 2], [0, 2], [0, 1]],
-  [[0, 1], [1, 2], [0, 2]],
+const TOWER_FLOOR_SLOT_SILHOUETTES = [
+  [0, 2, 4], // Amplo equilibrado
+  [0, 1, 3], // Concentrado à esquerda
+  [1, 3, 4], // Concentrado à direita
+  [0, 1, 4], // Bifurcação esquerda + braço direito
+  [0, 3, 4], // Braço esquerdo + bifurcação direita
+  [0, 2, 3], // Leve inclinação à esquerda
+  [1, 2, 4], // Leve inclinação à direita
 ];
+
+const TOWER_MILESTONE_SLOT_SILHOUETTE = [1, 2, 3];
+
+const TOWER_VISUAL_LANE_PERMUTATIONS = [
+  [0, 1, 2],
+  [0, 2, 1],
+  [1, 0, 2],
+  [1, 2, 0],
+  [2, 0, 1],
+  [2, 1, 0],
+];
+
+// Padrões estritamente planares em ordem visual (v=0..2 -> u=0..2): 0 cruzamentos, sem órfãos nem becos sem saída
+const TOWER_PLANAR_BRANCH_PATTERNS = [
+  [[0, 1], [1], [1, 2]],     // A: Diamante / convergência central
+  [[0], [0, 1], [1, 2]],     // B: Compromisso à esquerda / bifurcação direita
+  [[0, 1], [1, 2], [2]],     // C: Bifurcação esquerda / compromisso à direita
+  [[0], [0, 1], [2]],        // E: Braço direito isolado + ponte esquerda
+  [[0], [1, 2], [2]],        // F: Braço esquerdo isolado + ponte direita
+  [[0], [0, 1, 2], [2]],     // D: Encruzilhada central (nunca usada no Andar 1 para sempre bloquear >= 1 rota no Andar 2)
+];
+
+const TOWER_CONVERGING_PATTERNS = TOWER_PLANAR_BRANCH_PATTERNS.slice(0, 3);
+const TOWER_FLOOR1_PATTERNS = TOWER_PLANAR_BRANCH_PATTERNS.slice(0, 5);
 
 export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
   const floors = Math.max(1, Number(totalFloors) || 15);
   const assignmentsByFloor = new Map();
+  const visualToLaneByFloor = new Map();
+  const laneToVisualByFloor = new Map();
+  const slotsByFloor = new Map();
+
+  let prevPermIdx = -1;
+  let prevSilhouetteIdx = -1;
+
   for (let f = 1; f <= floors; f++) {
     assignmentsByFloor.set(f, getFloorShopDivisionAssignments(seedKey, f));
+
+    let permIdx =
+      hashSeed(`route-visual-order:${seedKey}:f${f}`) % TOWER_VISUAL_LANE_PERMUTATIONS.length;
+    if (permIdx === prevPermIdx) {
+      permIdx = (permIdx + 1) % TOWER_VISUAL_LANE_PERMUTATIONS.length;
+    }
+    prevPermIdx = permIdx;
+
+    const visualToLane = TOWER_VISUAL_LANE_PERMUTATIONS[permIdx] || [0, 1, 2];
+    const laneToVisual = [0, 1, 2];
+    visualToLane.forEach((laneIdx, visualOrder) => {
+      laneToVisual[laneIdx] = visualOrder;
+    });
+    visualToLaneByFloor.set(f, visualToLane);
+    laneToVisualByFloor.set(f, laneToVisual);
+
+    const isMilestoneFloor = f % 5 === 0 || f === floors;
+    if (isMilestoneFloor) {
+      slotsByFloor.set(f, TOWER_MILESTONE_SLOT_SILHOUETTE);
+    } else {
+      let silIdx =
+        hashSeed(`route-silhouette:${seedKey}:f${f}`) % TOWER_FLOOR_SLOT_SILHOUETTES.length;
+      if (silIdx === prevSilhouetteIdx) {
+        silIdx = (silIdx + 1) % TOWER_FLOOR_SLOT_SILHOUETTES.length;
+      }
+      prevSilhouetteIdx = silIdx;
+      slotsByFloor.set(f, TOWER_FLOOR_SLOT_SILHOUETTES[silIdx] || [0, 2, 4]);
+    }
   }
 
   const graph = [];
   for (let f = 1; f <= floors; f++) {
     const assignments = assignmentsByFloor.get(f) || [];
     const nextAssignments = f < floors ? assignmentsByFloor.get(f + 1) || [] : [];
-    const patIdx =
-      hashSeed(`route-branch-pattern:${seedKey}:f${f}`) % TOWER_ROUTE_BRANCH_PATTERNS.length;
-    const pattern = TOWER_ROUTE_BRANCH_PATTERNS[patIdx] || TOWER_ROUTE_BRANCH_PATTERNS[0];
+    const laneToVisual = laneToVisualByFloor.get(f) || [0, 1, 2];
+    const nextVisualToLane = f < floors ? visualToLaneByFloor.get(f + 1) || [0, 1, 2] : [];
+    const floorSlots = slotsByFloor.get(f) || [0, 2, 4];
+    const isMilestoneFloor = f % 5 === 0 || f === floors;
+    const nextIsMilestone = f + 1 < floors ? (f + 1) % 5 === 0 : f + 1 === floors;
+
+    const patternPool =
+      f === 1
+        ? TOWER_FLOOR1_PATTERNS
+        : nextIsMilestone
+          ? TOWER_CONVERGING_PATTERNS
+          : TOWER_PLANAR_BRANCH_PATTERNS;
+    const patIdx = hashSeed(`route-branch-pattern:${seedKey}:f${f}`) % patternPool.length;
+    const visualPattern = patternPool[patIdx] || patternPool[0];
     const modRng = createSeededRng(hashSeed(`route-mods:${seedKey}:f${f}`));
 
     // Sorteia 3 modificadores distintos para os 3 caminhos do andar (sem bloquear Itens na rota de Itens)
@@ -2797,7 +2876,22 @@ export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
       const pickedMod = pool[Math.floor(modRng() * pool.length)] || pool[0];
       usedModIds.add(pickedMod.id);
 
-      const nextLanes = f < floors ? (pattern[laneIdx] || [0, 1]).slice() : [];
+      const visualOrder = laneToVisual[laneIdx] ?? laneIdx;
+      const xSlot = floorSlots[visualOrder] ?? visualOrder * 2;
+      const xJitter = isMilestoneFloor
+        ? 0
+        : (hashSeed(`route-jitter:${seedKey}:f${f}:l${laneIdx}`) % 11) - 5;
+      const nodeKind = isMilestoneFloor
+        ? 'milestone'
+        : assign.tier === 'hard'
+          ? 'elite'
+          : 'standard';
+
+      const visualTargets = f < floors ? visualPattern[visualOrder] || [visualOrder] : [];
+      const nextLanes = visualTargets
+        .map((u) => nextVisualToLane[u])
+        .filter((idx) => typeof idx === 'number')
+        .sort((a, b) => a - b);
       const nextDivisions = nextLanes
         .map((nIdx) => nextAssignments[nIdx]?.division)
         .filter(Boolean);
@@ -2805,6 +2899,10 @@ export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
       return {
         floor: f,
         laneIndex: laneIdx,
+        visualOrder,
+        xSlot,
+        xJitter,
+        nodeKind,
         division: assign.division,
         label: assign.label,
         shortLabel: assign.shortLabel,
@@ -3970,22 +4068,25 @@ export function resolveUniqueChoicePreviews(
       const resolved = getBuildForMember(member, normalizedFormat);
       if (!resolved) return null;
 
-      let chosenItem = resolved.item;
-      const itemId = Dex.toID(chosenItem);
-      if (!itemId || usedItemIds.has(itemId)) {
-        chosenItem = pickSafeUniqueItemForBuild(member, resolved, usedItemIds);
+      const isItemlessChoice = choice.customItem === TOWER_ITEMLESS_SENTINEL;
+      let chosenItem = isItemlessChoice ? null : resolved.item;
+      if (!isItemlessChoice) {
+        const itemId = Dex.toID(chosenItem);
+        if (!itemId || usedItemIds.has(itemId)) {
+          chosenItem = pickSafeUniqueItemForBuild(member, resolved, usedItemIds);
+        }
+        if (chosenItem) usedItemIds.add(Dex.toID(chosenItem));
       }
-      usedItemIds.add(Dex.toID(chosenItem));
 
       const preview = buildMemberPreview(
         {
           ...member,
-          customItem: chosenItem || TOWER_ITEMLESS_SENTINEL,
+          customItem: isItemlessChoice ? TOWER_ITEMLESS_SENTINEL : (chosenItem || TOWER_ITEMLESS_SENTINEL),
         },
         normalizedFormat,
         {
           ...options,
-          overrideItem: chosenItem,
+          ...(isItemlessChoice ? {} : { overrideItem: chosenItem }),
         }
       );
       if (!preview) return null;
@@ -3997,7 +4098,7 @@ export function resolveUniqueChoicePreviews(
         branchId: choice.branchId || null,
         setIndex: choice.setIndex || 0,
         levelOffset: Number(choice.levelOffset) || 0,
-        customItem: chosenItem,
+        customItem: isItemlessChoice ? TOWER_ITEMLESS_SENTINEL : chosenItem,
         preview,
       };
     })

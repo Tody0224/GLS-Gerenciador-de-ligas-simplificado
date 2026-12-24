@@ -19,6 +19,7 @@ interface TowerRunHeaderProps {
   topRightSlot?: React.ReactNode;
   alertSlot?: React.ReactNode;
   footer?: React.ReactNode;
+  attachedBottom?: boolean;
 }
 
 export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
@@ -39,6 +40,7 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
   topRightSlot,
   alertSlot,
   footer,
+  attachedBottom = false,
 }) => {
   const barStyle =
     accentStyle === 'danger'
@@ -121,7 +123,11 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
 
   return (
     <>
-      <header className="gls-panel overflow-hidden">
+      <header
+        className={`gls-panel overflow-hidden ${
+          attachedBottom ? 'rounded-b-none border-b-0' : ''
+        }`}
+      >
         <div className="h-[2px] w-full" style={barStyle} />
         <div className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -130,10 +136,7 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
                 {eyebrow}
               </div>
               {title && (
-                <h1
-                  className="text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight"
-                  style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-                >
+                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight">
                   {title}
                 </h1>
               )}

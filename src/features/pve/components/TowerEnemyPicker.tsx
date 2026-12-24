@@ -4,6 +4,7 @@ import {
   Check,
   Coins,
   Crown,
+  Flame,
   Loader2,
   Lock,
   Package,
@@ -125,7 +126,8 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
     options.find((opt) => opt.tier === selectedTier && opt.reachable !== false) || null;
   const sharedBossAugment = options.find((opt) => opt.bossAugment)?.bossAugment || null;
   const orderedOptions = [...options].sort(
-    (a, b) => (a.laneIndex ?? 0) - (b.laneIndex ?? 0)
+    (a, b) =>
+      (a.visualOrder ?? a.laneIndex ?? 0) - (b.visualOrder ?? b.laneIndex ?? 0)
   );
 
   return (
@@ -168,6 +170,8 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
             const isReachable = opt.reachable !== false;
             const isSelected = isReachable && selectedTier === opt.tier;
             const isBlockedItemRoute = !isFinalFloor && div === 'items' && itemShopBlocked;
+            const isEliteRoute =
+              !opt.isMilestone && (opt.nodeKind === 'elite' || opt.tier === 'hard');
 
             return (
               <button
@@ -176,6 +180,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 disabled={starting || mutatingRun || !isReachable}
                 aria-pressed={isSelected}
                 data-testid={`enemy-route-card-${div}`}
+                data-visual-order={opt.visualOrder ?? opt.laneIndex ?? 0}
                 onClick={() => {
                   if (isReachable) {
                     onSelectTier(opt.tier);
@@ -190,7 +195,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 }`}
               >
                 <div className="space-y-3">
-                  {/* Recompensa: Divisão da Loja desbloqueada + Moedas */}
+                  {/* Recompensa: Divisão da Loja desbloqueada + Elite + Moedas */}
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold min-w-0 ${
@@ -206,9 +211,17 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                         {isFinalFloor ? 'Final' : ui.shortTitle}
                       </span>
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-300 tabular-nums shrink-0">
-                      <Coins className="w-3.5 h-3.5" />
-                      <span>+{opt.estimatedCoins}</span>
+                    <span className="inline-flex items-center gap-2 shrink-0">
+                      {isEliteRoute && isReachable && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold text-rose-300">
+                          <Flame className="w-3 h-3 text-rose-400 shrink-0" />
+                          <span>Elite</span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-300 tabular-nums">
+                        <Coins className="w-3.5 h-3.5" />
+                        <span>+{opt.estimatedCoins}</span>
+                      </span>
                     </span>
                   </div>
 

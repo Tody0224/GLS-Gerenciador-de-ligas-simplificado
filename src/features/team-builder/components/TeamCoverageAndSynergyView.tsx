@@ -186,7 +186,7 @@ export const TeamCoverageAndSynergyView: React.FC<
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-sm bg-[#38C8E8]/10 border border-[#38C8E8]/40 text-xs font-mono text-[#38C8E8]">
           <LoaderCircle className="w-4 h-4 animate-spin text-[#38C8E8] shrink-0" />
           <span>
-            Sincronizando tipagens e propriedades dos golpes equipados na PokéAPI...
+            Carregando tipagens e propriedades dos golpes equipados...
           </span>
         </div>
       )}

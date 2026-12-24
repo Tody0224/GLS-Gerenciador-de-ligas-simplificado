@@ -655,9 +655,8 @@ export const TeamBuilderPage: React.FC = () => {
         )}
 
         <GlsSectionHeader
-          code="GLS / 003"
           title="Equipes"
-          subtitle="Monte equipes competitivas completas com abas individuais para cada Pokémon."
+          subtitle="Monte equipes, configure golpes, EVs e IVs e compare velocidade e dano."
           glyph={<GlsGlyphTeams className="w-5 h-5" />}
         />
 
@@ -687,7 +686,7 @@ export const TeamBuilderPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] text-sm font-semibold text-[#F0F2F5] border border-[#28313C] transition-colors"
             >
               <Upload className="w-4 h-4 text-[#38C8E8]" />
-              <span>Importar PokéPaste</span>
+              <span>Importar PokePaste</span>
             </button>
             {userRegulations.length === 0 && (
               <Link
@@ -859,7 +858,7 @@ export const TeamBuilderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsImportPokePasteOpen(true)}
-                title="Importar equipe do Pokémon Showdown / PokéPaste"
+                title="Importar equipe via PokePaste"
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] text-xs font-medium text-[#38C8E8] transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
@@ -887,7 +886,7 @@ export const TeamBuilderPage: React.FC = () => {
                 ) : (
                   <>
                     <FileText className="w-3.5 h-3.5 text-[#38C8E8]" />
-                    <span>PokéPaste</span>
+                    <span>PokePaste</span>
                   </>
                 )}
               </button>
@@ -978,7 +977,7 @@ export const TeamBuilderPage: React.FC = () => {
           }`}
         >
           <Gauge className="w-3.5 h-3.5" />
-          <span>Comparação de Velocidade</span>
+          <span>Comparação de Status</span>
         </button>
 
         <button
@@ -1138,7 +1137,7 @@ export const TeamBuilderPage: React.FC = () => {
                 className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
               />
             }
-            placeholder="Buscar tudo aqui: nome, nº, tipo (fogo), golpe (trick room), habilidade ou vel<=55..."
+            placeholder="Buscar por nome, número, tipo, golpe, habilidade ou vel<=55..."
           />
         </div>
 
@@ -1146,7 +1145,7 @@ export const TeamBuilderPage: React.FC = () => {
         {hasSearchError ? (
           <AsyncStateNotice
             state="error"
-            message="Não foi possível carregar os dados da pesquisa na PokéAPI. Confira a conexão e tente novamente."
+            message="Não foi possível carregar os dados da pesquisa. Confira sua conexão e tente novamente."
             onRetry={retryFailedSearches}
           />
         ) : isFiltering ? (
@@ -1158,8 +1157,8 @@ export const TeamBuilderPage: React.FC = () => {
                     currentRegulation.versionGroup
                   )}...`
                 : isLoadingCatalogStats
-                ? 'Carregando dados de velocidade dos Pokémon permitidos para ordenar/filtrar...'
-                : 'Filtrando Pokémon permitidos na PokéAPI...'
+                ? 'Carregando dados de velocidade dos Pokémon permitidos...'
+                : 'Filtrando Pokémon permitidos...'
             }
           />
         ) : filteredAllowedPokemon.length === 0 ? (

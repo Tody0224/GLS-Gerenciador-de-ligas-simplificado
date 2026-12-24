@@ -5,6 +5,7 @@ import { ProtectedRoute } from '../features/auth/ProtectedRoute';
 import { useAuthStore } from '../store/useAuthStore';
 import { ToastContainer } from '../components/feedback/ToastContainer';
 import { LoadingSkeleton } from '../components/feedback/LoadingSkeleton';
+import { DatabaseFeatureGate } from '../components/feedback/DatabaseFeatureGate';
 
 const LandingPage = lazy(() =>
   import('../features/landing/LandingPage').then(({ LandingPage }) => ({ default: LandingPage }))
@@ -126,25 +127,40 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/campeonatos"
             element={
-              <PageSuspense>
-                <TournamentsPage />
-              </PageSuspense>
+              <DatabaseFeatureGate
+                featureName="Campeonatos"
+                description="Organize ligas, participe de Snake Draft ou Leilão e acompanhe chaves e batalhas."
+              >
+                <PageSuspense>
+                  <TournamentsPage />
+                </PageSuspense>
+              </DatabaseFeatureGate>
             }
           />
           <Route
             path="/campeonatos/convite/:inviteCode"
             element={
-              <PageSuspense>
-                <TournamentInvitePage />
-              </PageSuspense>
+              <DatabaseFeatureGate
+                featureName="Convite de Campeonato"
+                description="Entre na sua conta para aceitar o convite e ingressar no campeonato."
+              >
+                <PageSuspense>
+                  <TournamentInvitePage />
+                </PageSuspense>
+              </DatabaseFeatureGate>
             }
           />
           <Route
             path="/campeonatos/:tournamentId"
             element={
-              <PageSuspense>
-                <TournamentDetailPage />
-              </PageSuspense>
+              <DatabaseFeatureGate
+                featureName="Campeonato"
+                description="Entre na sua conta para acompanhar rodadas, classificação e partidas deste campeonato."
+              >
+                <PageSuspense>
+                  <TournamentDetailPage />
+                </PageSuspense>
+              </DatabaseFeatureGate>
             }
           />
           <Route
@@ -158,9 +174,14 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/amigos"
             element={
-              <PageSuspense>
-                <AmigosPage />
-              </PageSuspense>
+              <DatabaseFeatureGate
+                featureName="Amigos"
+                description="Conecte-se com outros treinadores, converse no chat e envie desafios de batalha amistosa."
+              >
+                <PageSuspense>
+                  <AmigosPage />
+                </PageSuspense>
+              </DatabaseFeatureGate>
             }
           />
         </Route>

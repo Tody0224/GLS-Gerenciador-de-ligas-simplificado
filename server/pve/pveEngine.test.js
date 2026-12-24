@@ -139,8 +139,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(rentalSignatures.size).toBe(3);
   });
 
-  it('TODAS as 30 linhas evolutivas da Torre Roguelike (Base, Intermediário e Final) são 100% válidas em Singles e Doubles', () => {
-    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(28);
+  it('TODAS as linhas evolutivas da Torre Roguelike (Base, Intermediário e Final) são 100% válidas em Singles e Doubles', () => {
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(531);
 
     for (const line of ROGUELIKE_EVOLUTION_LINES) {
       for (let stageIdx = 0; stageIdx < line.stages.length; stageIdx++) {
@@ -193,7 +193,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         ).toEqual([]);
       }
     }
-  });
+  }, 20000);
 
   it('getDailyChallengeForDate gera 3 opções emprestadas aleatórias por usuário e alterna entre dias', () => {
     const singlesU1 = getDailyChallengeForDate('2026-12-17', 'singles', 'user-alpha');
@@ -1255,6 +1255,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterRecruit.towerRun.pendingChoices).toHaveLength(0);
     expect(afterRecruit.towerRun.shop.available).toBe(true);
     expect(afterRecruit.towerRun.party).toHaveLength(3);
+    expect(afterRecruit.towerRun.party[2].item).toBeNull();
     expect(afterRecruit.towerRun.pendingBranchEvolutions).toHaveLength(1);
 
     // Só sai da tela da loja quando o jogador clicar explicitamente em Avançar (proceed: true)
@@ -2990,6 +2991,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(afterSwap.storedReplacedItem).toBe('Rocky Helmet');
     expect(afterSwap.towerRun.itemInventory).toContain('Rocky Helmet');
     expect(afterSwap.towerRun.party[3].species).toBe('Charmeleon');
+    expect(afterSwap.towerRun.party[3].item).toBeNull();
 
     // Golpes continuam liberados normalmente (3/3)
     const dojoMoves = getCuratedShopMovesForMember(afterSwap.towerRun.party[1], 'singles');
@@ -3009,18 +3011,62 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
   it('constrói grafo ramificado completo desde o Andar 1 sem buffs/limitações de rota e bloqueia rotas desconectadas', async () => {
     const graph = buildTowerRouteGraph({ seedKey: 'daily-tower-2026-12-20', totalFloors: 15 });
     expect(graph).toHaveLength(15);
-    for (const floorNode of graph) {
+    const seenVisualOrders = new Set();
+    for (let idx = 0; idx < graph.length; idx++) {
+      const floorNode = graph[idx];
       expect(floorNode.lanes).toHaveLength(3);
+      const slots = floorNode.lanes.map((l) => l.xSlot);
+      expect(new Set(slots).size).toBe(3);
+      slots.forEach((s) => {
+        expect(s).toBeGreaterThanOrEqual(0);
+        expect(s).toBeLessThanOrEqual(4);
+      });
+      if (floorNode.floor % 5 === 0 || floorNode.floor === 15) {
+        expect([...slots].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+      }
+
+      const visualOrderKey = [...floorNode.lanes]
+        .sort((a, b) => a.visualOrder - b.visualOrder)
+        .map((l) => l.division)
+        .join('-');
+      seenVisualOrders.add(visualOrderKey);
+
+      let totalEdges = 0;
       for (const lane of floorNode.lanes) {
         expect(lane.gainLabel).toBe('');
         expect(lane.limitationLabel).toBe('');
         if (floorNode.floor < 15) {
-          expect(lane.nextLanes.length).toBeGreaterThanOrEqual(2);
+          expect(lane.nextLanes.length).toBeGreaterThanOrEqual(1);
+          expect(lane.nextLanes.length).toBeLessThanOrEqual(3);
+          totalEdges += lane.nextLanes.length;
         } else {
           expect(lane.nextLanes).toEqual([]);
         }
       }
+
+      if (floorNode.floor < 15) {
+        expect(totalEdges).toBeGreaterThanOrEqual(4);
+        const upperLanes = graph[idx + 1].lanes;
+        const incoming = new Set();
+        const orderedLower = [...floorNode.lanes].sort((a, b) => a.xSlot - b.xSlot);
+        let prevMaxUpperSlot = -1;
+        for (const lane of orderedLower) {
+          const upperSlots = lane.nextLanes
+            .map((targetIdx) => {
+              incoming.add(targetIdx);
+              return upperLanes[targetIdx].xSlot;
+            })
+            .sort((a, b) => a - b);
+          // Grafo estritamente planar: nenhuma aresta cruza com a vizinha à direita
+          expect(upperSlots[0]).toBeGreaterThanOrEqual(prevMaxUpperSlot);
+          prevMaxUpperSlot = upperSlots[upperSlots.length - 1];
+        }
+        // Nenhum nó órfão no andar superior
+        expect(incoming.size).toBe(3);
+      }
     }
+    // Divisões alternam posição visual entre andares (não ficam travadas em 3 colunas fixas)
+    expect(seenVisualOrders.size).toBeGreaterThanOrEqual(3);
 
     const profiles = new Map();
     const storage = {
@@ -4415,10 +4461,17 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
 
     const ids = ROGUELIKE_EVOLUTION_LINES.map((l) => l.lineId);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(445);
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(531);
     for (const id of ['mimikyu', 'minior', 'dhelmise', 'dracovish', 'dracozolt', 'indeedee', 'cyclizar', 'orthworm', 'dondozo']) {
       expect(getEvolutionLine(id)).toBeTruthy();
     }
+    for (const rareId of ['articuno', 'mew', 'tapukoko', 'kubfu', 'fluttermane', 'ironhands', 'chienpao', 'ogerpon', 'pecharunt']) {
+      const rareLine = getEvolutionLine(rareId);
+      expect(rareLine, `Faltando linha rara: ${rareId}`).toBeTruthy();
+      expect(isRareLegendaryLine(rareLine)).toBe(true);
+      expect(getPlayerLineMinFloor(rareLine)).toBeGreaterThanOrEqual(11);
+    }
+    expect(getEvolutionLine('arceus')).toBeFalsy();
   });
 });
 

@@ -296,9 +296,15 @@ export interface PvETowerEnemyKeySprite {
   dexNum: number;
 }
 
+export type PvETowerNodeKind = 'standard' | 'elite' | 'milestone';
+
 export interface PvETowerEnemyOption {
   tier: PvEEnemyTier;
   laneIndex?: number;
+  visualOrder?: number;
+  xSlot?: number;
+  xJitter?: number;
+  nodeKind?: PvETowerNodeKind;
   reachable?: boolean;
   label: string;
   rewardShopDivision: PvEShopDivision;
@@ -344,6 +350,10 @@ export interface PvETowerRouteHistoryEntry {
 
 export interface PvETowerMapLane {
   laneIndex: number;
+  visualOrder?: number;
+  xSlot?: number;
+  xJitter?: number;
+  nodeKind?: PvETowerNodeKind;
   division: PvEShopDivision;
   label: string;
   tier: PvEEnemyTier;

@@ -296,7 +296,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
               onClick={() => onUpdate({ shiny: !member.shiny })}
               disabled={!detail.shinyArtworkUrl && !member.shiny}
               aria-pressed={Boolean(member.shiny)}
-              title={detail.shinyArtworkUrl ? 'Alternar imagem shiny' : 'Imagem shiny indisponível na PokéAPI'}
+              title={detail.shinyArtworkUrl ? 'Alternar imagem shiny' : 'Imagem shiny indisponível'}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-sm border text-[11px] font-mono transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                 member.shiny
                   ? 'bg-amber-950/60 border-amber-500 text-amber-200'

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, Flame, Trophy, Users } from 'lucide-react';
 import { PvELeaderboardRow } from '../../../domain/models/pve';
 import { formatDailyDatePtBr } from '../../../domain/pveRules';
+import { useAuthStore } from '../../../store/useAuthStore';
 
 interface FriendsLeaderboardPanelProps {
   dateKey: string;
@@ -15,7 +16,11 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
   formatLabel,
   rows,
 }) => {
+  const session = useAuthStore((s) => s.session);
+  const dbAvailable = useAuthStore((s) => s.dbAvailable);
+  const dbStatusChecked = useAuthStore((s) => s.dbStatusChecked);
   const hasFriends = rows.some((row) => !row.isSelf);
+  const isGuest = Boolean(session?.isGuest);
 
   return (
     <section
@@ -28,8 +33,7 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
             <Trophy className="w-4 h-4 text-[#38C8E8]" />
             <h2
               id="pve-friends-leaderboard-title"
-              className="text-base font-bold text-[#F0F2F5]"
-              style={{ fontFamily: 'Space Grotesk, sans-serif' }}
+              className="font-display text-base font-bold text-[#F0F2F5]"
             >
               Streak entre Amigos
             </h2>
@@ -111,19 +115,21 @@ export const FriendsLeaderboardPanel: React.FC<FriendsLeaderboardPanelProps> = (
         </table>
       </div>
 
-      {!hasFriends && (
+      {!hasFriends && dbStatusChecked && dbAvailable && (
         <div className="border border-dashed border-[#28313C] rounded bg-[#0B0E14] p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <Users className="w-4 h-4 text-[#8793A1] shrink-0 mt-0.5" />
             <p className="text-xs text-[#8793A1] leading-relaxed">
-              Adicione amigos para comparar seu streak diário aqui automaticamente.
+              {isGuest
+                ? 'Entre na sua conta para adicionar amigos e comparar seu streak diário.'
+                : 'Adicione amigos para comparar seu streak diário aqui automaticamente.'}
             </p>
           </div>
           <Link
-            to="/amigos"
+            to={isGuest ? '/login' : '/amigos'}
             className="text-xs font-semibold text-[#38C8E8] hover:text-[#6AD9F2] shrink-0 whitespace-nowrap"
           >
-            Ir para Amigos
+            {isGuest ? 'Entrar' : 'Ir para Amigos'}
           </Link>
         </div>
       )}

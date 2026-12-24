@@ -13,4 +13,5 @@ export interface AuthSession {
   username: string;
   loggedInAt: string;
   token?: string;
+  isGuest?: boolean;
 }

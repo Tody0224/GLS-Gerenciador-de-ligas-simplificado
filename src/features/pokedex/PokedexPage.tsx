@@ -382,7 +382,7 @@ export const PokedexPage: React.FC = () => {
               className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs font-mono text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
             />
           }
-          placeholder="Buscar tudo aqui: nome, nº, tipo (fogo), golpe (trick room), habilidade..."
+          placeholder="Buscar por nome, número, tipo, golpe ou habilidade..."
         />
       </div>
 
@@ -390,7 +390,7 @@ export const PokedexPage: React.FC = () => {
       {hasSearchError || isStatsError ? (
         <AsyncStateNotice
           state="error"
-          message="Não foi possível carregar os dados da pesquisa na PokéAPI. Confira a conexão e tente novamente."
+          message="Não foi possível carregar os dados da pesquisa. Confira sua conexão e tente novamente."
           onRetry={retryFailedSearches}
         />
       ) : isFiltering ? (
@@ -404,7 +404,7 @@ export const PokedexPage: React.FC = () => {
                       ? getVersionLabel(referenceVersionGroup)
                       : 'Todas as Gerações'
                   })...`
-                : 'Filtrando Pokémon na PokéAPI...'
+                : 'Filtrando Pokémon...'
             }
           />
           <LoadingSkeleton count={12} />

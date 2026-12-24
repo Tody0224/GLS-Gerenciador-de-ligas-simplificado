@@ -6,7 +6,50 @@ import { calculateFinalStats } from './statCalculator';
 
 export type BattleWeather = 'none' | 'sun' | 'rain' | 'sand' | 'snow';
 export type BattleTerrain = 'none' | 'electric' | 'grassy' | 'psychic' | 'misty';
-export type NonVolatileStatus = 'none' | 'burn' | 'paralysis' | 'poison';
+export type NonVolatileStatus =
+  | 'none'
+  | 'burn'
+  | 'paralysis'
+  | 'poison'
+  | 'badly-poisoned'
+  | 'sleep'
+  | 'freeze';
+export type TeraType = PokemonType | 'stellar';
+
+export interface DamageSideConditions {
+  reflect: boolean;
+  lightScreen: boolean;
+  auroraVeil: boolean;
+  tailwind: boolean;
+  helpingHand: boolean;
+  friendGuard: boolean;
+  stealthRock: boolean;
+  spikes: 0 | 1 | 2 | 3;
+  battery?: boolean;
+  powerSpot?: boolean;
+  steelySpirit?: boolean;
+}
+
+export const DEFAULT_SIDE_CONDITIONS: DamageSideConditions = {
+  reflect: false,
+  lightScreen: false,
+  auroraVeil: false,
+  tailwind: false,
+  helpingHand: false,
+  friendGuard: false,
+  stealthRock: false,
+  spikes: 0,
+  battery: false,
+  powerSpot: false,
+  steelySpirit: false,
+};
+
+export interface RuinAuraToggles {
+  tablets: boolean;
+  vessel: boolean;
+  sword: boolean;
+  beads: boolean;
+}
 
 export interface DamageCombatantInput {
   pokemonId: number;
@@ -22,6 +65,11 @@ export interface DamageCombatantInput {
   status?: NonVolatileStatus;
   statStages?: Partial<Record<Exclude<StatKey, 'hp'>, number>>;
   isFullHp?: boolean;
+  currentHpPercent?: number;
+  teraType?: TeraType | null;
+  isTerastallized?: boolean;
+  weightKg?: number;
+  alliesFainted?: number;
 }
 
 export interface DamageFieldConditions {
@@ -33,6 +81,17 @@ export interface DamageFieldConditions {
   reflect: boolean;
   lightScreen: boolean;
   auroraVeil: boolean;
+  trickRoom?: boolean;
+  gravity?: boolean;
+  ruinAuras?: Partial<RuinAuraToggles>;
+  attackerSide?: Partial<DamageSideConditions>;
+  defenderSide?: Partial<DamageSideConditions>;
+}
+
+export interface DamageMoveOverrides {
+  isCriticalHit?: boolean;
+  isSpreadMove?: boolean;
+  hits?: number;
 }
 
 export interface DamageCalculationResult {
@@ -44,15 +103,39 @@ export interface DamageCalculationResult {
   minDamage: number;
   maxDamage: number;
   defenderMaxHp: number;
+  defenderCurrentHp: number;
+  hazardDamage: number;
+  minRemainingHp: number;
+  maxRemainingHp: number;
+  minRemainingPercent: number;
+  maxRemainingPercent: number;
   minPercent: number;
   maxPercent: number;
   typeEffectiveness: number;
   hits: number;
+  isSpreadApplied: boolean;
+  isCriticalApplied: boolean;
+  isVariableMultiHit: boolean;
+  focusSashNote: string | null;
   koVerdict: string;
   koHits: number | null;
   koChancePercent: number;
   summaryText: string;
   appliedModifiers: string[];
+}
+
+export interface EffectiveSpeedResult {
+  rawSpeed: number;
+  effectiveSpeed: number;
+  modifiers: string[];
+}
+
+export interface SpeedComparisonResult {
+  p1: EffectiveSpeedResult;
+  p2: EffectiveSpeedResult;
+  firstMover: 'p1' | 'p2' | 'tie';
+  trickRoomActive: boolean;
+  verdictLabel: string;
 }
 
 const TYPE_EFFECTIVENESS_TABLE: Record<PokemonType, Partial<Record<PokemonType, number>>> = {
@@ -151,6 +234,30 @@ const TYPE_BOOST_ITEMS: Record<string, PokemonType> = {
   'silk-scarf': 'normal',
   'fairy-feather': 'fairy',
   'pixie-plate': 'fairy',
+  'wellspring-mask': 'water',
+  'hearthflame-mask': 'fire',
+  'cornerstone-mask': 'rock',
+};
+
+const TYPE_RESIST_BERRIES: Record<string, PokemonType> = {
+  'occa-berry': 'fire',
+  'passho-berry': 'water',
+  'wacan-berry': 'electric',
+  'rindo-berry': 'grass',
+  'yache-berry': 'ice',
+  'chople-berry': 'fighting',
+  'kebia-berry': 'poison',
+  'shuca-berry': 'ground',
+  'coba-berry': 'flying',
+  'payapa-berry': 'psychic',
+  'tanga-berry': 'bug',
+  'charti-berry': 'rock',
+  'kasib-berry': 'ghost',
+  'haban-berry': 'dragon',
+  'colbur-berry': 'dark',
+  'babiri-berry': 'steel',
+  'roseli-berry': 'fairy',
+  'chilan-berry': 'normal',
 };
 
 const PUNCH_MOVES = new Set([
@@ -174,6 +281,7 @@ const PUNCH_MOVES = new Set([
   'surging-strikes',
   'thunder-punch',
   'wicked-blow',
+  'headlong-rush',
 ]);
 
 const BITE_MOVES = new Set([
@@ -198,6 +306,24 @@ const PULSE_MOVES = new Set([
   'water-pulse',
 ]);
 
+const SOUND_MOVES = new Set([
+  'alluring-voice',
+  'boomburst',
+  'bug-buzz',
+  'clanging-scales',
+  'disarming-voice',
+  'echoed-voice',
+  'hyper-voice',
+  'overdrive',
+  'psychic-noise',
+  'relic-song',
+  'round',
+  'snarl',
+  'sparkling-aria',
+  'torch-song',
+  'uproar',
+]);
+
 const SLICING_MOVES = new Set([
   'aerial-ace',
   'air-cutter',
@@ -210,6 +336,7 @@ const SLICING_MOVES = new Set([
   'fury-cutter',
   'kowtow-cleave',
   'leaf-blade',
+  'mighty-cleave',
   'night-slash',
   'population-bomb',
   'psyblade',
@@ -221,6 +348,7 @@ const SLICING_MOVES = new Set([
   'slash',
   'solar-blade',
   'stone-axe',
+  'tachyon-cutter',
   'x-scissor',
 ]);
 
@@ -241,6 +369,63 @@ const RECOIL_MOVES = new Set([
   'wood-hammer',
 ]);
 
+const SPREAD_MOVES = new Set([
+  'acid',
+  'air-cutter',
+  'astral-barrage',
+  'bleakwind-storm',
+  'blizzard',
+  'boomburst',
+  'breaking-swipe',
+  'brutal-swing',
+  'bulldoze',
+  'clanging-scales',
+  'core-enforcer',
+  'dazzling-gleam',
+  'diamond-storm',
+  'discharge',
+  'dragon-energy',
+  'earthquake',
+  'electroweb',
+  'eruption',
+  'fiery-wrath',
+  'glacial-lance',
+  'heat-wave',
+  'hyper-voice',
+  'icy-wind',
+  'incinerate',
+  'land-s-wrath',
+  'lands-wrath',
+  'lava-plume',
+  'make-it-rain',
+  'matcha-gotcha',
+  'misty-explosion',
+  'mortal-spin',
+  'muddy-water',
+  'origin-pulse',
+  'overdrive',
+  'parabolic-charge',
+  'petal-blizzard',
+  'powder-snow',
+  'precipice-blades',
+  'razor-leaf',
+  'rock-slide',
+  'sandsear-storm',
+  'searing-shot',
+  'sludge-wave',
+  'snarl',
+  'sparkling-aria',
+  'springtide-storm',
+  'struggle-bug',
+  'surf',
+  'swift',
+  'thousand-arrows',
+  'thousand-waves',
+  'twister',
+  'water-spout',
+  'wildbolt-storm',
+]);
+
 const FIXED_MULTI_HITS: Record<string, { hits: number; alwaysCrit?: boolean }> = {
   'surging-strikes': { hits: 3, alwaysCrit: true },
   'wicked-blow': { hits: 1, alwaysCrit: true },
@@ -257,6 +442,7 @@ const FIXED_MULTI_HITS: Record<string, { hits: number; alwaysCrit?: boolean }> =
   bonemerang: { hits: 2 },
   'triple-axel': { hits: 3 },
   'triple-kick': { hits: 3 },
+  'triple-dive': { hits: 3 },
   'population-bomb': { hits: 10 },
 };
 
@@ -271,10 +457,37 @@ const VARIABLE_MULTI_HITS = new Set([
   'tail-slap',
   'arm-thrust',
   'fury-attack',
+  'fury-swipes',
+  'comet-punch',
+  'spike-cannon',
+  'barrage',
 ]);
 
 function normalizeSlug(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+export function isVariableMultiHitMove(moveSlug: string): boolean {
+  return VARIABLE_MULTI_HITS.has(normalizeSlug(moveSlug));
+}
+
+export function isSpreadMoveByDefault(
+  moveSlug: string,
+  options?: {
+    terrain?: BattleTerrain;
+    attackerGrounded?: boolean;
+    isTerastallized?: boolean;
+  }
+): boolean {
+  const slug = normalizeSlug(moveSlug);
+  if (SPREAD_MOVES.has(slug)) return true;
+  if (slug === 'expanding-force' && options?.terrain === 'psychic' && options?.attackerGrounded !== false) {
+    return true;
+  }
+  if (slug === 'tera-starstorm' && options?.isTerastallized) {
+    return true;
+  }
+  return false;
 }
 
 function clampStage(stage: number | undefined): number {
@@ -288,8 +501,32 @@ function applyStatStage(statValue: number, stage: number): number {
   return Math.floor((statValue * 2) / (2 - stage));
 }
 
-function isGrounded(combatant: DamageCombatantInput): boolean {
-  const types = combatant.types.map((t) => normalizeSlug(t));
+function getEffectiveTypes(combatant: DamageCombatantInput): PokemonType[] {
+  if (
+    combatant.isTerastallized &&
+    combatant.teraType &&
+    combatant.teraType !== 'stellar' &&
+    POKEMON_TYPES.includes(combatant.teraType)
+  ) {
+    return [combatant.teraType];
+  }
+  return combatant.types
+    .map((t) => normalizeSlug(t) as PokemonType)
+    .filter((t) => POKEMON_TYPES.includes(t));
+}
+
+function getOriginalTypes(combatant: DamageCombatantInput): PokemonType[] {
+  return combatant.types
+    .map((t) => normalizeSlug(t) as PokemonType)
+    .filter((t) => POKEMON_TYPES.includes(t));
+}
+
+function isGrounded(
+  combatant: DamageCombatantInput,
+  field?: Pick<DamageFieldConditions, 'gravity'>
+): boolean {
+  if (field?.gravity) return true;
+  const types = getEffectiveTypes(combatant);
   const ability = normalizeSlug(combatant.ability);
   const item = normalizeSlug(combatant.heldItem);
   if (item === 'iron-ball') return true;
@@ -299,17 +536,220 @@ function isGrounded(combatant: DamageCombatantInput): boolean {
   return true;
 }
 
+function getHighestStatKey(stats: BaseStats): Exclude<StatKey, 'hp'> {
+  const order: Exclude<StatKey, 'hp'>[] = [
+    'attack',
+    'defense',
+    'specialAttack',
+    'specialDefense',
+    'speed',
+  ];
+  let best: Exclude<StatKey, 'hp'> = 'attack';
+  for (const key of order) {
+    if (stats[key] > stats[best]) {
+      best = key;
+    }
+  }
+  return best;
+}
+
+function getCurrentHpFromPercent(maxHp: number, combatant: DamageCombatantInput): number {
+  if (typeof combatant.currentHpPercent === 'number' && !Number.isNaN(combatant.currentHpPercent)) {
+    const pct = Math.max(1, Math.min(100, combatant.currentHpPercent));
+    if (pct >= 100) return maxHp;
+    return Math.max(1, Math.min(maxHp, Math.round((maxHp * pct) / 100)));
+  }
+  if (combatant.isFullHp === false) {
+    return Math.max(1, maxHp - 1);
+  }
+  return maxHp;
+}
+
+function getWeightPower(weightKg: number): number {
+  if (weightKg >= 200) return 120;
+  if (weightKg >= 100) return 100;
+  if (weightKg >= 50) return 80;
+  if (weightKg >= 25) return 60;
+  if (weightKg >= 10) return 40;
+  return 20;
+}
+
+function getRelativeWeightPower(attackerKg: number, defenderKg: number): number {
+  const ratio = attackerKg / Math.max(0.1, defenderKg);
+  if (ratio >= 5) return 120;
+  if (ratio >= 4) return 100;
+  if (ratio >= 3) return 80;
+  if (ratio >= 2) return 60;
+  return 40;
+}
+
+export function calculateEffectiveSpeed(
+  combatant: DamageCombatantInput,
+  field: Pick<DamageFieldConditions, 'weather' | 'terrain'>,
+  side?: Partial<DamageSideConditions>
+): EffectiveSpeedResult {
+  const stats = calculateFinalStats({
+    pokemonId: combatant.pokemonId,
+    baseStats: combatant.baseStats,
+    evs: combatant.evs,
+    ivs: combatant.ivs,
+    nature: combatant.nature,
+    level: combatant.level,
+  });
+
+  const ability = normalizeSlug(combatant.ability);
+  const item = normalizeSlug(combatant.heldItem);
+  const status = combatant.status ?? 'none';
+  const stage = clampStage(combatant.statStages?.speed);
+  const modifiers: string[] = [];
+
+  let speed = applyStatStage(stats.speed, stage);
+  if (stage !== 0) {
+    modifiers.push(`Stage ${stage > 0 ? `+${stage}` : stage}`);
+  }
+
+  // Weather & Terrain speed doublers
+  if (ability === 'swift-swim' && field.weather === 'rain') {
+    speed *= 2;
+    modifiers.push('Swift Swim (2x)');
+  } else if (ability === 'chlorophyll' && field.weather === 'sun') {
+    speed *= 2;
+    modifiers.push('Chlorophyll (2x)');
+  } else if (ability === 'sand-rush' && field.weather === 'sand') {
+    speed *= 2;
+    modifiers.push('Sand Rush (2x)');
+  } else if (ability === 'slush-rush' && field.weather === 'snow') {
+    speed *= 2;
+    modifiers.push('Slush Rush (2x)');
+  } else if (ability === 'surge-surfer' && field.terrain === 'electric') {
+    speed *= 2;
+    modifiers.push('Surge Surfer (2x)');
+  }
+
+  // Protosynthesis / Quark Drive Speed boost (1.5x)
+  const protoActive =
+    ability === 'protosynthesis' && (item === 'booster-energy' || field.weather === 'sun');
+  const quarkActive =
+    ability === 'quark-drive' && (item === 'booster-energy' || field.terrain === 'electric');
+  if ((protoActive || quarkActive) && getHighestStatKey(stats) === 'speed') {
+    speed = Math.floor(speed * 1.5);
+    modifiers.push(protoActive ? 'Protosynthesis Spe (1,5x)' : 'Quark Drive Spe (1,5x)');
+  }
+
+  if (ability === 'quick-feet' && status !== 'none') {
+    speed = Math.floor(speed * 1.5);
+    modifiers.push('Quick Feet (1,5x)');
+  }
+
+  // Items
+  if (item === 'choice-scarf') {
+    speed = Math.floor(speed * 1.5);
+    modifiers.push('Choice Scarf (1,5x)');
+  } else if (item === 'iron-ball' || item === 'macho-brace' || item.startsWith('power-')) {
+    speed = Math.floor(speed * 0.5);
+    modifiers.push('Item reduz Spe (0,5x)');
+  }
+
+  // Tailwind
+  if (side?.tailwind) {
+    speed *= 2;
+    modifiers.push('Tailwind (2x)');
+  }
+
+  // Paralysis (0.5x unless Quick Feet)
+  if (status === 'paralysis' && ability !== 'quick-feet') {
+    speed = Math.floor(speed * 0.5);
+    modifiers.push('Paralisia (0,5x)');
+  }
+
+  return {
+    rawSpeed: stats.speed,
+    effectiveSpeed: Math.max(1, speed),
+    modifiers,
+  };
+}
+
+export function compareMatchupSpeed(params: {
+  p1: DamageCombatantInput;
+  p2: DamageCombatantInput;
+  field: Pick<DamageFieldConditions, 'weather' | 'terrain' | 'trickRoom'>;
+  p1Side?: Partial<DamageSideConditions>;
+  p2Side?: Partial<DamageSideConditions>;
+}): SpeedComparisonResult {
+  const p1 = calculateEffectiveSpeed(params.p1, params.field, params.p1Side);
+  const p2 = calculateEffectiveSpeed(params.p2, params.field, params.p2Side);
+  const trickRoomActive = Boolean(params.field.trickRoom);
+
+  let firstMover: 'p1' | 'p2' | 'tie' = 'tie';
+  if (p1.effectiveSpeed !== p2.effectiveSpeed) {
+    if (trickRoomActive) {
+      firstMover = p1.effectiveSpeed < p2.effectiveSpeed ? 'p1' : 'p2';
+    } else {
+      firstMover = p1.effectiveSpeed > p2.effectiveSpeed ? 'p1' : 'p2';
+    }
+  }
+
+  const verdictLabel =
+    firstMover === 'tie'
+      ? 'Empate de velocidade (Speed Tie)'
+      : firstMover === 'p1'
+        ? `${params.p1.speciesName} age primeiro${trickRoomActive ? ' (Trick Room)' : ''}`
+        : `${params.p2.speciesName} age primeiro${trickRoomActive ? ' (Trick Room)' : ''}`;
+
+  return {
+    p1,
+    p2,
+    firstMover,
+    trickRoomActive,
+    verdictLabel,
+  };
+}
+
+export function calculateHazardDamage(
+  defender: DamageCombatantInput,
+  defenderMaxHp: number,
+  defenderSide?: Partial<DamageSideConditions>,
+  field?: Pick<DamageFieldConditions, 'gravity'>
+): { totalDamage: number; reasons: string[] } {
+  const item = normalizeSlug(defender.heldItem);
+  const ability = normalizeSlug(defender.ability);
+  if (item === 'heavy-duty-boots' || ability === 'magic-guard') {
+    return { totalDamage: 0, reasons: [] };
+  }
+
+  let totalDamage = 0;
+  const reasons: string[] = [];
+
+  if (defenderSide?.stealthRock) {
+    const defTypes = getEffectiveTypes(defender);
+    let rockMult = 1;
+    for (const t of defTypes) {
+      rockMult *= TYPE_EFFECTIVENESS_TABLE.rock?.[t] ?? 1;
+    }
+    const srDmg = Math.max(1, Math.floor((defenderMaxHp * rockMult) / 8));
+    totalDamage += srDmg;
+    reasons.push(`Stealth Rock (-${Math.round((srDmg / defenderMaxHp) * 1000) / 10}%)`);
+  }
+
+  const spikes = defenderSide?.spikes ?? 0;
+  if (spikes > 0 && isGrounded(defender, field)) {
+    const divisor = spikes === 1 ? 8 : spikes === 2 ? 6 : 4;
+    const spDmg = Math.max(1, Math.floor(defenderMaxHp / divisor));
+    totalDamage += spDmg;
+    reasons.push(`Spikes ${spikes}x (-${Math.round((spDmg / defenderMaxHp) * 1000) / 10}%)`);
+  }
+
+  return { totalDamage, reasons };
+}
+
 function getMoveEffectiveness(
   moveSlug: string,
   moveType: PokemonType,
-  defenderTypes: string[],
+  defenderTypes: PokemonType[],
   defenderAbility: string,
-  attackerAbility: string
+  attackerAbility: string,
+  gravityActive: boolean
 ): { multiplier: number; immunityReason?: string } {
-  const normalizedDefTypes = defenderTypes
-    .map((t) => normalizeSlug(t) as PokemonType)
-    .filter((t) => POKEMON_TYPES.includes(t));
-
   const ignoresDefenderAbility =
     attackerAbility === 'mold-breaker' ||
     attackerAbility === 'teravolt' ||
@@ -319,10 +759,16 @@ function getMoveEffectiveness(
     moveSlug === 'photon-geyser';
 
   if (!ignoresDefenderAbility) {
-    if (moveType === 'ground' && (defenderAbility === 'levitate' || defenderAbility === 'earth-eater')) {
+    if (
+      moveType === 'ground' &&
+      ((defenderAbility === 'levitate' && !gravityActive) || defenderAbility === 'earth-eater')
+    ) {
       return { multiplier: 0, immunityReason: defenderAbility };
     }
-    if (moveType === 'fire' && (defenderAbility === 'flash-fire' || defenderAbility === 'well-baked-body')) {
+    if (
+      moveType === 'fire' &&
+      (defenderAbility === 'flash-fire' || defenderAbility === 'well-baked-body')
+    ) {
       return { multiplier: 0, immunityReason: defenderAbility };
     }
     if (
@@ -344,15 +790,24 @@ function getMoveEffectiveness(
     if (moveType === 'grass' && defenderAbility === 'sap-sipper') {
       return { multiplier: 0, immunityReason: defenderAbility };
     }
+    if (SOUND_MOVES.has(moveSlug) && defenderAbility === 'soundproof') {
+      return { multiplier: 0, immunityReason: 'soundproof' };
+    }
   }
 
+  const scrappyActive = attackerAbility === 'scrappy' || attackerAbility === 'minds-eye';
+
   let multiplier = 1;
-  for (const defType of normalizedDefTypes) {
+  for (const defType of defenderTypes) {
     if (moveSlug === 'freeze-dry' && defType === 'water') {
       multiplier *= 2;
       continue;
     }
-    if (moveSlug === 'thousand-arrows' && defType === 'flying') {
+    if ((moveSlug === 'thousand-arrows' || gravityActive) && moveType === 'ground' && defType === 'flying') {
+      multiplier *= 1;
+      continue;
+    }
+    if (scrappyActive && defType === 'ghost' && (moveType === 'normal' || moveType === 'fighting')) {
       multiplier *= 1;
       continue;
     }
@@ -371,30 +826,85 @@ function getMoveEffectiveness(
   return { multiplier };
 }
 
-function getHighestStatKey(stats: BaseStats): Exclude<StatKey, 'hp'> {
-  const order: Exclude<StatKey, 'hp'>[] = [
-    'attack',
-    'defense',
-    'specialAttack',
-    'specialDefense',
-    'speed',
-  ];
-  let best: Exclude<StatKey, 'hp'> = 'attack';
-  for (const key of order) {
-    if (stats[key] > stats[best]) {
-      best = key;
+function getEndOfTurnNetRecovery(params: {
+  defender: DamageCombatantInput;
+  defenderMaxHp: number;
+  defenderEffectiveTypes: PokemonType[];
+  field: DamageFieldConditions;
+}): { netPerTurn: number; hasSitrus: boolean; notes: string[] } {
+  const { defender, defenderMaxHp, defenderEffectiveTypes, field } = params;
+  const ability = normalizeSlug(defender.ability);
+  const item = normalizeSlug(defender.heldItem);
+  const status = defender.status ?? 'none';
+
+  let netPerTurn = 0;
+  const notes: string[] = [];
+
+  if (item === 'leftovers') {
+    netPerTurn += Math.max(1, Math.floor(defenderMaxHp / 16));
+    notes.push('Leftovers');
+  } else if (item === 'black-sludge') {
+    if (defenderEffectiveTypes.includes('poison')) {
+      netPerTurn += Math.max(1, Math.floor(defenderMaxHp / 16));
+      notes.push('Black Sludge');
+    } else if (ability !== 'magic-guard') {
+      netPerTurn -= Math.max(1, Math.floor(defenderMaxHp / 8));
     }
   }
-  return best;
+
+  if (field.terrain === 'grassy' && isGrounded(defender, field)) {
+    netPerTurn += Math.max(1, Math.floor(defenderMaxHp / 16));
+    notes.push('Grassy Terrain');
+  }
+
+  if (ability === 'poison-heal' && (status === 'poison' || status === 'badly-poisoned')) {
+    netPerTurn += Math.max(1, Math.floor(defenderMaxHp / 8));
+    notes.push('Poison Heal');
+  } else if (ability !== 'magic-guard') {
+    if (status === 'burn') {
+      netPerTurn -= Math.max(1, Math.floor(defenderMaxHp / 16));
+      notes.push('dano de Burn');
+    } else if (status === 'poison') {
+      netPerTurn -= Math.max(1, Math.floor(defenderMaxHp / 8));
+      notes.push('dano de Poison');
+    }
+    if (
+      field.weather === 'sand' &&
+      !defenderEffectiveTypes.includes('rock') &&
+      !defenderEffectiveTypes.includes('ground') &&
+      !defenderEffectiveTypes.includes('steel') &&
+      ability !== 'overcoat' &&
+      ability !== 'sand-force' &&
+      ability !== 'sand-rush' &&
+      ability !== 'sand-veil' &&
+      item !== 'safety-goggles'
+    ) {
+      netPerTurn -= Math.max(1, Math.floor(defenderMaxHp / 16));
+      notes.push('dano de Sandstorm');
+    }
+  }
+
+  const hasSitrus = item === 'sitrus-berry';
+  if (hasSitrus) notes.push('Sitrus Berry');
+
+  return { netPerTurn, hasSitrus, notes };
 }
 
-function computeKoProbability(rolls: number[], targetHp: number): {
+function simulateMultiHitKo(params: {
+  rolls: number[];
+  startHp: number;
+  maxHp: number;
+  netPerTurn: number;
+  hasSitrus: boolean;
+  contextSuffix: string;
+}): {
   koHits: number | null;
   koChancePercent: number;
   koVerdict: string;
 } {
+  const { rolls, startHp, maxHp, netPerTurn, hasSitrus, contextSuffix } = params;
   const maxRoll = Math.max(...rolls);
-  if (maxRoll <= 0 || targetHp <= 0) {
+  if (maxRoll <= 0 || startHp <= 0) {
     return {
       koHits: null,
       koChancePercent: 0,
@@ -402,8 +912,12 @@ function computeKoProbability(rolls: number[], targetHp: number): {
     };
   }
 
+  const suffix = contextSuffix ? ` (${contextSuffix})` : '';
   const totalRolls = rolls.length;
-  const oneHitKOs = rolls.filter((d) => d >= targetHp).length;
+  const sitrusHeal = Math.max(1, Math.floor(maxHp / 4));
+
+  // 1HKO check (before end-of-turn recovery)
+  const oneHitKOs = rolls.filter((d) => d >= startHp).length;
   if (oneHitKOs > 0) {
     const pct = Math.round((oneHitKOs / totalRolls) * 1000) / 10;
     return {
@@ -411,15 +925,29 @@ function computeKoProbability(rolls: number[], targetHp: number): {
       koChancePercent: pct,
       koVerdict:
         oneHitKOs === totalRolls
-          ? 'OHKO garantido (100%)'
-          : `Chance de OHKO (${pct}%)`,
+          ? `OHKO garantido (100%)${suffix}`
+          : `Chance de OHKO (${pct}%)${suffix}`,
     };
   }
 
+  const stepTurn = (hp: number, dmg: number, sitrusAvailable: boolean): { nextHp: number; nextSitrus: boolean } => {
+    let rem = hp - dmg;
+    if (rem <= 0) return { nextHp: 0, nextSitrus: sitrusAvailable };
+    let nextSitrus = sitrusAvailable;
+    if (nextSitrus && rem <= Math.floor(maxHp / 2)) {
+      rem = Math.min(maxHp, rem + sitrusHeal);
+      nextSitrus = false;
+    }
+    rem = Math.min(maxHp, rem + netPerTurn);
+    return { nextHp: rem, nextSitrus };
+  };
+
+  // 2HKO check
   let twoHitKOs = 0;
   for (const r1 of rolls) {
+    const after1 = stepTurn(startHp, r1, hasSitrus);
     for (const r2 of rolls) {
-      if (r1 + r2 >= targetHp) twoHitKOs++;
+      if (after1.nextHp - r2 <= 0) twoHitKOs++;
     }
   }
   if (twoHitKOs > 0) {
@@ -430,16 +958,19 @@ function computeKoProbability(rolls: number[], targetHp: number): {
       koChancePercent: pct,
       koVerdict:
         twoHitKOs === total2
-          ? '2HKO garantido (100%)'
-          : `Chance de 2HKO (${pct}%)`,
+          ? `2HKO garantido (100%)${suffix}`
+          : `Chance de 2HKO (${pct}%)${suffix}`,
     };
   }
 
+  // 3HKO check
   let threeHitKOs = 0;
   for (const r1 of rolls) {
+    const after1 = stepTurn(startHp, r1, hasSitrus);
     for (const r2 of rolls) {
+      const after2 = stepTurn(after1.nextHp, r2, after1.nextSitrus);
       for (const r3 of rolls) {
-        if (r1 + r2 + r3 >= targetHp) threeHitKOs++;
+        if (after2.nextHp - r3 <= 0) threeHitKOs++;
       }
     }
   }
@@ -451,18 +982,30 @@ function computeKoProbability(rolls: number[], targetHp: number): {
       koChancePercent: pct,
       koVerdict:
         threeHitKOs === total3
-          ? '3HKO garantido (100%)'
-          : `Chance de 3HKO (${pct}%)`,
+          ? `3HKO garantido (100%)${suffix}`
+          : `Chance de 3HKO (${pct}%)${suffix}`,
     };
   }
 
+  const effectiveMaxPerTurn = maxRoll - netPerTurn;
+  if (effectiveMaxPerTurn <= 0) {
+    return {
+      koHits: null,
+      koChancePercent: 0,
+      koVerdict: `Recuperação supera o dano${suffix}`,
+    };
+  }
   const minRoll = Math.min(...rolls);
-  const minHits = Math.ceil(targetHp / maxRoll);
-  const maxHits = Math.ceil(targetHp / Math.max(1, minRoll));
+  const effectiveMinPerTurn = Math.max(1, minRoll - netPerTurn);
+  const minHits = Math.max(4, Math.ceil(startHp / effectiveMaxPerTurn));
+  const maxHits = Math.max(minHits, Math.ceil(startHp / effectiveMinPerTurn));
   return {
     koHits: minHits,
     koChancePercent: 0,
-    koVerdict: minHits === maxHits ? `${minHits}HKO garantido` : `${minHits}-${maxHits}HKO`,
+    koVerdict:
+      minHits === maxHits
+        ? `${minHits}HKO garantido${suffix}`
+        : `${minHits}-${maxHits}HKO${suffix}`,
   };
 }
 
@@ -491,8 +1034,9 @@ export function calculateBattleDamage(params: {
   defender: DamageCombatantInput;
   move: MoveDetail;
   field: DamageFieldConditions;
+  moveOverrides?: DamageMoveOverrides;
 }): DamageCalculationResult {
-  const { attacker, defender, move, field } = params;
+  const { attacker, defender, move, field, moveOverrides } = params;
 
   const moveSlug = normalizeSlug(move.name);
   const attackerAbility = normalizeSlug(attacker.ability);
@@ -500,6 +1044,18 @@ export function calculateBattleDamage(params: {
   const attackerItem = normalizeSlug(attacker.heldItem);
   const defenderItem = normalizeSlug(defender.heldItem);
   const attackerStatus = attacker.status ?? 'none';
+
+  const attackerSide: DamageSideConditions = {
+    ...DEFAULT_SIDE_CONDITIONS,
+    ...field.attackerSide,
+  };
+  const defenderSide: DamageSideConditions = {
+    ...DEFAULT_SIDE_CONDITIONS,
+    reflect: field.defenderSide?.reflect ?? field.reflect,
+    lightScreen: field.defenderSide?.lightScreen ?? field.lightScreen,
+    auroraVeil: field.defenderSide?.auroraVeil ?? field.auroraVeil,
+    ...field.defenderSide,
+  };
 
   const attackerStats = calculateFinalStats({
     pokemonId: attacker.pokemonId,
@@ -519,7 +1075,30 @@ export function calculateBattleDamage(params: {
     level: defender.level,
   });
 
-  if (move.damageClass === 'status' || !move.power || move.power <= 0) {
+  const attackerCurrentHp = getCurrentHpFromPercent(attackerStats.hp, attacker);
+  const defenderCurrentHp = getCurrentHpFromPercent(defenderStats.hp, defender);
+  const { totalDamage: hazardDamage, reasons: hazardReasons } = calculateHazardDamage(
+    defender,
+    defenderStats.hp,
+    defenderSide,
+    field
+  );
+  const defenderEffectiveStartHp = Math.max(1, defenderCurrentHp - hazardDamage);
+  const isVariableMultiHit = VARIABLE_MULTI_HITS.has(moveSlug);
+
+  // Special variable-BP moves that PokeAPI lists with power === null or 0
+  const isWeightMove =
+    moveSlug === 'low-kick' ||
+    moveSlug === 'grass-knot' ||
+    moveSlug === 'heavy-slam' ||
+    moveSlug === 'heat-crash';
+  const isSpeedMove = moveSlug === 'gyro-ball' || moveSlug === 'electro-ball';
+  const isHpScalingMove =
+    moveSlug === 'eruption' || moveSlug === 'water-spout' || moveSlug === 'dragon-energy';
+  const isLowHpScalingMove = moveSlug === 'reversal' || moveSlug === 'flail';
+  const hasDynamicPower = isWeightMove || isSpeedMove || isHpScalingMove || isLowHpScalingMove;
+
+  if (move.damageClass === 'status' || (!hasDynamicPower && (!move.power || move.power <= 0))) {
     return {
       moveName: move.name,
       moveType: move.type,
@@ -529,10 +1108,20 @@ export function calculateBattleDamage(params: {
       minDamage: 0,
       maxDamage: 0,
       defenderMaxHp: defenderStats.hp,
+      defenderCurrentHp,
+      hazardDamage,
+      minRemainingHp: defenderEffectiveStartHp,
+      maxRemainingHp: defenderEffectiveStartHp,
+      minRemainingPercent: Math.round((defenderEffectiveStartHp / defenderStats.hp) * 1000) / 10,
+      maxRemainingPercent: Math.round((defenderEffectiveStartHp / defenderStats.hp) * 1000) / 10,
       minPercent: 0,
       maxPercent: 0,
       typeEffectiveness: 1,
       hits: 1,
+      isSpreadApplied: false,
+      isCriticalApplied: false,
+      isVariableMultiHit: false,
+      focusSashNote: null,
       koVerdict: 'Golpe de Status (0%)',
       koHits: null,
       koChancePercent: 0,
@@ -547,32 +1136,80 @@ export function calculateBattleDamage(params: {
     moveType = 'normal';
   }
 
+  let effectiveDamageClass: 'physical' | 'special' =
+    move.damageClass === 'physical' ? 'physical' : 'special';
+
+  // Weather Ball & Terrain Pulse dynamic typing
+  if (moveSlug === 'weather-ball' && field.weather !== 'none') {
+    if (field.weather === 'sun') moveType = 'fire';
+    else if (field.weather === 'rain') moveType = 'water';
+    else if (field.weather === 'sand') moveType = 'rock';
+    else if (field.weather === 'snow') moveType = 'ice';
+    appliedModifiers.push(`Weather Ball (${moveType}, 100 BP)`);
+  } else if (moveSlug === 'terrain-pulse' && field.terrain !== 'none' && isGrounded(attacker, field)) {
+    if (field.terrain === 'electric') moveType = 'electric';
+    else if (field.terrain === 'grassy') moveType = 'grass';
+    else if (field.terrain === 'psychic') moveType = 'psychic';
+    else if (field.terrain === 'misty') moveType = 'fairy';
+    appliedModifiers.push(`Terrain Pulse (${moveType}, 100 BP)`);
+  } else if (moveSlug === 'ivy-cudgel') {
+    if (attackerItem === 'wellspring-mask') moveType = 'water';
+    else if (attackerItem === 'hearthflame-mask') moveType = 'fire';
+    else if (attackerItem === 'cornerstone-mask') moveType = 'rock';
+  }
+
+  // Tera Blast typing & Physical/Special shift
+  const isTeraActive = Boolean(attacker.isTerastallized && attacker.teraType);
+  if (moveSlug === 'tera-blast' && isTeraActive && attacker.teraType) {
+    if (attacker.teraType !== 'stellar') {
+      moveType = attacker.teraType;
+    }
+    const atkCheck = applyStatStage(attackerStats.attack, clampStage(attacker.statStages?.attack));
+    const spaCheck = applyStatStage(
+      attackerStats.specialAttack,
+      clampStage(attacker.statStages?.specialAttack)
+    );
+    if (atkCheck > spaCheck) {
+      effectiveDamageClass = 'physical';
+      appliedModifiers.push('Tera Blast Físico');
+    }
+    appliedModifiers.push(`Tera Blast (${attacker.teraType})`);
+  }
+
   // Conversões de tipo por habilidade
+  let ateBoostApplied = false;
   if (moveType === 'normal') {
     if (attackerAbility === 'pixilate') {
       moveType = 'fairy';
+      ateBoostApplied = true;
       appliedModifiers.push('Pixilate (1,2x)');
     } else if (attackerAbility === 'aerilate') {
       moveType = 'flying';
+      ateBoostApplied = true;
       appliedModifiers.push('Aerilate (1,2x)');
     } else if (attackerAbility === 'refrigerate') {
       moveType = 'ice';
+      ateBoostApplied = true;
       appliedModifiers.push('Refrigerate (1,2x)');
     } else if (attackerAbility === 'galvanize') {
       moveType = 'electric';
+      ateBoostApplied = true;
       appliedModifiers.push('Galvanize (1,2x)');
     }
   } else if (attackerAbility === 'normalize') {
     moveType = 'normal';
+    ateBoostApplied = true;
     appliedModifiers.push('Normalize (1,2x)');
   }
 
+  const defenderEffectiveTypes = getEffectiveTypes(defender);
   const { multiplier: typeEffectiveness, immunityReason } = getMoveEffectiveness(
     moveSlug,
     moveType,
-    defender.types,
+    defenderEffectiveTypes,
     defenderAbility,
-    attackerAbility
+    attackerAbility,
+    Boolean(field.gravity)
   );
 
   if (typeEffectiveness === 0) {
@@ -580,16 +1217,26 @@ export function calculateBattleDamage(params: {
     return {
       moveName: move.name,
       moveType,
-      damageClass: move.damageClass,
-      effectivePower: move.power,
+      damageClass: effectiveDamageClass,
+      effectivePower: move.power ?? 0,
       rolls: Array(16).fill(0),
       minDamage: 0,
       maxDamage: 0,
       defenderMaxHp: defenderStats.hp,
+      defenderCurrentHp,
+      hazardDamage,
+      minRemainingHp: defenderEffectiveStartHp,
+      maxRemainingHp: defenderEffectiveStartHp,
+      minRemainingPercent: Math.round((defenderEffectiveStartHp / defenderStats.hp) * 1000) / 10,
+      maxRemainingPercent: Math.round((defenderEffectiveStartHp / defenderStats.hp) * 1000) / 10,
       minPercent: 0,
       maxPercent: 0,
       typeEffectiveness: 0,
       hits: 1,
+      isSpreadApplied: false,
+      isCriticalApplied: false,
+      isVariableMultiHit,
+      focusSashNote: null,
       koVerdict: 'Imune (0%)',
       koHits: null,
       koChancePercent: 0,
@@ -598,8 +1245,46 @@ export function calculateBattleDamage(params: {
     };
   }
 
-  // Poder Base Efetivo
-  let effectivePower = move.power;
+  // Poder Base Efetivo (inclui golpes dinâmicos por peso, velocidade e HP)
+  let effectivePower = move.power ?? 60;
+  if (moveSlug === 'low-kick' || moveSlug === 'grass-knot') {
+    const targetKg = defender.weightKg ?? 60;
+    effectivePower = getWeightPower(targetKg);
+    appliedModifiers.push(`Peso alvo ${targetKg}kg (${effectivePower} BP)`);
+  } else if (moveSlug === 'heavy-slam' || moveSlug === 'heat-crash') {
+    const atkKg = attacker.weightKg ?? 100;
+    const defKg = defender.weightKg ?? 50;
+    effectivePower = getRelativeWeightPower(atkKg, defKg);
+    appliedModifiers.push(`Razão de peso (${effectivePower} BP)`);
+  } else if (moveSlug === 'gyro-ball') {
+    const atkSpe = calculateEffectiveSpeed(attacker, field, attackerSide).effectiveSpeed;
+    const defSpe = calculateEffectiveSpeed(defender, field, defenderSide).effectiveSpeed;
+    effectivePower = Math.min(150, Math.floor((25 * defSpe) / Math.max(1, atkSpe)) + 1);
+    appliedModifiers.push(`Gyro Ball (${effectivePower} BP)`);
+  } else if (moveSlug === 'electro-ball') {
+    const atkSpe = calculateEffectiveSpeed(attacker, field, attackerSide).effectiveSpeed;
+    const defSpe = calculateEffectiveSpeed(defender, field, defenderSide).effectiveSpeed;
+    const ratio = atkSpe / Math.max(1, defSpe);
+    effectivePower = ratio >= 4 ? 150 : ratio >= 3 ? 120 : ratio >= 2 ? 80 : ratio >= 1 ? 60 : 40;
+    appliedModifiers.push(`Electro Ball (${effectivePower} BP)`);
+  } else if (isHpScalingMove) {
+    effectivePower = Math.max(1, Math.floor((150 * attackerCurrentHp) / attackerStats.hp));
+    if (attackerCurrentHp < attackerStats.hp) {
+      appliedModifiers.push(`HP atual (${effectivePower} BP)`);
+    }
+  } else if (isLowHpScalingMove) {
+    const ratio = Math.floor((48 * attackerCurrentHp) / attackerStats.hp);
+    effectivePower =
+      ratio <= 1 ? 200 : ratio <= 4 ? 150 : ratio <= 9 ? 100 : ratio <= 16 ? 80 : ratio <= 32 ? 40 : 20;
+    appliedModifiers.push(`HP baixo (${effectivePower} BP)`);
+  } else if (moveSlug === 'weather-ball' && field.weather !== 'none') {
+    effectivePower = 100;
+  } else if (moveSlug === 'terrain-pulse' && field.terrain !== 'none' && isGrounded(attacker, field)) {
+    effectivePower = 100;
+  } else if (moveSlug === 'tera-blast' && isTeraActive && attacker.teraType === 'stellar') {
+    effectivePower = 100;
+  }
+
   if (moveSlug === 'facade' && attackerStatus !== 'none') {
     effectivePower *= 2;
     appliedModifiers.push('Facade dobrado (140 BP)');
@@ -609,12 +1294,23 @@ export function calculateBattleDamage(params: {
   } else if (moveSlug === 'acrobatics' && !attackerItem) {
     effectivePower *= 2;
     appliedModifiers.push('Acrobatics sem item (110 BP)');
+  } else if (
+    (moveSlug === 'solar-beam' || moveSlug === 'solar-blade') &&
+    (field.weather === 'rain' || field.weather === 'sand' || field.weather === 'snow')
+  ) {
+    effectivePower = Math.floor(effectivePower * 0.5);
+    appliedModifiers.push('Solar enfraquecido pelo clima (0,5x)');
+  } else if (moveSlug === 'stored-power' || moveSlug === 'power-trip') {
+    const stages = attacker.statStages ?? {};
+    const positiveSum = Object.values(stages).reduce(
+      (sum, s) => sum + (typeof s === 'number' && s > 0 ? s : 0),
+      0
+    );
+    effectivePower = 20 + positiveSum * 20;
+    if (positiveSum > 0) appliedModifiers.push(`Boosts +${positiveSum} (${effectivePower} BP)`);
   }
 
-  if (
-    ['pixilate', 'aerilate', 'refrigerate', 'galvanize', 'normalize'].includes(attackerAbility) &&
-    normalizeSlug(move.type) === 'normal'
-  ) {
+  if (ateBoostApplied) {
     effectivePower = Math.floor(effectivePower * 1.2);
   }
 
@@ -642,7 +1338,11 @@ export function calculateBattleDamage(params: {
     effectivePower = Math.floor(effectivePower * 1.2);
     appliedModifiers.push('Reckless (1,2x)');
   }
-  if (attackerAbility === 'tough-claws' && move.damageClass === 'physical') {
+  if (attackerAbility === 'punk-rock' && SOUND_MOVES.has(moveSlug)) {
+    effectivePower = Math.floor(effectivePower * 1.3);
+    appliedModifiers.push('Punk Rock (1,3x)');
+  }
+  if (attackerAbility === 'tough-claws' && effectiveDamageClass === 'physical') {
     effectivePower = Math.floor(effectivePower * 1.3);
     appliedModifiers.push('Tough Claws (1,3x)');
   }
@@ -650,61 +1350,128 @@ export function calculateBattleDamage(params: {
     effectivePower = Math.floor(effectivePower * 1.3);
     appliedModifiers.push('Sheer Force (1,3x)');
   }
-
-  // Terrenos que alteram o poder do golpe
-  const attackerGrounded = isGrounded(attacker);
-  const defenderGrounded = isGrounded(defender);
-  if (field.terrain === 'electric' && attackerGrounded && moveType === 'electric') {
-    effectivePower = Math.floor(effectivePower * 1.3);
-    appliedModifiers.push('Electric Terrain (1,3x)');
-  } else if (field.terrain === 'grassy' && attackerGrounded && moveType === 'grass') {
-    effectivePower = Math.floor(effectivePower * 1.3);
-    appliedModifiers.push('Grassy Terrain (1,3x)');
-  } else if (field.terrain === 'psychic' && attackerGrounded && moveType === 'psychic') {
-    effectivePower = Math.floor(effectivePower * 1.3);
-    appliedModifiers.push('Psychic Terrain (1,3x)');
-  } else if (
-    field.terrain === 'grassy' &&
-    defenderGrounded &&
-    ['earthquake', 'bulldoze', 'magnitude'].includes(moveSlug)
+  if (
+    attackerAbility === 'sand-force' &&
+    field.weather === 'sand' &&
+    (moveType === 'rock' || moveType === 'ground' || moveType === 'steel')
   ) {
-    effectivePower = Math.floor(effectivePower * 0.5);
-    appliedModifiers.push('Grassy Terrain (0,5x)');
-  } else if (field.terrain === 'misty' && defenderGrounded && moveType === 'dragon') {
-    effectivePower = Math.floor(effectivePower * 0.5);
-    appliedModifiers.push('Misty Terrain (0,5x)');
+    effectivePower = Math.floor(effectivePower * 1.3);
+    appliedModifiers.push('Sand Force (1,3x)');
+  }
+  if (attackerAbility === 'supreme-overlord' && (attacker.alliesFainted ?? 0) > 0) {
+    const fainted = Math.min(5, Math.max(0, attacker.alliesFainted ?? 0));
+    effectivePower = Math.floor(effectivePower * (1 + fainted * 0.1));
+    appliedModifiers.push(`Supreme Overlord (${fainted} aliados)`);
+  }
+
+  // Side ally offensive boosts (Helping Hand, Battery, Power Spot, Steely Spirit)
+  if (attackerSide.helpingHand) {
+    effectivePower = Math.floor(effectivePower * 1.5);
+    appliedModifiers.push('Helping Hand (1,5x)');
+  }
+  if (attackerSide.battery && effectiveDamageClass === 'special') {
+    effectivePower = Math.floor(effectivePower * 1.3);
+    appliedModifiers.push('Battery (1,3x)');
+  }
+  if (attackerSide.powerSpot) {
+    effectivePower = Math.floor(effectivePower * 1.3);
+    appliedModifiers.push('Power Spot (1,3x)');
+  }
+  if (attackerSide.steelySpirit && moveType === 'steel') {
+    effectivePower = Math.floor(effectivePower * 1.5);
+    appliedModifiers.push('Steely Spirit (1,5x)');
+  }
+
+  // Terrenos que alteram o poder do golpe + signature terrain moves
+  const attackerGrounded = isGrounded(attacker, field);
+  const defenderGrounded = isGrounded(defender, field);
+  if (field.terrain === 'electric') {
+    if (moveSlug === 'rising-voltage' && defenderGrounded) {
+      effectivePower *= 2;
+      appliedModifiers.push('Rising Voltage (2,0x)');
+    } else if (moveSlug === 'psyblade') {
+      effectivePower = Math.floor(effectivePower * 1.5);
+      appliedModifiers.push('Psyblade Electric Terrain (1,5x)');
+    }
+    if (attackerGrounded && moveType === 'electric') {
+      effectivePower = Math.floor(effectivePower * 1.3);
+      appliedModifiers.push('Electric Terrain (1,3x)');
+    }
+  } else if (field.terrain === 'grassy') {
+    if (attackerGrounded && moveType === 'grass') {
+      effectivePower = Math.floor(effectivePower * 1.3);
+      appliedModifiers.push('Grassy Terrain (1,3x)');
+    } else if (defenderGrounded && ['earthquake', 'bulldoze', 'magnitude'].includes(moveSlug)) {
+      effectivePower = Math.floor(effectivePower * 0.5);
+      appliedModifiers.push('Grassy Terrain (0,5x)');
+    }
+  } else if (field.terrain === 'psychic') {
+    if (moveSlug === 'expanding-force' && attackerGrounded) {
+      effectivePower = Math.floor(effectivePower * 1.5);
+      appliedModifiers.push('Expanding Force (1,5x)');
+    }
+    if (attackerGrounded && moveType === 'psychic') {
+      effectivePower = Math.floor(effectivePower * 1.3);
+      appliedModifiers.push('Psychic Terrain (1,3x)');
+    }
+  } else if (field.terrain === 'misty') {
+    if (moveSlug === 'misty-explosion' && attackerGrounded) {
+      effectivePower = Math.floor(effectivePower * 1.5);
+      appliedModifiers.push('Misty Explosion (1,5x)');
+    }
+    if (defenderGrounded && moveType === 'dragon') {
+      effectivePower = Math.floor(effectivePower * 0.5);
+      appliedModifiers.push('Misty Terrain (0,5x)');
+    }
+  }
+
+  // Gen 9 Tera 60 BP Floor (for matching Tera Type non-priority, non-multihit moves)
+  const fixedMulti = FIXED_MULTI_HITS[moveSlug];
+  const isMultiHitMove = Boolean((fixedMulti && fixedMulti.hits > 1) || isVariableMultiHit);
+  if (
+    isTeraActive &&
+    attacker.teraType === moveType &&
+    effectivePower < 60 &&
+    move.priority <= 0 &&
+    !isMultiHitMove
+  ) {
+    effectivePower = 60;
+    appliedModifiers.push('Tera piso 60 BP');
   }
 
   // Golpes especiais que trocam o atributo ofensivo ou defensivo
   const usesDefenseAsAttack = moveSlug === 'body-press';
   const usesTargetAttack = moveSlug === 'foul-play';
-  const isPhysicalDamage = move.damageClass === 'physical';
+  const isPhysicalDamage = effectiveDamageClass === 'physical';
   const hitsPhysicalDefense =
     isPhysicalDamage ||
     moveSlug === 'psyshock' ||
     moveSlug === 'psystrike' ||
     moveSlug === 'secret-sword';
 
-  const fixedMulti = FIXED_MULTI_HITS[moveSlug];
-  const isCritical = Boolean(field.isCriticalHit || fixedMulti?.alwaysCrit);
+  const isCritical = Boolean(
+    moveOverrides?.isCriticalHit ?? (field.isCriticalHit || fixedMulti?.alwaysCrit)
+  );
   if (isCritical) {
-    appliedModifiers.push('Acerto Crítico (1,5x)');
+    appliedModifiers.push(
+      attackerAbility === 'sniper' ? 'Acerto Crítico + Sniper (2,25x)' : 'Acerto Crítico (1,5x)'
+    );
   }
 
   // Atributo Ofensivo (A)
-  let offensiveStatKey: Exclude<StatKey, 'hp'> = usesDefenseAsAttack
+  const offensiveStatKey: Exclude<StatKey, 'hp'> = usesDefenseAsAttack
     ? 'defense'
     : isPhysicalDamage
-    ? 'attack'
-    : 'specialAttack';
+      ? 'attack'
+      : 'specialAttack';
 
   let rawAtk = usesTargetAttack
     ? defenderStats.attack
     : usesDefenseAsAttack
-    ? attackerStats.defense
-    : isPhysicalDamage
-    ? attackerStats.attack
-    : attackerStats.specialAttack;
+      ? attackerStats.defense
+      : isPhysicalDamage
+        ? attackerStats.attack
+        : attackerStats.specialAttack;
 
   if (usesDefenseAsAttack) appliedModifiers.push('Body Press (usa Def)');
   if (usesTargetAttack) appliedModifiers.push('Foul Play (usa Atk alvo)');
@@ -729,17 +1496,48 @@ export function calculateBattleDamage(params: {
     rawAtk *= 2;
     appliedModifiers.push('Huge/Pure Power (2,0x)');
   }
+  if (isPhysicalDamage && !usesDefenseAsAttack && attackerAbility === 'hustle') {
+    rawAtk = Math.floor(rawAtk * 1.5);
+    appliedModifiers.push('Hustle (1,5x)');
+  }
+  if (isPhysicalDamage && !usesDefenseAsAttack && attackerAbility === 'gorilla-tactics') {
+    rawAtk = Math.floor(rawAtk * 1.5);
+    appliedModifiers.push('Gorilla Tactics (1,5x)');
+  }
+  if (!isPhysicalDamage && attackerAbility === 'solar-power' && field.weather === 'sun') {
+    rawAtk = Math.floor(rawAtk * 1.5);
+    appliedModifiers.push('Solar Power (1,5x)');
+  }
   if (isPhysicalDamage && attackerAbility === 'guts' && attackerStatus !== 'none') {
     rawAtk = Math.floor(rawAtk * 1.5);
     appliedModifiers.push('Guts (1,5x)');
   }
-  if (isPhysicalDamage && attackerAbility === 'toxic-boost' && attackerStatus === 'poison') {
+  if (
+    isPhysicalDamage &&
+    attackerAbility === 'toxic-boost' &&
+    (attackerStatus === 'poison' || attackerStatus === 'badly-poisoned')
+  ) {
     rawAtk = Math.floor(rawAtk * 1.5);
     appliedModifiers.push('Toxic Boost (1,5x)');
   }
   if (!isPhysicalDamage && attackerAbility === 'flare-boost' && attackerStatus === 'burn') {
     rawAtk = Math.floor(rawAtk * 1.5);
     appliedModifiers.push('Flare Boost (1,5x)');
+  }
+  if (attackerAbility === 'defeatist' && attackerCurrentHp <= Math.floor(attackerStats.hp / 2)) {
+    rawAtk = Math.floor(rawAtk * 0.5);
+    appliedModifiers.push('Defeatist (0,5x)');
+  }
+  if (attackerCurrentHp <= Math.floor(attackerStats.hp / 3)) {
+    if (
+      (attackerAbility === 'blaze' && moveType === 'fire') ||
+      (attackerAbility === 'torrent' && moveType === 'water') ||
+      (attackerAbility === 'overgrow' && moveType === 'grass') ||
+      (attackerAbility === 'swarm' && moveType === 'bug')
+    ) {
+      rawAtk = Math.floor(rawAtk * 1.5);
+      appliedModifiers.push(`${attackerAbility} ≤33% HP (1,5x)`);
+    }
   }
   if (attackerAbility === 'transistor' && moveType === 'electric') {
     rawAtk = Math.floor(rawAtk * 1.3);
@@ -770,7 +1568,7 @@ export function calculateBattleDamage(params: {
     appliedModifiers.push('Hadron Engine (1,33x)');
   }
 
-  // Protosynthesis / Quark Drive
+  // Protosynthesis / Quark Drive (Atacante)
   const protoActive =
     attackerAbility === 'protosynthesis' &&
     (attackerItem === 'booster-energy' || field.weather === 'sun');
@@ -787,18 +1585,24 @@ export function calculateBattleDamage(params: {
     }
   }
 
-  // Habilidades Ruin que reduzem ataque
-  if (isPhysicalDamage && defenderAbility === 'tablets-of-ruin' && attackerAbility !== 'tablets-of-ruin') {
+  // Habilidades Ruin que reduzem ataque (próprias do defensor OU aura global de campo)
+  const tabletsActive =
+    (defenderAbility === 'tablets-of-ruin' || field.ruinAuras?.tablets) &&
+    attackerAbility !== 'tablets-of-ruin';
+  if (isPhysicalDamage && tabletsActive) {
     rawAtk = Math.floor(rawAtk * 0.75);
     appliedModifiers.push('Tablets of Ruin (0,75x Atk)');
   }
-  if (!isPhysicalDamage && defenderAbility === 'vessel-of-ruin' && attackerAbility !== 'vessel-of-ruin') {
+  const vesselActive =
+    (defenderAbility === 'vessel-of-ruin' || field.ruinAuras?.vessel) &&
+    attackerAbility !== 'vessel-of-ruin';
+  if (!isPhysicalDamage && vesselActive) {
     rawAtk = Math.floor(rawAtk * 0.75);
     appliedModifiers.push('Vessel of Ruin (0,75x SpA)');
   }
 
   // Itens de escolha ofensivos
-  if (isPhysicalDamage && attackerItem === 'choice-band') {
+  if (isPhysicalDamage && !usesDefenseAsAttack && attackerItem === 'choice-band') {
     rawAtk = Math.floor(rawAtk * 1.5);
     appliedModifiers.push('Choice Band (1,5x)');
   } else if (!isPhysicalDamage && attackerItem === 'choice-specs') {
@@ -813,21 +1617,42 @@ export function calculateBattleDamage(params: {
   let rawDef = defenderStats[defensiveStatKey];
 
   let defStage = clampStage(defender.statStages?.[defensiveStatKey]);
-  if (attackerAbility === 'unaware' || moveSlug === 'sacred-sword' || moveSlug === 'darkest-lariat') {
+  if (
+    attackerAbility === 'unaware' ||
+    moveSlug === 'sacred-sword' ||
+    moveSlug === 'darkest-lariat' ||
+    moveSlug === 'chip-away'
+  ) {
     defStage = 0;
   } else if (isCritical && defStage > 0) {
     defStage = 0;
   }
   rawDef = applyStatStage(rawDef, defStage);
 
-  const defTypes = defender.types.map((t) => normalizeSlug(t));
-  if (!hitsPhysicalDefense && field.weather === 'sand' && defTypes.includes('rock')) {
+  if (!hitsPhysicalDefense && field.weather === 'sand' && defenderEffectiveTypes.includes('rock')) {
     rawDef = Math.floor(rawDef * 1.5);
     appliedModifiers.push('Sandstorm SpD Rock (1,5x)');
   }
-  if (hitsPhysicalDefense && field.weather === 'snow' && defTypes.includes('ice')) {
+  if (hitsPhysicalDefense && field.weather === 'snow' && defenderEffectiveTypes.includes('ice')) {
     rawDef = Math.floor(rawDef * 1.5);
     appliedModifiers.push('Snow Def Ice (1,5x)');
+  }
+
+  // Protosynthesis / Quark Drive (Defensor)
+  const defProtoActive =
+    defenderAbility === 'protosynthesis' &&
+    (defenderItem === 'booster-energy' || field.weather === 'sun');
+  const defQuarkActive =
+    defenderAbility === 'quark-drive' &&
+    (defenderItem === 'booster-energy' || field.terrain === 'electric');
+  if (defProtoActive || defQuarkActive) {
+    const defHighestKey = getHighestStatKey(defenderStats);
+    if (defHighestKey === defensiveStatKey) {
+      rawDef = Math.floor(rawDef * 1.3);
+      appliedModifiers.push(
+        defProtoActive ? 'Protosynthesis Def/SpD (1,3x)' : 'Quark Drive Def/SpD (1,3x)'
+      );
+    }
   }
 
   if (hitsPhysicalDefense && defenderAbility === 'fur-coat') {
@@ -842,11 +1667,18 @@ export function calculateBattleDamage(params: {
     rawDef = Math.floor(rawDef * 1.5);
     appliedModifiers.push('Marvel Scale (1,5x Def)');
   }
-  if (hitsPhysicalDefense && attackerAbility === 'sword-of-ruin' && defenderAbility !== 'sword-of-ruin') {
+
+  const swordActive =
+    (attackerAbility === 'sword-of-ruin' || field.ruinAuras?.sword) &&
+    defenderAbility !== 'sword-of-ruin';
+  if (hitsPhysicalDefense && swordActive) {
     rawDef = Math.floor(rawDef * 0.75);
     appliedModifiers.push('Sword of Ruin (0,75x Def)');
   }
-  if (!hitsPhysicalDefense && attackerAbility === 'beads-of-ruin' && defenderAbility !== 'beads-of-ruin') {
+  const beadsActive =
+    (attackerAbility === 'beads-of-ruin' || field.ruinAuras?.beads) &&
+    defenderAbility !== 'beads-of-ruin';
+  if (!hitsPhysicalDefense && beadsActive) {
     rawDef = Math.floor(rawDef * 0.75);
     appliedModifiers.push('Beads of Ruin (0,75x SpD)');
   }
@@ -865,8 +1697,16 @@ export function calculateBattleDamage(params: {
       Math.floor((levelFactor * effectivePower * Math.max(1, rawAtk)) / Math.max(1, rawDef)) / 50
     ) + 2;
 
-  // Golpe em área (Doubles)
-  if (field.isDoubles && field.isSpreadMove) {
+  // Golpe em área (Doubles) — auto-detecção + override manual
+  const defaultSpread = isSpreadMoveByDefault(moveSlug, {
+    terrain: field.terrain,
+    attackerGrounded,
+    isTerastallized: isTeraActive,
+  });
+  const isSpreadApplied = Boolean(
+    field.isDoubles && (moveOverrides?.isSpreadMove ?? (field.isSpreadMove || defaultSpread))
+  );
+  if (isSpreadApplied) {
     baseDamage = Math.floor((baseDamage * 3072) / 4096);
     appliedModifiers.push('Golpe em Área Doubles (0,75x)');
   }
@@ -897,24 +1737,76 @@ export function calculateBattleDamage(params: {
     baseDamage = Math.floor(baseDamage * 1.5);
   }
 
-  // STAB
-  const attackerTypes = attacker.types.map((t) => normalizeSlug(t));
-  const hasStab = attackerTypes.includes(moveType);
-  const stabMultiplier = hasStab ? (attackerAbility === 'adaptability' ? 2.0 : 1.5) : 1.0;
-  if (hasStab) {
+  // STAB (incluindo Terastallization 1.5x / 2.0x / 2.25x & Stellar!)
+  const originalTypes = getOriginalTypes(attacker);
+  const hasOriginalStab = originalTypes.includes(moveType);
+  let stabMultiplier = 1.0;
+
+  if (isTeraActive && attacker.teraType === 'stellar') {
+    if (hasOriginalStab) {
+      stabMultiplier = 2.0;
+      appliedModifiers.push('Tera Stellar STAB (2,0x)');
+    } else {
+      stabMultiplier = 1.2;
+      appliedModifiers.push('Tera Stellar (1,2x)');
+    }
+  } else if (isTeraActive && attacker.teraType === moveType) {
+    if (hasOriginalStab) {
+      stabMultiplier = attackerAbility === 'adaptability' ? 2.25 : 2.0;
+      appliedModifiers.push(
+        attackerAbility === 'adaptability'
+          ? 'Tera STAB Adaptability (2,25x)'
+          : 'Tera STAB duplo (2,0x)'
+      );
+    } else {
+      stabMultiplier = attackerAbility === 'adaptability' ? 2.0 : 1.5;
+      appliedModifiers.push(
+        attackerAbility === 'adaptability' ? 'Tera Adaptability (2,0x)' : 'Tera STAB (1,5x)'
+      );
+    }
+  } else if (hasOriginalStab) {
+    stabMultiplier = attackerAbility === 'adaptability' ? 2.0 : 1.5;
     appliedModifiers.push(
       attackerAbility === 'adaptability' ? 'STAB Adaptability (2,0x)' : 'STAB (1,5x)'
     );
   }
 
-  // Mitigações defensivas especiais
+  // Mitigações defensivas especiais & habilidades ofensivas finais
   let defensiveMultiplier = 1;
+  if (isCritical && attackerAbility === 'sniper') {
+    defensiveMultiplier *= 1.5;
+  }
   if (
-    defenderAbility === 'thick-fat' &&
-    (moveType === 'fire' || moveType === 'ice')
+    typeEffectiveness > 1 &&
+    (moveSlug === 'collision-course' || moveSlug === 'electro-drift')
   ) {
+    defensiveMultiplier *= 1.3333;
+    appliedModifiers.push('Super efetivo bônus (1,33x)');
+  }
+  if (defenderAbility === 'thick-fat' && (moveType === 'fire' || moveType === 'ice')) {
     defensiveMultiplier *= 0.5;
     appliedModifiers.push('Thick Fat (0,5x)');
+  }
+  if (defenderAbility === 'heatproof' && moveType === 'fire') {
+    defensiveMultiplier *= 0.5;
+    appliedModifiers.push('Heatproof (0,5x)');
+  }
+  if (defenderAbility === 'dry-skin' && moveType === 'fire') {
+    defensiveMultiplier *= 1.25;
+    appliedModifiers.push('Dry Skin Fogo (1,25x)');
+  }
+  if (defenderAbility === 'fluffy') {
+    if (moveType === 'fire') {
+      defensiveMultiplier *= 2;
+      appliedModifiers.push('Fluffy Fogo (2,0x)');
+    } else if (isPhysicalDamage) {
+      defensiveMultiplier *= 0.5;
+      appliedModifiers.push('Fluffy Contato (0,5x)');
+    }
+  }
+  if (defenderAbility === 'punk-rock' && SOUND_MOVES.has(moveSlug)) {
+    defensiveMultiplier *= 0.5;
+    appliedModifiers.push('Punk Rock Def (0,5x)');
   }
   if (defenderAbility === 'purifying-salt' && moveType === 'ghost') {
     defensiveMultiplier *= 0.5;
@@ -929,7 +1821,7 @@ export function calculateBattleDamage(params: {
     appliedModifiers.push('Ice Scales (0,5x)');
   }
   if (
-    (defender.isFullHp ?? true) &&
+    defenderEffectiveStartHp >= defenderStats.hp &&
     (defenderAbility === 'multiscale' || defenderAbility === 'shadow-shield')
   ) {
     defensiveMultiplier *= 0.5;
@@ -949,14 +1841,31 @@ export function calculateBattleDamage(params: {
     appliedModifiers.push('Tinted Lens (2,0x)');
   }
 
-  // Screens (Reflect / Light Screen / Aurora Veil)
+  // Friend Guard (Doubles defender ally)
+  if (field.isDoubles && defenderSide.friendGuard) {
+    defensiveMultiplier *= 0.75;
+    appliedModifiers.push('Friend Guard (0,75x)');
+  }
+
+  // Screens (Reflect / Light Screen / Aurora Veil — per defender side!)
   const screenActive =
-    field.auroraVeil ||
-    (hitsPhysicalDefense ? field.reflect : field.lightScreen);
+    defenderSide.auroraVeil ||
+    (hitsPhysicalDefense ? defenderSide.reflect : defenderSide.lightScreen);
   if (screenActive && !isCritical && attackerAbility !== 'infiltrator') {
     const screenFactor = field.isDoubles ? 2732 / 4096 : 0.5;
     defensiveMultiplier *= screenFactor;
     appliedModifiers.push(field.isDoubles ? 'Screen Doubles (0,67x)' : 'Screen Singles (0,5x)');
+  }
+
+  // Type-Resist Berries (0.5x on super-effective hit, or Normal for Chilan Berry)
+  const resistBerryType = TYPE_RESIST_BERRIES[defenderItem];
+  if (
+    resistBerryType &&
+    resistBerryType === moveType &&
+    (typeEffectiveness > 1 || resistBerryType === 'normal')
+  ) {
+    defensiveMultiplier *= 0.5;
+    appliedModifiers.push(`${defenderItem.replace(/-/g, ' ')} (0,5x)`);
   }
 
   // Queimadura (Burn)
@@ -986,18 +1895,28 @@ export function calculateBattleDamage(params: {
   } else if (TYPE_BOOST_ITEMS[attackerItem] === moveType) {
     itemMultiplier *= 1.2;
     appliedModifiers.push(`Item de tipo (${moveType} 1,2x)`);
+  } else if (attackerItem === 'punching-glove' && PUNCH_MOVES.has(moveSlug)) {
+    itemMultiplier *= 1.1;
+    appliedModifiers.push('Punching Glove (1,1x)');
   }
 
-  const hits = fixedMulti
+  const defaultHits = fixedMulti
     ? fixedMulti.hits
-    : VARIABLE_MULTI_HITS.has(moveSlug)
-    ? attackerItem === 'loaded-dice'
-      ? 4
-      : 3
-    : 1;
+    : isVariableMultiHit
+      ? attackerItem === 'loaded-dice'
+        ? 4
+        : 3
+      : 1;
+  const hits =
+    typeof moveOverrides?.hits === 'number' && moveOverrides.hits >= 1
+      ? Math.min(10, Math.max(1, Math.trunc(moveOverrides.hits)))
+      : defaultHits;
 
   if (hits > 1) {
     appliedModifiers.push(`${hits} acertos`);
+  }
+  if (hazardReasons.length > 0) {
+    appliedModifiers.push(...hazardReasons);
   }
 
   const rolls: number[] = [];
@@ -1018,28 +1937,91 @@ export function calculateBattleDamage(params: {
   const maxDamage = Math.max(...rolls);
   const minPercent = Math.round((minDamage / defenderStats.hp) * 1000) / 10;
   const maxPercent = Math.round((maxDamage / defenderStats.hp) * 1000) / 10;
-  const { koHits, koChancePercent, koVerdict } = computeKoProbability(rolls, defenderStats.hp);
+
+  const minRemainingHp = Math.max(0, defenderEffectiveStartHp - maxDamage);
+  const maxRemainingHp = Math.max(0, defenderEffectiveStartHp - minDamage);
+  const minRemainingPercent = Math.round((minRemainingHp / defenderStats.hp) * 1000) / 10;
+  const maxRemainingPercent = Math.round((maxRemainingHp / defenderStats.hp) * 1000) / 10;
+
+  const { netPerTurn, hasSitrus, notes: eotNotes } = getEndOfTurnNetRecovery({
+    defender,
+    defenderMaxHp: defenderStats.hp,
+    defenderEffectiveTypes,
+    field,
+  });
+
+  const verdictContextParts: string[] = [];
+  if (hazardDamage > 0) verdictContextParts.push('após hazards');
+  if (defenderCurrentHp < defenderStats.hp) {
+    verdictContextParts.push(`de ${Math.round((defenderCurrentHp / defenderStats.hp) * 100)}% HP`);
+  }
+  if (eotNotes.length > 0 && maxDamage < defenderEffectiveStartHp) {
+    verdictContextParts.push(eotNotes[0]);
+  }
+
+  const { koHits, koChancePercent, koVerdict } = simulateMultiHitKo({
+    rolls,
+    startHp: defenderEffectiveStartHp,
+    maxHp: defenderStats.hp,
+    netPerTurn,
+    hasSitrus,
+    contextSuffix: verdictContextParts.join(', '),
+  });
+
+  // Focus Sash / Sturdy survival callout when target starts at 100% HP & single-hit OHKO
+  let focusSashNote: string | null = null;
+  if (
+    hits === 1 &&
+    defenderEffectiveStartHp >= defenderStats.hp &&
+    maxDamage >= defenderStats.hp &&
+    (defenderItem === 'focus-sash' ||
+      (defenderAbility === 'sturdy' &&
+        attackerAbility !== 'mold-breaker' &&
+        attackerAbility !== 'teravolt' &&
+        attackerAbility !== 'turboblaze'))
+  ) {
+    focusSashNote =
+      defenderItem === 'focus-sash'
+        ? 'Focus Sash garante sobrevivência com 1 HP'
+        : 'Sturdy garante sobrevivência com 1 HP';
+    appliedModifiers.push(defenderItem === 'focus-sash' ? 'Focus Sash (1 HP)' : 'Sturdy (1 HP)');
+  }
 
   const atkSummary = formatSpreadSummary(attacker.evs, attacker.nature, offensiveStatKey);
   const defHpSummary = formatSpreadSummary(defender.evs, defender.nature, 'hp');
   const defDefSummary = formatSpreadSummary(defender.evs, defender.nature, defensiveStatKey);
+  const atkTeraTag = isTeraActive && attacker.teraType ? ` Tera ${attacker.teraType}` : '';
+  const defTeraTag =
+    defender.isTerastallized && defender.teraType ? ` Tera ${defender.teraType}` : '';
+  const hhTag = attackerSide.helpingHand ? ' Helping Hand' : '';
+  const critTag = isCritical ? ' em acerto crítico' : '';
   const hitsLabel = hits > 1 ? ` (${hits} hits)` : '';
 
-  const summaryText = `${atkSummary} ${attacker.speciesName} ${move.name}${hitsLabel} vs. ${defHpSummary} / ${defDefSummary} ${defender.speciesName}: ${minDamage}-${maxDamage} (${minPercent}% - ${maxPercent}%) -- ${koVerdict}`;
+  const summaryText = `${atkSummary}${hhTag}${atkTeraTag} ${attacker.speciesName} ${move.name}${hitsLabel} vs. ${defHpSummary} / ${defDefSummary}${defTeraTag} ${defender.speciesName}${critTag}: ${minDamage}-${maxDamage} (${minPercent}% - ${maxPercent}%) -- ${koVerdict}`;
 
   return {
     moveName: move.name,
     moveType,
-    damageClass: move.damageClass,
+    damageClass: effectiveDamageClass,
     effectivePower,
     rolls,
     minDamage,
     maxDamage,
     defenderMaxHp: defenderStats.hp,
+    defenderCurrentHp,
+    hazardDamage,
+    minRemainingHp,
+    maxRemainingHp,
+    minRemainingPercent,
+    maxRemainingPercent,
     minPercent,
     maxPercent,
     typeEffectiveness,
     hits,
+    isSpreadApplied,
+    isCriticalApplied: isCritical,
+    isVariableMultiHit,
+    focusSashNote,
     koVerdict,
     koHits,
     koChancePercent,

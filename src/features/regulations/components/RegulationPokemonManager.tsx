@@ -266,7 +266,7 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
               {!canEdit
                 ? isLinkedTournamentOrganizer
                   ? 'O campeonato já iniciou; duplique a regulação para editar uma cópia independente.'
-                  : 'Esta lista é sincronizada com o campeonato. Duplique a regulação para editar.'
+                  : 'Esta lista acompanha o campeonato. Duplique a regulação para criar uma cópia editável.'
                 : isOnlySelectedMode
                 ? 'Clique em "Permitir" para liberar um Pokémon nesta regulação.'
                 : 'Clique em "Banir" para impedir que um Pokémon seja usado nesta regulação.'}

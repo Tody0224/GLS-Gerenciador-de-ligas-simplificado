@@ -109,10 +109,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
             {/* Cabeçalho do desafio */}
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
               <div className="space-y-1">
-                <h2
-                  className="text-2xl font-bold text-[#F0F2F5] tracking-tight"
-                  style={{ fontFamily: 'Space Grotesk, sans-serif' }}
-                >
+                <h2 className="font-display text-2xl font-bold text-[#F0F2F5] tracking-tight">
                   {challenge.title}
                 </h2>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#8793A1]">
@@ -168,7 +165,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                 <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8793A1]">
                   Oponente · <span className="text-[#F0F2F5]">{challenge.opponentName}</span>
                 </div>
-                <span className="text-[11px] font-mono text-[#6E7C8C]">Aleatório</span>
+                <span className="text-[11px] font-mono text-[#6E7C8C]">Elenco diário</span>
               </div>
               <PvEPokemonStrip pokemon={challenge.opponentPreview} />
             </div>
@@ -249,10 +246,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               )}
 
               {/* Ação principal */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-[#8793A1]">
-                  Abre direto na arena Showdown.
-                </span>
+              <div className="flex justify-end pt-1">
 
                 <button
                   type="button"

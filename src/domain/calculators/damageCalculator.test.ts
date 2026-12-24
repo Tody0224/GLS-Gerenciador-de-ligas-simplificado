@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateBattleDamage,
+  compareMatchupSpeed,
   DamageCombatantInput,
   DamageFieldConditions,
 } from './damageCalculator';
@@ -53,6 +54,7 @@ const URSHIFU_RAPID: DamageCombatantInput = {
   ivs: DEFAULT_IVS,
   ability: 'unseen-fist',
   heldItem: 'choice-band',
+  weightKg: 105,
 };
 
 const INCINEROAR_BULKY: DamageCombatantInput = {
@@ -73,6 +75,7 @@ const INCINEROAR_BULKY: DamageCombatantInput = {
   ivs: DEFAULT_IVS,
   ability: 'intimidate',
   heldItem: 'sitrus-berry',
+  weightKg: 83,
 };
 
 const SURGING_STRIKES: MoveDetail = {
@@ -233,4 +236,215 @@ describe('calculateBattleDamage', () => {
     expect(normalCalc.minDamage).toBeGreaterThan(0);
     expect(ruinCalc.maxDamage).toBeGreaterThan(normalCalc.maxDamage);
   });
+
+  it('aplica Tera STAB 2.0x, Tera defensivo e Tera Blast físico quando Atk > SpA', () => {
+    const liquidation: MoveDetail = {
+      id: 710,
+      name: 'liquidation',
+      type: 'water',
+      damageClass: 'physical',
+      power: 85,
+      accuracy: 100,
+      pp: 10,
+      priority: 0,
+      description: 'Water physical attack.',
+    };
+
+    const teraBlast: MoveDetail = {
+      id: 851,
+      name: 'tera-blast',
+      type: 'normal',
+      damageClass: 'special',
+      power: 80,
+      accuracy: 100,
+      pp: 10,
+      priority: 0,
+      description: 'Changes type and category when Terastallized.',
+    };
+
+    const normalWater = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: INCINEROAR_BULKY,
+      move: liquidation,
+      field: BASE_FIELD,
+    });
+
+    const teraWater = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null, teraType: 'water', isTerastallized: true },
+      defender: INCINEROAR_BULKY,
+      move: liquidation,
+      field: BASE_FIELD,
+    });
+
+    expect(teraWater.maxDamage).toBeGreaterThan(normalWater.maxDamage);
+
+    // Incineroar Tera Grass passa a resistir Water (0.5x)
+    const vsTeraGrass = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: { ...INCINEROAR_BULKY, teraType: 'grass', isTerastallized: true },
+      move: liquidation,
+      field: BASE_FIELD,
+    });
+    expect(vsTeraGrass.typeEffectiveness).toBe(0.5);
+
+    // Tera Blast muda para Físico e tipo Fairy em atacante físico
+    const teraBlastRes = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null, teraType: 'fairy', isTerastallized: true },
+      defender: INCINEROAR_BULKY,
+      move: teraBlast,
+      field: BASE_FIELD,
+    });
+    expect(teraBlastRes.damageClass).toBe('physical');
+    expect(teraBlastRes.moveType).toBe('fairy');
+    expect(teraBlastRes.typeEffectiveness).toBe(1);
+  });
+
+  it('aplica Helping Hand, Friend Guard, Stealth Rock, Spikes e per-move overrides', () => {
+    const rockBlast: MoveDetail = {
+      id: 350,
+      name: 'rock-blast',
+      type: 'rock',
+      damageClass: 'physical',
+      power: 25,
+      accuracy: 90,
+      pp: 10,
+      priority: 0,
+      description: 'Hits 2 to 5 times.',
+    };
+
+    const baseCalc = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: INCINEROAR_BULKY,
+      move: rockBlast,
+      field: BASE_FIELD,
+      moveOverrides: { hits: 2 },
+    });
+
+    const fiveHitsHelpingHand = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: INCINEROAR_BULKY,
+      move: rockBlast,
+      field: {
+        ...BASE_FIELD,
+        attackerSide: { helpingHand: true },
+        defenderSide: { stealthRock: true, spikes: 2 },
+      },
+      moveOverrides: { hits: 5 },
+    });
+
+    const withFriendGuard = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: INCINEROAR_BULKY,
+      move: rockBlast,
+      field: {
+        ...BASE_FIELD,
+        defenderSide: { friendGuard: true },
+      },
+      moveOverrides: { hits: 2 },
+    });
+
+    expect(baseCalc.isVariableMultiHit).toBe(true);
+    expect(baseCalc.hits).toBe(2);
+    expect(fiveHitsHelpingHand.hits).toBe(5);
+    expect(fiveHitsHelpingHand.maxDamage).toBeGreaterThan(baseCalc.maxDamage * 2);
+    expect(fiveHitsHelpingHand.hazardDamage).toBeGreaterThan(0);
+    expect(withFriendGuard.maxDamage).toBeLessThan(baseCalc.maxDamage);
+  });
+
+  it('compara velocidade efetiva com Tailwind, Choice Scarf, Paralisia e Trick Room', () => {
+    const normalOrder = compareMatchupSpeed({
+      p1: URSHIFU_RAPID,
+      p2: INCINEROAR_BULKY,
+      field: { weather: 'none', terrain: 'none', trickRoom: false },
+    });
+    expect(normalOrder.firstMover).toBe('p1');
+    expect(normalOrder.p1.effectiveSpeed).toBeGreaterThan(normalOrder.p2.effectiveSpeed);
+
+    const trickRoomOrder = compareMatchupSpeed({
+      p1: URSHIFU_RAPID,
+      p2: INCINEROAR_BULKY,
+      field: { weather: 'none', terrain: 'none', trickRoom: true },
+    });
+    expect(trickRoomOrder.firstMover).toBe('p2');
+    expect(trickRoomOrder.verdictLabel).toContain('Trick Room');
+
+    const tailwindOrder = compareMatchupSpeed({
+      p1: { ...URSHIFU_RAPID, status: 'paralysis' },
+      p2: INCINEROAR_BULKY,
+      field: { weather: 'none', terrain: 'none', trickRoom: false },
+      p2Side: { tailwind: true },
+    });
+    expect(tailwindOrder.firstMover).toBe('p2');
+    expect(tailwindOrder.p2.modifiers).toContain('Tailwind (2x)');
+    expect(tailwindOrder.p1.modifiers).toContain('Paralisia (0,5x)');
+  });
+
+  it('calcula golpes baseados em peso (Low Kick) e berries de resistência (Passho Berry)', () => {
+    const lowKick: MoveDetail = {
+      id: 67,
+      name: 'low-kick',
+      type: 'fighting',
+      damageClass: 'physical',
+      power: null,
+      accuracy: 100,
+      pp: 20,
+      priority: 0,
+      description: 'Deals more damage to heavier targets.',
+    };
+
+    const lowKickLight = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: { ...INCINEROAR_BULKY, weightKg: 15 },
+      move: lowKick,
+      field: BASE_FIELD,
+    });
+
+    const lowKickHeavy = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: { ...INCINEROAR_BULKY, weightKg: 250 },
+      move: lowKick,
+      field: BASE_FIELD,
+    });
+
+    expect(lowKickLight.effectivePower).toBe(40);
+    expect(lowKickHeavy.effectivePower).toBe(120);
+    expect(lowKickHeavy.maxDamage).toBeGreaterThan(lowKickLight.maxDamage * 2);
+
+    const passhoRes = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: { ...INCINEROAR_BULKY, heldItem: 'passho-berry' },
+      move: {
+        id: 710,
+        name: 'liquidation',
+        type: 'water',
+        damageClass: 'physical',
+        power: 85,
+        accuracy: 100,
+        pp: 10,
+        priority: 0,
+        description: 'Water move.',
+      },
+      field: BASE_FIELD,
+    });
+
+    const noBerryRes = calculateBattleDamage({
+      attacker: { ...URSHIFU_RAPID, heldItem: null },
+      defender: { ...INCINEROAR_BULKY, heldItem: null },
+      move: {
+        id: 710,
+        name: 'liquidation',
+        type: 'water',
+        damageClass: 'physical',
+        power: 85,
+        accuracy: 100,
+        pp: 10,
+        priority: 0,
+        description: 'Water move.',
+      },
+      field: BASE_FIELD,
+    });
+
+    expect(passhoRes.maxDamage).toBeLessThan(noBerryRes.maxDamage);
+  });
 });
+
