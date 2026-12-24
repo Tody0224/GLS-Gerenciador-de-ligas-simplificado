@@ -255,6 +255,106 @@ export class PvEManager {
     };
   }
 
+  buildLocalCacheSnapshotFromProfile(profile) {
+    const safe = profile || this.createDefaultProfile('local');
+    const safeTowerRun =
+      safe.towerRun && this.isSaveableTowerRun(safe.towerRun) ? safe.towerRun : null;
+    const safeTowerSaves = this.normalizeTowerSaves({
+      towerRun: safeTowerRun,
+      towerSaves: Array.isArray(safe.towerSaves) ? safe.towerSaves : [],
+    });
+    const now = new Date().toISOString();
+    return {
+      version: 1,
+      savedAt: now,
+      profile: {
+        currentStreak: Math.max(0, Math.floor(Number(safe.currentStreak) || 0)),
+        bestStreak: Math.max(0, Math.floor(Number(safe.bestStreak) || 0)),
+        lastDailyWinDate: typeof safe.lastDailyWinDate === 'string' ? safe.lastDailyWinDate : null,
+        unlockedTowerFloor: Math.max(
+          1,
+          Math.min(TOWER_TOTAL_FLOORS, Math.floor(Number(safe.unlockedTowerFloor) || 1))
+        ),
+        bestTowerFloor: Math.max(
+          0,
+          Math.min(TOWER_TOTAL_FLOORS, Math.floor(Number(safe.bestTowerFloor) || 0))
+        ),
+        totalWins: Math.max(0, Math.floor(Number(safe.totalWins) || 0)),
+        totalBattles: Math.max(0, Math.floor(Number(safe.totalBattles) || 0)),
+        towerRun: safeTowerRun,
+        towerSaves: safeTowerSaves,
+        updatedAt: typeof safe.updatedAt === 'string' ? safe.updatedAt : now,
+      },
+    };
+  }
+
+  hasPvEProfileProgress(profile) {
+    if (!profile || typeof profile !== 'object') return false;
+    return Boolean(
+      (profile.towerRun && this.isSaveableTowerRun(profile.towerRun)) ||
+        (Array.isArray(profile.towerSaves) &&
+          profile.towerSaves.some((save) => this.isSaveableTowerRun(save))) ||
+        (Number(profile.bestTowerFloor) || 0) > 0 ||
+        (Number(profile.unlockedTowerFloor) || 1) > 1 ||
+        (Number(profile.totalBattles) || 0) > 0 ||
+        (Number(profile.totalWins) || 0) > 0 ||
+        (Number(profile.currentStreak) || 0) > 0 ||
+        (Number(profile.bestStreak) || 0) > 0
+    );
+  }
+
+  async restoreLocalCacheSnapshot(userId, snapshot) {
+    const existing = await this.storage.getPvEProfile(userId);
+    if (!snapshot || typeof snapshot !== 'object' || snapshot.version !== 1 || !snapshot.profile) {
+      return { restored: false, profile: existing || this.createDefaultProfile(userId) };
+    }
+    const raw = snapshot.profile;
+    const rawTowerRun =
+      raw.towerRun && typeof raw.towerRun === 'object' && this.isSaveableTowerRun(raw.towerRun)
+        ? raw.towerRun
+        : null;
+    const rawSaves = Array.isArray(raw.towerSaves)
+      ? raw.towerSaves.filter((save) => save && typeof save === 'object' && this.isSaveableTowerRun(save))
+      : [];
+    const normalizedSaves = this.normalizeTowerSaves({
+      towerRun: rawTowerRun,
+      towerSaves: rawSaves,
+    });
+    const sanitized = {
+      userId,
+      currentStreak: Math.max(0, Math.floor(Number(raw.currentStreak) || 0)),
+      bestStreak: Math.max(0, Math.floor(Number(raw.bestStreak) || 0)),
+      lastDailyWinDate: typeof raw.lastDailyWinDate === 'string' ? raw.lastDailyWinDate : null,
+      unlockedTowerFloor: Math.max(
+        1,
+        Math.min(TOWER_TOTAL_FLOORS, Math.floor(Number(raw.unlockedTowerFloor) || 1))
+      ),
+      bestTowerFloor: Math.max(
+        0,
+        Math.min(TOWER_TOTAL_FLOORS, Math.floor(Number(raw.bestTowerFloor) || 0))
+      ),
+      totalWins: Math.max(0, Math.floor(Number(raw.totalWins) || 0)),
+      totalBattles: Math.max(0, Math.floor(Number(raw.totalBattles) || 0)),
+      towerRun: rawTowerRun,
+      towerSaves: normalizedSaves,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    };
+
+    const existingHasProgress = this.hasPvEProfileProgress(existing);
+    const incomingHasProgress = this.hasPvEProfileProgress(sanitized);
+    const shouldRestore =
+      !existing ||
+      (!existingHasProgress && incomingHasProgress) ||
+      String(sanitized.updatedAt || '') > String(existing.updatedAt || '');
+
+    if (!shouldRestore) {
+      return { restored: false, profile: existing };
+    }
+
+    await this.storage.savePvEProfile(sanitized);
+    return { restored: true, profile: sanitized };
+  }
+
   serializeTowerSaveSummary(run, todayDateKey = getTodayDateKey(), activeRunId = null) {
     if (!run || !run.runId) return null;
     const format = run.format === 'doubles' ? 'doubles' : 'singles';

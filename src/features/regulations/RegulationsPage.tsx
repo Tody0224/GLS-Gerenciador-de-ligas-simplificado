@@ -15,6 +15,7 @@ import {
 import { useRegulationsStore } from '../../store/useRegulationsStore';
 import { useTournamentsStore } from '../../store/useTournamentsStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { filterVisibleRegulationsForSession } from '../../services/storage/localBrowserCache';
 import { Regulation } from '../../domain/models/regulation';
 import { getVersionLabel } from '../../domain/constants/versionGroups';
 import { getRuleTypeLabel } from '../../domain/validators/regulationValidator';
@@ -33,6 +34,7 @@ import { GlsCornerTicks, GlsGlyphRegulations, GlsSectionHeader } from '../../com
 
 export const RegulationsPage: React.FC = () => {
   const session = useAuthStore((s) => s.session);
+  const dbAvailable = useAuthStore((s) => s.dbAvailable);
   const {
     regulations,
     activeRegulationId,
@@ -52,8 +54,8 @@ export const RegulationsPage: React.FC = () => {
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   const userRegulations = useMemo(
-    () => regulations.filter((r) => !r.ownerUserId || r.ownerUserId === session?.userId),
-    [regulations, session?.userId]
+    () => filterVisibleRegulationsForSession(regulations, { dbAvailable, session }),
+    [regulations, dbAvailable, session]
   );
 
   const selectedRegulation =

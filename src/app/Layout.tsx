@@ -19,6 +19,7 @@ import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { FriendlyBattleOverlay } from '../features/social/components/FriendlyBattleOverlay';
 import { AsyncStateNotice } from '../components/feedback/AsyncStateNotice';
 import { startAccountSync, useAccountSyncStatus } from '../services/storage/accountSync';
+import { filterVisibleRegulationsForSession } from '../services/storage/localBrowserCache';
 import {
   isAuthenticatedAccount,
   shouldRunCloudSync,
@@ -137,9 +138,10 @@ export const Layout: React.FC = () => {
     return unreadMessages + pendingRequests + pendingFriendlyInvites;
   }, [canSyncCloud, session?.userId, messages, friendships, friendlyInvites]);
 
-  const userRegulations = regulations.filter(
-    (r) => !r.ownerUserId || r.ownerUserId === session?.userId
-  );
+  const userRegulations = filterVisibleRegulationsForSession(regulations, {
+    dbAvailable,
+    session,
+  });
   const activeRegulation =
     userRegulations.find((r) => r.id === activeRegulationId) ?? userRegulations[0];
 

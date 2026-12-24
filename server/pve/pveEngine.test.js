@@ -3036,8 +3036,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         expect(lane.gainLabel).toBe('');
         expect(lane.limitationLabel).toBe('');
         if (floorNode.floor < 15) {
-          expect(lane.nextLanes.length).toBeGreaterThanOrEqual(1);
-          expect(lane.nextLanes.length).toBeLessThanOrEqual(3);
+          // Cada nó sempre abre exatamente 2 rotas no andar seguinte (sem corredores forçados de 1 escolha)
+          expect(lane.nextLanes).toHaveLength(2);
           totalEdges += lane.nextLanes.length;
         } else {
           expect(lane.nextLanes).toEqual([]);
@@ -3045,21 +3045,15 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       }
 
       if (floorNode.floor < 15) {
-        expect(totalEdges).toBeGreaterThanOrEqual(4);
+        expect(totalEdges).toBe(6);
         const upperLanes = graph[idx + 1].lanes;
         const incoming = new Set();
-        const orderedLower = [...floorNode.lanes].sort((a, b) => a.xSlot - b.xSlot);
-        let prevMaxUpperSlot = -1;
-        for (const lane of orderedLower) {
-          const upperSlots = lane.nextLanes
-            .map((targetIdx) => {
-              incoming.add(targetIdx);
-              return upperLanes[targetIdx].xSlot;
-            })
-            .sort((a, b) => a - b);
-          // Grafo estritamente planar: nenhuma aresta cruza com a vizinha à direita
-          expect(upperSlots[0]).toBeGreaterThanOrEqual(prevMaxUpperSlot);
-          prevMaxUpperSlot = upperSlots[upperSlots.length - 1];
+        for (const lane of floorNode.lanes) {
+          for (const targetIdx of lane.nextLanes) {
+            incoming.add(targetIdx);
+            // Nenhuma aresta faz salto de ponta a ponta (visualOrder 0 <-> 2)
+            expect(Math.abs(upperLanes[targetIdx].visualOrder - lane.visualOrder)).toBeLessThanOrEqual(1);
+          }
         }
         // Nenhum nó órfão no andar superior
         expect(incoming.size).toBe(3);
@@ -3121,8 +3115,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const floor2Overview = await manager.getOverviewForUser('u-graph', 'GraphTester');
     const floor2Options = floor2Overview.tower.activeRun.enemyOptions;
     const blockedOption = floor2Options.find((o) => o.laneIndex === blockedFloor2LaneIdx);
-    const reachableOption = floor2Options.find((o) => o.reachable);
+    const reachableOptions = floor2Options.filter((o) => o.reachable);
+    const reachableOption = reachableOptions[0];
     expect(blockedOption.reachable).toBe(false);
+    expect(reachableOptions).toHaveLength(2);
     expect(reachableOption.reachable).toBe(true);
 
     // Tentar selecionar a rota bloqueada pelo caminho anterior deve falhar no servidor
@@ -3830,15 +3826,22 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     );
     expect(enemyNoProtectAv.moves).not.toContain('Protect');
 
-    // Evolução entre estágios limitada a no máximo 4 vitórias + reset por estágio + regras de lendários
+    // Curva equilibrada de evolução: 3 estágios evoluem em 2 etapas (<=4 por etapa, 5-6 total) e 2 estágios em 5-6 vitórias / Andar 7-8
     for (const line of ROGUELIKE_EVOLUTION_LINES) {
       expect(isRestrictedLegendaryLine(line), `Lendário restrito no pool do player: ${line.lineId}`).toBe(false);
       if (isRareLegendaryLine(line)) {
         expect(getPlayerLineMinFloor(line), `Lendário antes do andar 11: ${line.lineId}`).toBeGreaterThanOrEqual(11);
       }
-      for (let stIdx = 0; stIdx < line.stages.length - 1; stIdx++) {
+      const maxStageIdx = line.stages.length - 1;
+      for (let stIdx = 0; stIdx < maxStageIdx; stIdx++) {
         const reqEvo = getEvolutionStageRequirement(line, stIdx);
-        expect(reqEvo.requiredBattles).toBeLessThanOrEqual(4);
+        if (maxStageIdx === 2) {
+          expect(reqEvo.requiredBattles).toBeLessThanOrEqual(4);
+        } else {
+          expect(reqEvo.requiredBattles).toBeGreaterThanOrEqual(5);
+          expect(reqEvo.requiredBattles).toBeLessThanOrEqual(6);
+          expect(reqEvo.requiredClearedFloor).toBeGreaterThanOrEqual(7);
+        }
       }
     }
 
@@ -3874,31 +3877,54 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(rareSeenFloor11Plus).toBeGreaterThan(0);
     expect(rareSeenFloor11Plus).toBeLessThan(totalDraftSeeds * 1.5);
 
+    // Linhas de 3 estágios: Vibrava (normal) só libera Flygon com 3 vitórias no estágio 1 ou Andar 6 concluído
     const flygonEvoEarly = advancePartyEvolutions({
       party: [{ lineId: 'trapinch', stageIndex: 1, battlesWon: 1 }],
-      clearedFloor: 3,
+      clearedFloor: 4,
       format: 'singles',
     });
     expect(flygonEvoEarly.pendingBranchEvolutions).toHaveLength(0);
     const flygonEvoReady = advancePartyEvolutions({
       party: flygonEvoEarly.nextParty,
-      clearedFloor: 4,
+      clearedFloor: 5,
       format: 'singles',
     });
     expect(flygonEvoReady.pendingBranchEvolutions).toHaveLength(1);
 
+    // Garchomp (BST 600) exige 4 vitórias no estágio 1 ou Andar 7 concluído
     const chompEvoTooEarly = advancePartyEvolutions({
       party: [{ lineId: garchompLine.lineId, stageIndex: 1, battlesWon: 2 }],
-      clearedFloor: 4,
-      format: 'singles',
-    });
-    expect(chompEvoTooEarly.pendingBranchEvolutions).toHaveLength(0); // BST 600 exige 4 vitórias / andar 5
-    const chompEvoReady = advancePartyEvolutions({
-      party: chompEvoTooEarly.nextParty,
       clearedFloor: 5,
       format: 'singles',
     });
+    expect(chompEvoTooEarly.pendingBranchEvolutions).toHaveLength(0);
+    const chompEvoReady = advancePartyEvolutions({
+      party: chompEvoTooEarly.nextParty,
+      clearedFloor: 6,
+      format: 'singles',
+    });
     expect(chompEvoReady.pendingBranchEvolutions).toHaveLength(1);
+
+    // Linhas de 2 estágios (Noibat, Girafarig, Mienfoo, Scyther) NÃO evoluem para a forma Final até o Andar 5
+    const twoStageFloor4 = advancePartyEvolutions({
+      party: [
+        { lineId: 'noibat', stageIndex: 0, battlesWon: 3 },
+        { lineId: 'girafarig', stageIndex: 0, battlesWon: 3 },
+        { lineId: 'mienfoo', stageIndex: 0, battlesWon: 3 },
+        { lineId: 'scyther', stageIndex: 0, battlesWon: 3 },
+      ],
+      clearedFloor: 4,
+      format: 'doubles',
+    });
+    expect(twoStageFloor4.pendingBranchEvolutions).toHaveLength(0);
+
+    // Após vencer o Andar 5 (5 vitórias acumuladas), linhas normais de 2 estágios evoluem no ritmo das linhas de 3 estágios
+    const twoStageFloor5 = advancePartyEvolutions({
+      party: twoStageFloor4.nextParty,
+      clearedFloor: 5,
+      format: 'doubles',
+    });
+    expect(twoStageFloor5.pendingBranchEvolutions).toHaveLength(4);
   });
 
   it('progride inimigos Base (1-4), Pré-evo (5-9) e Finais (10+) sem repetir espécies nas 3 rotas, permite proceed livre, troca Nature e reordena Time/Golpes', async () => {
@@ -4472,6 +4498,58 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       expect(getPlayerLineMinFloor(rareLine)).toBeGreaterThanOrEqual(11);
     }
     expect(getEvolutionLine('arceus')).toBeFalsy();
+  });
+
+  it('exporta e restaura progresso da Torre do cache do navegador sem sobrescrever progresso mais recente no servidor', async () => {
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async getPvEProfilesForUsers(uids) { return uids.map((u) => profiles.get(u)).filter(Boolean); },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+      async getAllUsers() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: createShowdownLocalServer({}), storage });
+
+    const started = await manager.startTowerRun({ userId: 'guest-cache-1', format: 'singles' });
+    const picks = started.towerRun.pendingChoices.slice(0, 4).map((c) => c.choiceId);
+    await manager.pickTowerChoice({ userId: 'guest-cache-1', choiceIds: picks });
+
+    const savedProfile = await storage.getPvEProfile('guest-cache-1');
+    savedProfile.bestTowerFloor = 6;
+    savedProfile.unlockedTowerFloor = 7;
+    savedProfile.updatedAt = '2026-12-23T12:00:00.000Z';
+    await storage.savePvEProfile(savedProfile);
+
+    const snapshot = manager.buildLocalCacheSnapshotFromProfile(savedProfile);
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.profile.bestTowerFloor).toBe(6);
+    expect(snapshot.profile.towerRun?.runId).toBe(savedProfile.towerRun.runId);
+    expect(snapshot.profile.towerSaves).toHaveLength(1);
+
+    // Simula reinício do servidor sem banco de dados (RAM limpa)
+    profiles.clear();
+    const restored = await manager.restoreLocalCacheSnapshot('guest-cache-1', snapshot);
+    expect(restored.restored).toBe(true);
+    expect(restored.profile.bestTowerFloor).toBe(6);
+    expect(restored.profile.towerRun?.runId).toBe(savedProfile.towerRun.runId);
+    expect(restored.profile.towerSaves).toHaveLength(1);
+
+    // Se o servidor já tiver um estado mais recente (ex.: save apagado ou nova batalha), snapshot antigo não sobrescreve
+    const newerProfile = {
+      ...restored.profile,
+      towerRun: null,
+      towerSaves: [],
+      updatedAt: '2026-12-23T12:05:00.000Z',
+    };
+    await storage.savePvEProfile(newerProfile);
+    const ignored = await manager.restoreLocalCacheSnapshot('guest-cache-1', snapshot);
+    expect(ignored.restored).toBe(false);
+    expect(ignored.profile.towerRun).toBeNull();
+    expect(ignored.profile.towerSaves).toEqual([]);
   });
 });
 

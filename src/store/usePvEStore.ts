@@ -13,6 +13,14 @@ import {
   PvETowerSaveSummary,
 } from '../domain/models/pve';
 import { useAuthStore } from './useAuthStore';
+import {
+  isValidLocalPvECacheSnapshot,
+  loadTowerLocalCache,
+  loadTowerOverviewFallback,
+  saveTowerLocalCache,
+  saveTowerOverviewFallback,
+  shouldUseLocalBrowserCache,
+} from '../services/storage/localBrowserCache';
 
 interface StartPvEParams {
   mode: PvEMode;
@@ -148,6 +156,37 @@ async function ensurePvEToken(forceRefresh = false): Promise<string | null> {
   return currentSession.token ?? null;
 }
 
+function captureLocalPvECachePayload(data: unknown): void {
+  if (!data || typeof data !== 'object') return;
+  const { dbAvailable, session } = useAuthStore.getState();
+  if (!shouldUseLocalBrowserCache({ dbAvailable, session })) return;
+  const payload = data as { localCacheSnapshot?: unknown };
+  if (isValidLocalPvECacheSnapshot(payload.localCacheSnapshot)) {
+    saveTowerLocalCache(payload.localCacheSnapshot);
+  }
+}
+
+function attachLocalCacheCapture(res: Response): Response {
+  const originalJson = res.json.bind(res);
+  try {
+    Object.defineProperty(res, 'json', {
+      configurable: true,
+      value: async () => {
+        const data = await originalJson();
+        captureLocalPvECachePayload(data);
+        return data;
+      },
+    });
+  } catch {
+    void res
+      .clone()
+      .json()
+      .then((data) => captureLocalPvECachePayload(data))
+      .catch(() => {});
+  }
+  return res;
+}
+
 async function pveFetch(
   url: string,
   init: RequestInit = {}
@@ -181,7 +220,7 @@ async function pveFetch(
     }
   }
 
-  return res;
+  return attachLocalCacheCapture(res);
 }
 
 export const usePvEStore = create<PvEState>((set, get) => ({
@@ -205,9 +244,26 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       set({ loading: true, error: null });
     }
 
+    const authState = useAuthStore.getState();
+    const useLocalCache = shouldUseLocalBrowserCache({
+      dbAvailable: authState.dbAvailable,
+      session: authState.session,
+    });
+
     try {
-      const res = await pveFetch('/api/pve/overview');
+      const cachedSnapshot = useLocalCache ? loadTowerLocalCache() : null;
+      const res = cachedSnapshot
+        ? await pveFetch('/api/pve/local-cache/restore', {
+            method: 'POST',
+            body: JSON.stringify({ snapshot: cachedSnapshot }),
+          })
+        : await pveFetch('/api/pve/overview');
       if (!res) {
+        const fallbackOverview = useLocalCache ? loadTowerOverviewFallback() : null;
+        if (fallbackOverview && !get().overview) {
+          set({ overview: fallbackOverview, loading: false, error: null });
+          return;
+        }
         set({ error: 'Não foi possível iniciar a sessão da Arena PvE.', loading: false });
         return;
       }
@@ -227,13 +283,33 @@ export const usePvEStore = create<PvEState>((set, get) => ({
           : 'singles'
         : get().dailyFormat;
 
+      const nextOverview = data as PvEOverviewResponse;
+      const latestAuth = useAuthStore.getState();
+      if (
+        shouldUseLocalBrowserCache({
+          dbAvailable: latestAuth.dbAvailable,
+          session: latestAuth.session,
+        })
+      ) {
+        saveTowerOverviewFallback(nextOverview);
+      }
+
       set({
-        overview: data as PvEOverviewResponse,
+        overview: nextOverview,
         dailyFormat: nextDailyFormat,
         loading: false,
         error: null,
       });
     } catch {
+      const fallbackOverview = useLocalCache ? loadTowerOverviewFallback() : null;
+      if (fallbackOverview && !get().overview) {
+        set({
+          overview: fallbackOverview,
+          loading: false,
+          error: null,
+        });
+        return;
+      }
       set({
         loading: false,
         error: 'Erro de conexão ao carregar o modo PvE.',

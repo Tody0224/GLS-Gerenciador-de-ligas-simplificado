@@ -2789,18 +2789,15 @@ const TOWER_VISUAL_LANE_PERMUTATIONS = [
   [2, 1, 0],
 ];
 
-// Padrões estritamente planares em ordem visual (v=0..2 -> u=0..2): 0 cruzamentos, sem órfãos nem becos sem saída
-const TOWER_PLANAR_BRANCH_PATTERNS = [
-  [[0, 1], [1], [1, 2]],     // A: Diamante / convergência central
-  [[0], [0, 1], [1, 2]],     // B: Compromisso à esquerda / bifurcação direita
-  [[0, 1], [1, 2], [2]],     // C: Bifurcação esquerda / compromisso à direita
-  [[0], [0, 1], [2]],        // E: Braço direito isolado + ponte esquerda
-  [[0], [1, 2], [2]],        // F: Braço esquerdo isolado + ponte direita
-  [[0], [0, 1, 2], [2]],     // D: Encruzilhada central (nunca usada no Andar 1 para sempre bloquear >= 1 rota no Andar 2)
+// Padrões de ramificação local (v=0..2 -> u=0..2): cada nó sempre abre exatamente 2 rotas (sem corredores de 1 opção nem saltos 0->2 / 2->0) e sem órfãos
+const TOWER_BRANCH_PATTERNS = [
+  [[0, 1], [0, 2], [1, 2]], // A: Simétrico (cada nó abre 2 opções adjacentes, zero saltos longos)
+  [[0, 1], [0, 1], [1, 2]], // B: Convergência à esquerda + bifurcação à direita
+  [[0, 1], [1, 2], [1, 2]], // C: Bifurcação à esquerda + convergência à direita
 ];
 
-const TOWER_CONVERGING_PATTERNS = TOWER_PLANAR_BRANCH_PATTERNS.slice(0, 3);
-const TOWER_FLOOR1_PATTERNS = TOWER_PLANAR_BRANCH_PATTERNS.slice(0, 5);
+const TOWER_CONVERGING_PATTERNS = TOWER_BRANCH_PATTERNS;
+const TOWER_FLOOR1_PATTERNS = TOWER_BRANCH_PATTERNS;
 
 export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
   const floors = Math.max(1, Number(totalFloors) || 15);
@@ -2859,7 +2856,7 @@ export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
         ? TOWER_FLOOR1_PATTERNS
         : nextIsMilestone
           ? TOWER_CONVERGING_PATTERNS
-          : TOWER_PLANAR_BRANCH_PATTERNS;
+          : TOWER_BRANCH_PATTERNS;
     const patIdx = hashSeed(`route-branch-pattern:${seedKey}:f${f}`) % patternPool.length;
     const visualPattern = patternPool[patIdx] || patternPool[0];
     const modRng = createSeededRng(hashSeed(`route-mods:${seedKey}:f${f}`));
@@ -3664,13 +3661,15 @@ export function getEvolutionStageRequirement(lineOrId, stageIndex) {
     }
     return {
       requiredBattles: isPowerLine ? 4 : 3,
-      requiredClearedFloor: isPowerLine ? 5 : 4,
+      requiredClearedFloor: isPowerLine ? 7 : 6,
       isHighPower: isPowerLine,
     };
   }
+  // Linhas de 2 estágios saltam direto da forma Base para a Final:
+  // exigem o mesmo ritmo acumulado de 5-6 vitórias / Andar 7-8 das linhas de 3 estágios
   return {
-    requiredBattles: isPowerLine ? 4 : 3,
-    requiredClearedFloor: isPowerLine ? 5 : 4,
+    requiredBattles: isPowerLine ? 6 : 5,
+    requiredClearedFloor: isPowerLine ? 8 : 7,
     isHighPower: isPowerLine,
   };
 }

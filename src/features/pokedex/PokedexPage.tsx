@@ -20,6 +20,7 @@ import {
 } from '../../domain/constants/versionGroups';
 import { useRegulationsStore } from '../../store/useRegulationsStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { filterVisibleRegulationsForSession } from '../../services/storage/localBrowserCache';
 import { LoadingSkeleton } from '../../components/feedback/LoadingSkeleton';
 import { AsyncStateNotice } from '../../components/feedback/AsyncStateNotice';
 import { PokemonDetailModal } from '../../components/pokemon/PokemonDetailModal';
@@ -38,11 +39,12 @@ import { GlsGlyphPokedex, GlsSectionHeader } from '../../components/gls';
 export const PokedexPage: React.FC = () => {
   const queryClient = useQueryClient();
   const session = useAuthStore((s) => s.session);
+  const dbAvailable = useAuthStore((s) => s.dbAvailable);
   const { regulations, activeRegulationId } = useRegulationsStore();
 
   const userRegulations = useMemo(
-    () => regulations.filter((r) => !r.ownerUserId || r.ownerUserId === session?.userId),
-    [regulations, session?.userId]
+    () => filterVisibleRegulationsForSession(regulations, { dbAvailable, session }),
+    [regulations, dbAvailable, session]
   );
 
   const activeRegulation =

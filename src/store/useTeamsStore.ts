@@ -3,6 +3,12 @@ import { persist } from 'zustand/middleware';
 import { CompetitiveTeam, TeamMember } from '../domain/models/team';
 import { enforceMegaStoneOnMember } from '../domain/constants/megaStones';
 import { useAuthStore } from './useAuthStore';
+import {
+  loadLocalTeamsBackup,
+  resolveLocalCacheOwnerUserId,
+  saveLocalTeamsBackup,
+  shouldUseLocalBrowserCache,
+} from '../services/storage/localBrowserCache';
 
 interface TeamsState {
   teams: CompetitiveTeam[];
@@ -22,6 +28,13 @@ interface TeamsState {
   ) => void;
 }
 
+function mirrorTeamsToLocalBackup(teams: CompetitiveTeam[], activeTeamId: string | null): void {
+  const { dbAvailable, session } = useAuthStore.getState();
+  if (shouldUseLocalBrowserCache({ dbAvailable, session })) {
+    saveLocalTeamsBackup(teams, activeTeamId);
+  }
+}
+
 export const useTeamsStore = create<TeamsState>()(
   persist(
     (set, get) => ({
@@ -39,7 +52,8 @@ export const useTeamsStore = create<TeamsState>()(
       },
 
       createTeam: (name, regulationId) => {
-        const currentUserId = useAuthStore.getState().session?.userId;
+        const { dbAvailable, session } = useAuthStore.getState();
+        const currentUserId = resolveLocalCacheOwnerUserId({ dbAvailable, session });
         const newTeam: CompetitiveTeam = {
           id: crypto.randomUUID(),
           ownerUserId: currentUserId,
@@ -48,25 +62,35 @@ export const useTeamsStore = create<TeamsState>()(
           members: [null, null, null, null, null, null],
           updatedAt: new Date().toISOString(),
         };
-        set((state) => ({
-          teams: [newTeam, ...state.teams],
-          activeTeamId: newTeam.id,
-        }));
+        set((state) => {
+          const nextTeams = [newTeam, ...state.teams];
+          mirrorTeamsToLocalBackup(nextTeams, newTeam.id);
+          return {
+            teams: nextTeams,
+            activeTeamId: newTeam.id,
+          };
+        });
         return newTeam;
       },
 
       updateTeamMeta: (id, patch) => {
-        set((state) => ({
-          teams: state.teams.map((t) =>
+        set((state) => {
+          const nextTeams = state.teams.map((t) =>
             t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t
-          ),
-        }));
+          );
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
       },
 
       duplicateTeam: (id) => {
         const source = get().teams.find((t) => t.id === id);
         if (!source) return null;
-        const currentUserId = useAuthStore.getState().session?.userId ?? source.ownerUserId;
+        const { dbAvailable, session } = useAuthStore.getState();
+        const localMode = shouldUseLocalBrowserCache({ dbAvailable, session });
+        const currentUserId = localMode
+          ? undefined
+          : (resolveLocalCacheOwnerUserId({ dbAvailable, session }) ?? source.ownerUserId);
         const copy: CompetitiveTeam = {
           ...source,
           ownerUserId: currentUserId,
@@ -84,29 +108,39 @@ export const useTeamsStore = create<TeamsState>()(
           ),
           updatedAt: new Date().toISOString(),
         };
-        set((state) => ({
-          teams: [copy, ...state.teams],
-          activeTeamId: copy.id,
-        }));
+        set((state) => {
+          const nextTeams = [copy, ...state.teams];
+          mirrorTeamsToLocalBackup(nextTeams, copy.id);
+          return {
+            teams: nextTeams,
+            activeTeamId: copy.id,
+          };
+        });
         return copy;
       },
 
       deleteTeam: (id) => {
         set((state) => {
           const remaining = state.teams.filter((t) => t.id !== id);
+          const nextActiveId =
+            state.activeTeamId === id ? (remaining[0]?.id ?? null) : state.activeTeamId;
+          mirrorTeamsToLocalBackup(remaining, nextActiveId);
           return {
             teams: remaining,
-            activeTeamId:
-              state.activeTeamId === id ? (remaining[0]?.id ?? null) : state.activeTeamId,
+            activeTeamId: nextActiveId,
           };
         });
       },
 
-      setActiveTeamId: (id) => set({ activeTeamId: id }),
+      setActiveTeamId: (id) =>
+        set((state) => {
+          mirrorTeamsToLocalBackup(state.teams, id);
+          return { activeTeamId: id };
+        }),
 
       setTeamSlotMember: (teamId, slotIndex, member) => {
-        set((state) => ({
-          teams: state.teams.map((team) => {
+        set((state) => {
+          const nextTeams = state.teams.map((team) => {
             if (team.id !== teamId) return team;
             const nextMembers = [...team.members];
             nextMembers[slotIndex] = member
@@ -117,13 +151,15 @@ export const useTeamsStore = create<TeamsState>()(
               members: nextMembers,
               updatedAt: new Date().toISOString(),
             };
-          }),
-        }));
+          });
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
       },
 
       replaceTeamMembers: (teamId, members) => {
-        set((state) => ({
-          teams: state.teams.map((team) => {
+        set((state) => {
+          const nextTeams = state.teams.map((team) => {
             if (team.id !== teamId) return team;
             const normalizedMembers: (TeamMember | null)[] = Array.from(
               { length: 6 },
@@ -139,13 +175,15 @@ export const useTeamsStore = create<TeamsState>()(
               members: normalizedMembers,
               updatedAt: new Date().toISOString(),
             };
-          }),
-        }));
+          });
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
       },
 
       updateTeamSlotMember: (teamId, slotIndex, patch) => {
-        set((state) => ({
-          teams: state.teams.map((team) => {
+        set((state) => {
+          const nextTeams = state.teams.map((team) => {
             if (team.id !== teamId) return team;
             const current = team.members[slotIndex];
             if (!current) return team;
@@ -156,12 +194,24 @@ export const useTeamsStore = create<TeamsState>()(
               members: nextMembers,
               updatedAt: new Date().toISOString(),
             };
-          }),
-        }));
+          });
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
       },
     }),
     {
       name: 'poke-builder-teams-v2',
+      onRehydrateStorage: () => (state) => {
+        if (!state || state.teams.length > 0) return;
+        const backup = loadLocalTeamsBackup();
+        if (backup && backup.teams.length > 0) {
+          useTeamsStore.setState({
+            teams: backup.teams,
+            activeTeamId: state.activeTeamId ?? backup.activeTeamId ?? backup.teams[0]?.id ?? null,
+          });
+        }
+      },
     }
   )
 );

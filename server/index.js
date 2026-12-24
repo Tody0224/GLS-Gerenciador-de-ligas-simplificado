@@ -3439,8 +3439,12 @@ app.post('/api/friendly-battles/:inviteId/room', async (req, res) => {
 // ==========================================
 // MODO PVE (DESAFIO DIÁRIO & TORRE DE CHEFES)
 // ==========================================
-function pveAccountUser(req) {
-  return accountUser(req, { allowGuest: true });
+async function pveAccountUser(req) {
+  const userId = await accountUser(req, { allowGuest: true });
+  if (userId) {
+    req._pveUserId = userId;
+  }
+  return userId;
 }
 
 async function getUserRecordById(userId) {
@@ -3710,6 +3714,61 @@ const pveManager = new PvEManager({
   showdownLocalServer,
   storage: pveStorageAdapter,
   aiDecisionDelayMs: 550,
+});
+
+app.use('/api/pve', (req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    if (
+      body &&
+      typeof body === 'object' &&
+      body.ok === true &&
+      body.localCacheSnapshot === undefined &&
+      req._pveUserId &&
+      (isGuestUserId(req._pveUserId) || !isDbAvailable())
+    ) {
+      const profile = guestPveProfiles.get(req._pveUserId);
+      if (profile) {
+        return originalJson({
+          ...body,
+          localCacheSnapshot: pveManager.buildLocalCacheSnapshotFromProfile(profile),
+        });
+      }
+    }
+    return originalJson(body);
+  };
+  next();
+});
+
+app.post('/api/pve/local-cache/restore', async (req, res) => {
+  try {
+    const userId = await pveAccountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida para restaurar o modo PvE.' });
+    }
+    presenceTracker.markOnline(userId);
+    const user = await getUserRecordById(userId);
+    let restored = false;
+    let restoredProfile = null;
+    if (isGuestUserId(userId) || !isDbAvailable()) {
+      const result = await pveManager.restoreLocalCacheSnapshot(userId, req.body?.snapshot);
+      restored = result.restored;
+      restoredProfile = result.profile;
+    }
+    const overview = await pveManager.getOverviewForUser(userId, user?.username || 'Treinador');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      restored,
+      ...overview,
+      ...(restoredProfile && (isGuestUserId(userId) || !isDbAvailable())
+        ? { localCacheSnapshot: pveManager.buildLocalCacheSnapshotFromProfile(restoredProfile) }
+        : {}),
+    });
+  } catch (err) {
+    console.error('Erro em POST /api/pve/local-cache/restore:', err);
+    return res.status(500).json({ ok: false, error: 'Erro ao restaurar progresso local da Torre.' });
+  }
 });
 
 app.get('/api/pve/overview', async (req, res) => {

@@ -29,6 +29,10 @@ import {
 import { useTeamsStore } from '../../store/useTeamsStore';
 import { useRegulationsStore } from '../../store/useRegulationsStore';
 import { useTournamentsStore } from '../../store/useTournamentsStore';
+import {
+  filterVisibleRegulationsForSession,
+  filterVisibleTeamsForSession,
+} from '../../services/storage/localBrowserCache';
 import { useAuthStore } from '../../store/useAuthStore';
 import { getVersionLabel } from '../../domain/constants/versionGroups';
 import { getPokemonTypeLabel, POKEMON_TYPES, TYPE_COLORS } from '../../domain/constants/types';
@@ -91,6 +95,7 @@ import {
 export const TeamBuilderPage: React.FC = () => {
   const queryClient = useQueryClient();
   const session = useAuthStore((s) => s.session);
+  const dbAvailable = useAuthStore((s) => s.dbAvailable);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const targetTournamentId = searchParams.get('tournamentId');
@@ -140,13 +145,13 @@ export const TeamBuilderPage: React.FC = () => {
     unifiedFilter.maxBaseSpeed !== null;
 
   const userTeams = useMemo(
-    () => teams.filter((t) => !t.ownerUserId || t.ownerUserId === session?.userId),
-    [teams, session?.userId]
+    () => filterVisibleTeamsForSession(teams, { dbAvailable, session }),
+    [teams, dbAvailable, session]
   );
 
   const userRegulations = useMemo(
-    () => regulations.filter((r) => !r.ownerUserId || r.ownerUserId === session?.userId),
-    [regulations, session?.userId]
+    () => filterVisibleRegulationsForSession(regulations, { dbAvailable, session }),
+    [regulations, dbAvailable, session]
   );
 
   const targetTournament = useMemo(() => {

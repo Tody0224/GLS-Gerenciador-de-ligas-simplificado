@@ -129,6 +129,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
     (a, b) =>
       (a.visualOrder ?? a.laneIndex ?? 0) - (b.visualOrder ?? b.laneIndex ?? 0)
   );
+  const reachableCount = options.filter((opt) => opt.reachable !== false).length;
 
   return (
     <section className="gls-panel overflow-hidden flex flex-col">
@@ -155,7 +156,9 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
             </p>
           </div>
           <span className="text-[11px] font-mono text-[#6E7C8C]">
-            {isMilestoneFloor ? 'Chefe · Mega' : '3 rotas'}
+            {isMilestoneFloor
+              ? `Chefe · Mega · ${reachableCount} ${reachableCount === 1 ? 'rota' : 'rotas'}`
+              : `${reachableCount} ${reachableCount === 1 ? 'rota aberta' : 'rotas abertas'}`}
           </span>
         </div>
 

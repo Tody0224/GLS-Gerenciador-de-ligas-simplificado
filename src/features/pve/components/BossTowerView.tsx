@@ -38,6 +38,8 @@ import {
   ClaimTowerSignatureMoveParams,
   ManageTowerInventoryParams,
 } from '../../../store/usePvEStore';
+import { useAuthStore } from '../../../store/useAuthStore';
+import { shouldUseLocalBrowserCache } from '../../../services/storage/localBrowserCache';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerAugmentDraftView } from './TowerAugmentDraftView';
@@ -371,6 +373,12 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onAbandonRun,
   onStartBattle,
 }) => {
+  const authDbAvailable = useAuthStore((s) => s.dbAvailable);
+  const authSession = useAuthStore((s) => s.session);
+  const isLocalBrowserSave = shouldUseLocalBrowserCache({
+    dbAvailable: authDbAvailable,
+    session: authSession,
+  });
   const [newRunFormat, setNewRunFormat] = useState<PvEFormat>(activeRun?.format || 'singles');
   const [newRunMode, setNewRunMode] = useState<PvETowerMode>(activeRun?.towerMode || 'classic');
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
@@ -700,7 +708,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 Saves da Torre ({savesCount}/{maxSaves})
               </span>
             </div>
-            <span className="text-[11px] text-[#8793A1]">Salvo automaticamente na conta.</span>
+            <span className="text-[11px] text-[#8793A1]">
+              {isLocalBrowserSave
+                ? 'Salvo automaticamente neste navegador.'
+                : 'Salvo automaticamente na conta.'}
+            </span>
           </div>
 
           {savedRuns.length === 0 ? (
