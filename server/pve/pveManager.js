@@ -37,10 +37,13 @@ import {
   getTierForShopDivision,
   getTowerCoinsRewardForFloor,
   getTowerCoinsRewardForTier,
+  getTowerEventForNode,
   getTowerItemSellValue,
   getTowerMegaStoneByName,
   getTowerSignatureItemByName,
   getTowerTrainerForTier,
+  getTowerWorkshopRewardPreview,
+  hasEvolutionLine,
   isAbilityLegalForSpecies,
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
@@ -501,12 +504,19 @@ export class PvEManager {
 
   getReachableLanesSetForFloor(run, floorNum, routeGraph) {
     const num = Math.max(1, Number(floorNum) || 1);
-    if (num <= 1) return new Set([0, 1, 2]);
+    const floorRow = (routeGraph || []).find((r) => Number(r.floor) === num);
+    const allFloorLanes = Array.isArray(floorRow?.lanes) && floorRow.lanes.length > 0
+      ? floorRow.lanes.map((l, idx) => (typeof l.laneIndex === 'number' ? l.laneIndex : idx))
+      : [0, 1, 2];
+
+    if (num <= 1 || allFloorLanes.length <= 1) {
+      return new Set(allFloorLanes);
+    }
     const prevEntry = (Array.isArray(run?.routeHistory) ? run.routeHistory : []).find(
       (h) => Number(h.floor) === num - 1
     );
     if (!prevEntry) {
-      return new Set([0, 1, 2]);
+      return new Set(allFloorLanes);
     }
     const prevNode = getRouteNodeForFloor(routeGraph, num - 1, {
       laneIndex: typeof prevEntry.laneIndex === 'number' ? prevEntry.laneIndex : undefined,
@@ -514,34 +524,69 @@ export class PvEManager {
       tier: prevEntry.tier || undefined,
     });
     if (prevNode && Array.isArray(prevNode.nextLanes) && prevNode.nextLanes.length > 0) {
-      return new Set(prevNode.nextLanes);
+      const validSet = new Set(allFloorLanes);
+      const filtered = prevNode.nextLanes.filter((idx) => validSet.has(idx));
+      if (filtered.length > 0) {
+        return new Set(filtered);
+      }
     }
-    return new Set([0, 1, 2]);
+    return new Set(allFloorLanes);
   }
 
-  resolveEffectiveEnemyTier(run, floorMeta, tierOverride = null) {
-    if (tierOverride && TOWER_ENEMY_TIERS.includes(tierOverride)) return tierOverride;
+  resolveEffectiveLaneIndex(run, floorMeta, laneIndexOverride = null, tierOverride = null) {
     const cycleKey = run?.dateKey || run?.weekKey || getTodayDateKey();
     const floorNum = Math.max(1, Number(floorMeta?.floor || run?.currentFloor) || 1);
     const seedKey = `daily-tower-${cycleKey}`;
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
     const floorRow = routeGraph.find((r) => r.floor === floorNum);
-    const reachableTiers = (floorRow?.lanes || [])
-      .filter((l) => reachableSet.has(l.laneIndex))
-      .map((l) => l.tier);
+    const floorLanes = Array.isArray(floorRow?.lanes) ? floorRow.lanes : [];
+    const reachableLanes = floorLanes.filter((l) => reachableSet.has(l.laneIndex));
 
     if (
-      run?.selectedEnemyTier &&
-      TOWER_ENEMY_TIERS.includes(run.selectedEnemyTier) &&
-      (reachableTiers.length === 0 || reachableTiers.includes(run.selectedEnemyTier))
+      typeof laneIndexOverride === 'number' &&
+      Number.isInteger(laneIndexOverride) &&
+      reachableSet.has(laneIndexOverride)
     ) {
-      return run.selectedEnemyTier;
+      return laneIndexOverride;
     }
-    if (reachableTiers.length > 0) {
-      return reachableTiers[0];
+
+    if (tierOverride) {
+      const matchOverride = reachableLanes.find((l) => l.tier === tierOverride);
+      if (matchOverride) return matchOverride.laneIndex;
     }
-    return 'normal';
+
+    if (
+      typeof run?.selectedLaneIndex === 'number' &&
+      Number.isInteger(run.selectedLaneIndex) &&
+      reachableSet.has(run.selectedLaneIndex)
+    ) {
+      return run.selectedLaneIndex;
+    }
+
+    if (run?.selectedEnemyTier) {
+      const matchTier = reachableLanes.find((l) => l.tier === run.selectedEnemyTier);
+      if (matchTier) return matchTier.laneIndex;
+    }
+
+    if (reachableLanes.length > 0) {
+      return reachableLanes[0].laneIndex;
+    }
+    return floorLanes[0]?.laneIndex ?? 0;
+  }
+
+  resolveEffectiveEnemyTier(run, floorMeta, tierOverride = null) {
+    if (tierOverride && (tierOverride === 'milestone' || TOWER_ENEMY_TIERS.includes(tierOverride))) {
+      return tierOverride;
+    }
+    const cycleKey = run?.dateKey || run?.weekKey || getTodayDateKey();
+    const floorNum = Math.max(1, Number(floorMeta?.floor || run?.currentFloor) || 1);
+    const seedKey = `daily-tower-${cycleKey}`;
+    const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
+    const laneIdx = this.resolveEffectiveLaneIndex(run, floorMeta, null, tierOverride);
+    const laneNode = getRouteNodeForFloor(routeGraph, floorNum, { laneIndex: laneIdx });
+    if (laneNode?.tier) return laneNode.tier;
+    return floorMeta?.isMilestone ? 'milestone' : 'normal';
   }
 
   buildFloorLaneBossDataList({ run, floorNum, format, cycleKey }) {
@@ -564,23 +609,74 @@ export class PvEManager {
     const allowMega = floorNum >= 10;
 
     const usedLineIds = [];
+    const usedTrainerNames = new Set();
+
     return assignments.map((laneNode, idx) => {
-      const effectiveTier = TOWER_ENEMY_TIERS.includes(laneNode?.tier) ? laneNode.tier : 'normal';
+      const nodeKind =
+        laneNode?.nodeKind ||
+        (floorMeta.isMilestone ? 'milestone' : laneNode?.tier === 'hard' ? 'elite' : 'standard');
+      const isNonBattle = nodeKind === 'workshop' || nodeKind === 'event';
+      const effectiveTier =
+        nodeKind === 'milestone' || floorMeta.isMilestone
+          ? 'milestone'
+          : TOWER_ENEMY_TIERS.includes(laneNode?.tier)
+            ? laneNode.tier
+            : 'normal';
       const laneIndex = typeof laneNode?.laneIndex === 'number' ? laneNode.laneIndex : idx;
       const division = laneNode?.division || getShopDivisionForTier(seedKey, floorNum, effectiveTier);
       const shopLabel = laneNode?.label || TOWER_SHOP_DIVISION_META[division]?.label || 'Loja da Torre';
-      const pathNode = getRouteNodeForFloor(routeGraph, floorNum, {
-        laneIndex,
-        tier: effectiveTier,
-      });
+      const pathNode = getRouteNodeForFloor(routeGraph, floorNum, { laneIndex });
+      const tierCfg = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
+
+      if (isNonBattle) {
+        const workshopData =
+          nodeKind === 'workshop' ? getTowerWorkshopRewardPreview(floorNum, division) : null;
+        const eventData =
+          nodeKind === 'event' ? getTowerEventForNode(seedKey, floorNum, laneIndex) : null;
+        return {
+          laneNode,
+          laneIndex,
+          nodeKind,
+          isNonBattle: true,
+          workshopData,
+          eventData,
+          tier: effectiveTier,
+          division,
+          shopLabel,
+          bossData: null,
+          bossAugment: null,
+          pathNode,
+          floorMeta: {
+            ...floorMeta,
+            bossName: workshopData ? workshopData.title : eventData?.title || 'Evento Misterioso',
+            bossTitle: workshopData
+              ? workshopData.subtitle
+              : eventData?.subtitle || 'Encontro sem batalha',
+            difficulty: 'tactical',
+            difficultyLabel: nodeKind === 'workshop' ? 'Oficina' : 'Evento',
+            tier: effectiveTier,
+            tierLabel: nodeKind === 'workshop' ? 'Oficina' : 'Evento',
+            rewardShopDivision: division,
+            rewardShopLabel: shopLabel,
+            rewardMultiplier: 1.0,
+            difficultyNote:
+              nodeKind === 'workshop'
+                ? 'Parada segura sem combate'
+                : 'Escolha de risco e recompensa',
+          },
+        };
+      }
+
       const trainer = getTowerTrainerForTier({
         floorNumber: floorNum,
         tier: effectiveTier,
         seedKey,
+        laneIndex,
+        usedNames: usedTrainerNames,
         baseBossName: floorMeta.bossName,
         baseBossTitle: floorMeta.bossTitle,
       });
-      const tierCfg = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
+      usedTrainerNames.add(trainer.name);
 
       const bossData = buildRoguelikeBossForFloor({
         floorNumber: floorNum,
@@ -589,6 +685,7 @@ export class PvEManager {
         excludeLineIds: [...usedLineIds],
         explicitLevelBase,
         tier: effectiveTier,
+        laneIndex,
         allowMega,
         transformMembers:
           towerMode === 'augments' && (bossAugment || extraEnemyLevelBonus !== 0)
@@ -609,6 +706,10 @@ export class PvEManager {
       return {
         laneNode,
         laneIndex,
+        nodeKind,
+        isNonBattle: false,
+        workshopData: null,
+        eventData: null,
         tier: effectiveTier,
         division,
         shopLabel,
@@ -632,15 +733,27 @@ export class PvEManager {
     });
   }
 
-  buildBossDataForRun({ run, floorNum, format, cycleKey, tierOverride = null }) {
+  buildBossDataForRun({ run, floorNum, format, cycleKey, tierOverride = null, laneIndexOverride = null }) {
     const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
-    const effectiveTier = this.resolveEffectiveEnemyTier(run, floorMeta, tierOverride);
+    const effectiveLaneIdx = this.resolveEffectiveLaneIndex(
+      run,
+      floorMeta,
+      laneIndexOverride,
+      tierOverride
+    );
     const laneResults = this.buildFloorLaneBossDataList({ run, floorNum, format, cycleKey });
-    const matched = laneResults.find((entry) => entry.tier === effectiveTier) || laneResults[0];
+    const exactMatch = laneResults.find((entry) => entry.laneIndex === effectiveLaneIdx);
+    const matched =
+      exactMatch && !exactMatch.isNonBattle
+        ? exactMatch
+        : laneResults.find((entry) => !entry.isNonBattle && (!tierOverride || entry.tier === tierOverride)) ||
+          laneResults.find((entry) => !entry.isNonBattle) ||
+          laneResults[0];
     return {
       bossData: matched.bossData,
       bossAugment: matched.bossAugment,
-      pathNode: matched.pathNode,
+      pathNode: exactMatch?.pathNode || matched.pathNode,
+      selectedNode: exactMatch || matched,
       floorMeta: matched.floorMeta,
     };
   }
@@ -661,58 +774,85 @@ export class PvEManager {
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
     const laneResults = this.buildFloorLaneBossDataList({ run, floorNum, format, cycleKey });
 
-    return laneResults.map(({ laneNode, laneIndex, tier, division, shopLabel, bossData, bossAugment, floorMeta: tierMeta }) => {
-      const baseCoins = getTowerCoinsRewardForTier(floorNum, floorMeta.isMilestone, tier);
-      const estimatedCoins = Math.max(0, Math.round(baseCoins * mods.coinsMultiplier) + interestCoins);
-      const summary = bossData.summary || {
-        dominantType: 'Normal',
-        dominantTypeLabel: 'Normal',
-        specialty: 'Equilibrado',
-        keySprites: [],
-      };
-      return {
-        tier,
+    return laneResults.map(
+      ({
+        laneNode,
         laneIndex,
-        visualOrder: typeof laneNode?.visualOrder === 'number' ? laneNode.visualOrder : laneIndex,
-        xSlot: typeof laneNode?.xSlot === 'number' ? laneNode.xSlot : laneIndex * 2,
-        xJitter: typeof laneNode?.xJitter === 'number' ? laneNode.xJitter : 0,
-        nodeKind: laneNode?.nodeKind || (floorMeta.isMilestone ? 'milestone' : tier === 'hard' ? 'elite' : 'standard'),
-        reachable: reachableSet.has(laneIndex),
-        label: shopLabel,
-        rewardShopDivision: division,
-        rewardShopLabel: shopLabel,
-        modifierId: null,
-        gainLabel: '',
-        limitationLabel: '',
-        nextLanes: Array.isArray(laneNode?.nextLanes) ? laneNode.nextLanes : [],
-        nextDivisions: Array.isArray(laneNode?.nextDivisions) ? laneNode.nextDivisions : [],
-        trainerName: tierMeta.bossName,
-        trainerTitle: tierMeta.bossTitle,
-        specialty: summary.specialty,
-        dominantType: summary.dominantType,
-        dominantTypeLabel: summary.dominantTypeLabel,
-        keySprites: summary.keySprites,
-        hasMegaAce: Boolean(bossData.hasMegaAce),
-        megaAce: bossData.megaAce || null,
-        teamSize: bossData.teamSize,
-        rewardMultiplier: tierMeta.rewardMultiplier,
-        estimatedCoins,
-        difficulty: tierMeta.difficulty,
-        difficultyLabel: tierMeta.difficultyLabel,
-        difficultyNote: tierMeta.difficultyNote,
-        isMilestone: Boolean(floorMeta.isMilestone),
-        bossAugment: bossAugment
-          ? {
-              id: bossAugment.id,
-              floor: bossAugment.floor,
-              name: bossAugment.name,
-              icon: bossAugment.icon,
-              summary: bossAugment.summary,
-              description: bossAugment.description,
-            }
-          : null,
-      };
-    });
+        nodeKind,
+        isNonBattle,
+        workshopData,
+        eventData,
+        tier,
+        division,
+        shopLabel,
+        bossData,
+        bossAugment,
+        floorMeta: tierMeta,
+      }) => {
+        const estimatedCoins = isNonBattle
+          ? workshopData
+            ? workshopData.bonusCoins
+            : 0
+          : Math.max(
+              0,
+              Math.round(
+                getTowerCoinsRewardForTier(floorNum, floorMeta.isMilestone, tier) *
+                  mods.coinsMultiplier
+              ) + interestCoins
+            );
+        const summary = bossData?.summary || {
+          dominantType: 'Normal',
+          dominantTypeLabel: 'Normal',
+          specialty: nodeKind === 'workshop' ? 'Oficina' : nodeKind === 'event' ? 'Evento' : 'Equilibrado',
+          keySprites: [],
+        };
+        return {
+          tier,
+          laneIndex,
+          visualOrder: typeof laneNode?.visualOrder === 'number' ? laneNode.visualOrder : laneIndex,
+          xSlot: typeof laneNode?.xSlot === 'number' ? laneNode.xSlot : laneIndex * 2,
+          xJitter: typeof laneNode?.xJitter === 'number' ? laneNode.xJitter : 0,
+          nodeKind,
+          isNonBattle: Boolean(isNonBattle),
+          workshopData: workshopData || null,
+          eventData: eventData || null,
+          reachable: reachableSet.has(laneIndex),
+          label: shopLabel,
+          rewardShopDivision: division,
+          rewardShopLabel: shopLabel,
+          modifierId: null,
+          gainLabel: '',
+          limitationLabel: '',
+          nextLanes: Array.isArray(laneNode?.nextLanes) ? laneNode.nextLanes : [],
+          nextDivisions: Array.isArray(laneNode?.nextDivisions) ? laneNode.nextDivisions : [],
+          trainerName: tierMeta.bossName,
+          trainerTitle: tierMeta.bossTitle,
+          specialty: summary.specialty,
+          dominantType: summary.dominantType,
+          dominantTypeLabel: summary.dominantTypeLabel,
+          keySprites: summary.keySprites,
+          hasMegaAce: Boolean(bossData?.hasMegaAce),
+          megaAce: bossData?.megaAce || null,
+          teamSize: bossData?.teamSize || 0,
+          rewardMultiplier: tierMeta.rewardMultiplier,
+          estimatedCoins,
+          difficulty: tierMeta.difficulty,
+          difficultyLabel: tierMeta.difficultyLabel,
+          difficultyNote: tierMeta.difficultyNote,
+          isMilestone: Boolean(floorMeta.isMilestone),
+          bossAugment: bossAugment
+            ? {
+                id: bossAugment.id,
+                floor: bossAugment.floor,
+                name: bossAugment.name,
+                icon: bossAugment.icon,
+                summary: bossAugment.summary,
+                description: bossAugment.description,
+              }
+            : null,
+        };
+      }
+    );
   }
 
   buildTowerMapNodes({ run, cycleKey, currentFloor, phase }) {
@@ -727,9 +867,18 @@ export class PvEManager {
     );
     const clearedCount = Math.max(0, Number(run?.floorsCleared) || 0);
     const currentReachable = this.getReachableLanesSetForFloor(run, currentFloor, routeGraph);
-    const selectedTier = TOWER_ENEMY_TIERS.includes(run?.selectedEnemyTier)
-      ? run.selectedEnemyTier
-      : null;
+    const currentRow = routeGraph.find((r) => r.floor === currentFloor);
+    const currentLanes = Array.isArray(currentRow?.lanes) ? currentRow.lanes : [];
+    const selectedLaneIndex =
+      typeof run?.selectedLaneIndex === 'number' &&
+      Number.isInteger(run.selectedLaneIndex) &&
+      currentReachable.has(run.selectedLaneIndex)
+        ? run.selectedLaneIndex
+        : run?.selectedEnemyTier
+          ? currentLanes.find(
+              (l) => l.tier === run.selectedEnemyTier && currentReachable.has(l.laneIndex)
+            )?.laneIndex ?? null
+          : null;
 
     const nodes = [];
     for (let floor = 1; floor <= TOWER_TOTAL_FLOORS; floor += 1) {
@@ -744,9 +893,12 @@ export class PvEManager {
       }
 
       const prevHistory = historyByFloor.get(floor - 1) || null;
+      const floorLaneIndices = (floorRow?.lanes || []).map((l, idx) =>
+        typeof l.laneIndex === 'number' ? l.laneIndex : idx
+      );
       let floorReachableSet = null;
-      if (floor === 1) {
-        floorReachableSet = new Set([0, 1, 2]);
+      if (floor === 1 || floorLaneIndices.length <= 1) {
+        floorReachableSet = new Set(floorLaneIndices);
       } else if (floor === currentFloor) {
         floorReachableSet = currentReachable;
       } else if (prevHistory) {
@@ -764,8 +916,8 @@ export class PvEManager {
         );
         const isCurrentSelected = Boolean(
           state === 'current' &&
-            selectedTier &&
-            lane.tier === selectedTier &&
+            selectedLaneIndex !== null &&
+            lane.laneIndex === selectedLaneIndex &&
             currentReachable.has(lane.laneIndex)
         );
         const isReachable = floorReachableSet ? floorReachableSet.has(lane.laneIndex) : true;
@@ -948,12 +1100,27 @@ export class PvEManager {
       currentFloor: floorNum,
       phase: run.phase,
     });
-    const selectedEnemyTier = TOWER_ENEMY_TIERS.includes(run.selectedEnemyTier)
-      ? run.selectedEnemyTier
-      : null;
-    const selectedShopDivision = selectedEnemyTier
-      ? getShopDivisionForTier(`daily-tower-${cycleKey}`, floorNum, selectedEnemyTier)
-      : null;
+    const currentFloorMapNode = mapNodes.find((n) => n.floor === floorNum);
+    const currentFloorLanes = Array.isArray(currentFloorMapNode?.lanes) ? currentFloorMapNode.lanes : [];
+    const selectedLaneObj =
+      typeof run.selectedLaneIndex === 'number'
+        ? currentFloorLanes.find((l) => l.laneIndex === run.selectedLaneIndex && l.reachable) || null
+        : run.selectedEnemyTier
+          ? currentFloorLanes.find((l) => l.tier === run.selectedEnemyTier && l.reachable) || null
+          : currentFloorLanes.length === 1 && currentFloorLanes[0].reachable
+            ? currentFloorLanes[0]
+            : null;
+    const selectedLaneIndex = selectedLaneObj ? selectedLaneObj.laneIndex : null;
+    const selectedEnemyTier = selectedLaneObj
+      ? selectedLaneObj.tier
+      : run.selectedEnemyTier === 'milestone' || TOWER_ENEMY_TIERS.includes(run.selectedEnemyTier)
+        ? run.selectedEnemyTier
+        : null;
+    const selectedShopDivision = selectedLaneObj
+      ? selectedLaneObj.division
+      : selectedEnemyTier && selectedEnemyTier !== 'milestone'
+        ? getShopDivisionForTier(`daily-tower-${cycleKey}`, floorNum, selectedEnemyTier)
+        : null;
     const chosenShopDivision =
       run.phase === 'reward_draft' && TOWER_SHOP_DIVISIONS.includes(run.chosenShopDivision)
         ? run.chosenShopDivision
@@ -1159,10 +1326,12 @@ export class PvEManager {
         bonusDivision: bonusShopDivision,
       },
       selectedEnemyTier,
+      selectedLaneIndex,
       selectedShopDivision,
       chosenShopDivision,
       routeFreeRewardClaimed,
       bonusShopDivision,
+      lastSpecialNodeNotice: run.lastSpecialNodeNotice || null,
       routeHistory,
       mapNodes,
       enemyOptions,
@@ -1422,6 +1591,64 @@ export class PvEManager {
         await this.storage.savePvEProfile(
           this.applyTowerRunState(rawProfile, null, { removeRunId: rawProfile.towerRun?.runId })
         );
+      } else if (activeRawRun.phase === 'drafting_starter') {
+        const currentChoices = Array.isArray(activeRawRun.pendingChoices)
+          ? [...activeRawRun.pendingChoices]
+          : [];
+        const hasSingleStageStarter = currentChoices.some(
+          (choice) => !hasEvolutionLine(getEvolutionLine(choice?.lineId))
+        );
+        if (hasSingleStageStarter) {
+          const validLineIds = currentChoices
+            .filter((choice) => hasEvolutionLine(getEvolutionLine(choice?.lineId)))
+            .map((choice) => choice.lineId);
+          const excludeLineIds = Array.from(
+            new Set([
+              ...validLineIds,
+              ...currentChoices.map((choice) => choice?.lineId).filter(Boolean),
+              ...(Array.isArray(activeRawRun.rerolledStarterLineIds)
+                ? activeRawRun.rerolledStarterLineIds
+                : []),
+            ])
+          );
+          const format = activeRawRun.format === 'doubles' ? 'doubles' : 'singles';
+          const cycleKey = activeRawRun.dateKey || activeRawRun.weekKey || todayDateKey;
+          const sanitizedChoices = [...currentChoices];
+          for (let i = 0; i < sanitizedChoices.length; i += 1) {
+            const choice = sanitizedChoices[i];
+            if (hasEvolutionLine(getEvolutionLine(choice?.lineId))) continue;
+            const replacement = rollSelectiveRandomChoices({
+              party: [],
+              floorNumber: 1,
+              format,
+              seedKey: `${userId}:${activeRawRun.runId}:${cycleKey}:starter-evo-fix-${i}`,
+              count: 1,
+              excludeLineIds,
+              explicitLevelBase:
+                activeRawRun.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+              useStarterArchetypes: false,
+              requireEvolution: true,
+            })[0];
+            if (replacement) {
+              excludeLineIds.push(replacement.lineId);
+              sanitizedChoices[i] = {
+                choiceId: `starter-evo-${i}-${replacement.lineId}`,
+                lineId: replacement.lineId,
+                stageIndex: 0,
+                branchId: replacement.branchId || null,
+                setIndex: replacement.setIndex || 0,
+                levelOffset: 0,
+                customItem: replacement.customItem || null,
+              };
+            }
+          }
+          activeRawRun = {
+            ...activeRawRun,
+            pendingChoices: sanitizedChoices,
+            updatedAt: new Date().toISOString(),
+          };
+          await this.storage.savePvEProfile(this.applyTowerRunState(rawProfile, activeRawRun));
+        }
       }
     }
 
@@ -1570,6 +1797,7 @@ export class PvEManager {
       seedKey: `${userId}:${runId}:${todayDateKey}:starter-6`,
       count: 6,
       explicitLevelBase: normalizedTowerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+      requireEvolution: true,
     });
 
     const now = new Date().toISOString();
@@ -1737,6 +1965,10 @@ export class PvEManager {
         run.rewardStepsDone = [];
         run.rewardStepsSkipped = [];
         run.currentFloorRewardModifiers = null;
+        run.forceMegaEvent = false;
+        run.lastSpecialNodeNotice = null;
+        run.selectedLaneIndex = null;
+        run.selectedEnemyTier = null;
 
         if (needsFloorAugment) {
           run.phase = 'augment_draft';
@@ -1959,6 +2191,7 @@ export class PvEManager {
       excludeLineIds,
       explicitLevelBase: run.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
       useStarterArchetypes: false,
+      requireEvolution: true,
     });
     const replacement = rolled[0];
     if (!replacement) {
@@ -3419,7 +3652,7 @@ export class PvEManager {
     };
   }
 
-  async selectTowerEnemy({ userId, tier, division }) {
+  async selectTowerEnemy({ userId, laneIndex, tier, division }) {
     if (!userId) {
       throw new Error('Sessão inválida para selecionar o oponente.');
     }
@@ -3427,33 +3660,61 @@ export class PvEManager {
       (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
     const run = profile.towerRun ? { ...profile.towerRun } : null;
     if (!run || run.phase !== 'ready') {
-      throw new Error('Só é possível escolher o oponente antes de iniciar a batalha do andar.');
+      throw new Error('Só é possível escolher a rota antes de iniciar o andar.');
     }
     const todayDateKey = getTodayDateKey();
     const cycleKey = run.dateKey || run.weekKey || todayDateKey;
     const floorNum = Math.max(1, Math.min(TOWER_TOTAL_FLOORS, Number(run.currentFloor) || 1));
     const seedKey = `daily-tower-${cycleKey}`;
 
-    const requestedDiv = String(division || '').trim().toLowerCase();
-    let requestedTier = String(tier || '').trim().toLowerCase();
-    if (!requestedTier && TOWER_SHOP_DIVISIONS.includes(requestedDiv)) {
-      requestedTier = getTierForShopDivision(seedKey, floorNum, requestedDiv);
-    }
-    if (requestedTier === 'milestone') {
-      requestedTier = 'normal';
-    }
-    if (!TOWER_ENEMY_TIERS.includes(requestedTier)) {
-      throw new Error('Escolha uma das 3 rotas disponíveis neste andar.');
-    }
-
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
-    const targetNode = getRouteNodeForFloor(routeGraph, floorNum, { tier: requestedTier });
-    if (targetNode && !reachableSet.has(targetNode.laneIndex)) {
-      throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
+    const floorRow = routeGraph.find((r) => r.floor === floorNum);
+    const floorLanes = Array.isArray(floorRow?.lanes) ? floorRow.lanes : [];
+
+    let targetNode = null;
+    const parsedLaneIdx =
+      laneIndex !== undefined && laneIndex !== null && Number.isInteger(Number(laneIndex))
+        ? Number(laneIndex)
+        : null;
+
+    if (parsedLaneIdx !== null) {
+      targetNode = floorLanes.find((l) => l.laneIndex === parsedLaneIdx) || null;
+      if (!targetNode) {
+        throw new Error('Rota inválida para este andar.');
+      }
+      if (!reachableSet.has(targetNode.laneIndex)) {
+        throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
+      }
+    } else {
+      const requestedDiv = String(division || '').trim().toLowerCase();
+      const requestedTier = String(tier || '').trim().toLowerCase();
+      if (!requestedTier && !requestedDiv) {
+        throw new Error('Escolha uma das rotas disponíveis neste andar.');
+      }
+      const reachableMatches = floorLanes.filter(
+        (l) =>
+          reachableSet.has(l.laneIndex) &&
+          ((requestedTier && l.tier === requestedTier) ||
+            (requestedDiv && l.division === requestedDiv))
+      );
+      if (reachableMatches.length > 0) {
+        targetNode = reachableMatches[0];
+      } else {
+        const anyMatch = floorLanes.find(
+          (l) =>
+            (requestedTier && l.tier === requestedTier) ||
+            (requestedDiv && l.division === requestedDiv)
+        );
+        if (anyMatch && !reachableSet.has(anyMatch.laneIndex)) {
+          throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
+        }
+        throw new Error('Escolha uma das rotas disponíveis neste andar.');
+      }
     }
 
-    run.selectedEnemyTier = requestedTier;
+    run.selectedLaneIndex = targetNode.laneIndex;
+    run.selectedEnemyTier = targetNode.tier;
 
     run.updatedAt = new Date().toISOString();
     const nextProfile = this.applyTowerRunState(profile, run);
@@ -3461,6 +3722,273 @@ export class PvEManager {
 
     return {
       ok: true,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async resolveTowerSpecialNode({ userId, laneIndex, eventOptionId = null }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para resolver este nó da Torre.');
+    }
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || run.phase !== 'ready') {
+      throw new Error('Esta parada especial só pode ser resolvida na fase de escolha de rota.');
+    }
+
+    const todayDateKey = getTodayDateKey();
+    const now = new Date().toISOString();
+    const cycleKey = run.dateKey || run.weekKey || todayDateKey;
+    const floorNum = Math.max(1, Math.min(TOWER_TOTAL_FLOORS, Number(run.currentFloor) || 1));
+    const seedKey = `daily-tower-${cycleKey}`;
+    const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
+    const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
+    const floorRow = routeGraph.find((r) => r.floor === floorNum);
+    const floorLanes = Array.isArray(floorRow?.lanes) ? floorRow.lanes : [];
+
+    const parsedLaneIdx =
+      laneIndex !== undefined && laneIndex !== null && Number.isInteger(Number(laneIndex))
+        ? Number(laneIndex)
+        : typeof run.selectedLaneIndex === 'number'
+          ? run.selectedLaneIndex
+          : null;
+
+    if (parsedLaneIdx === null) {
+      throw new Error('Selecione primeiro a Oficina ou o Evento no mapa.');
+    }
+
+    const targetNode = floorLanes.find((l) => l.laneIndex === parsedLaneIdx) || null;
+    if (!targetNode) {
+      throw new Error('Nó da rota não encontrado neste andar.');
+    }
+    if (!reachableSet.has(targetNode.laneIndex)) {
+      throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
+    }
+    if (targetNode.nodeKind !== 'workshop' && targetNode.nodeKind !== 'event') {
+      throw new Error('Este nó exige uma batalha na Arena.');
+    }
+
+    const mods = computeAugmentModifiers(run);
+    const currentCoins = Number(run.coins) || 0;
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    let coinsEarned = 0;
+    let chosenShopDivision = null;
+    let routeFreeRewardClaimed = true;
+    let forceMegaEvent = false;
+    let evolutions = [];
+    let pendingBranches = [];
+    const grantedItems = [];
+    let nodeLabelForHistory = targetNode.label;
+    let notice = '';
+
+    const grantRandomCompetitiveItems = (count) => {
+      if (count <= 0) return { added: [], overflowCoins: 0 };
+      const inv = Array.isArray(run.itemInventory) ? [...run.itemInventory] : [];
+      const heldSet = new Set(
+        (run.party || [])
+          .map((m) => (m?.customItem && m.customItem !== TOWER_ITEMLESS_SENTINEL ? m.customItem : null))
+          .filter(Boolean)
+      );
+      inv.forEach((it) => heldSet.add(it));
+
+      const pool = rollTowerShopItems({
+        floorNumber: floorNum,
+        format,
+        seedKey: `${userId}:${run.runId}:special-items:f${floorNum}:l${targetNode.laneIndex}:${crypto.randomBytes(3).toString('hex')}`,
+        count: Math.max(12, count * 4),
+        excludeItems: [...heldSet],
+      });
+
+      const added = [];
+      let overflowCoins = 0;
+      for (const candidate of pool) {
+        if (added.length >= count) break;
+        if (!candidate?.name || heldSet.has(candidate.name)) continue;
+        if (inv.length < MAX_TOWER_INVENTORY_SLOTS) {
+          inv.push(candidate.name);
+          heldSet.add(candidate.name);
+          added.push(candidate.name);
+        } else {
+          overflowCoins += 75;
+          added.push(`${candidate.name} (convertido em +75 moedas)`);
+        }
+      }
+      run.itemInventory = inv;
+      return { added, overflowCoins };
+    };
+
+    if (targetNode.nodeKind === 'workshop') {
+      const workshop = getTowerWorkshopRewardPreview(floorNum, targetNode.division);
+      coinsEarned = workshop.bonusCoins;
+      run.coins = currentCoins + coinsEarned;
+      chosenShopDivision = workshop.freeDivision;
+      routeFreeRewardClaimed = false;
+      forceMegaEvent = true;
+      nodeLabelForHistory = workshop.title;
+      notice = `Oficina de Campo: +${coinsEarned} moedas, Loja Especial aberta e 1 melhoria grátis em ${workshop.freeDivisionLabel}.`;
+    } else {
+      const eventData = getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
+      const optId = String(eventOptionId || '').trim();
+      const option = eventData.options.find((o) => o.id === optId);
+      if (!option) {
+        throw new Error('Escolha uma das opções disponíveis neste evento.');
+      }
+      if (option.coinCost > 0 && currentCoins < option.coinCost) {
+        throw new Error(
+          `Moedas insuficientes para "${option.label}" (necessário ${option.coinCost}, você tem ${currentCoins}).`
+        );
+      }
+
+      let netCoins = (option.coinReward || 0) - (option.coinCost || 0);
+      const parts = [];
+      if (option.coinCost > 0) parts.push(`-${option.coinCost} moedas`);
+      if (option.coinReward > 0) parts.push(`+${option.coinReward} moedas`);
+
+      if (option.grantRandomItems > 0) {
+        const { added, overflowCoins } = grantRandomCompetitiveItems(option.grantRandomItems);
+        grantedItems.push(...added);
+        if (overflowCoins > 0) {
+          netCoins += overflowCoins;
+        }
+        if (added.length > 0) {
+          parts.push(`Itens: ${added.join(', ')}`);
+        }
+      }
+
+      if (option.openMegaEvent) {
+        forceMegaEvent = true;
+        parts.push('Loja Especial / Mega aberta');
+      }
+
+      if (option.evoTrainingDelta > 0) {
+        const evoResult = advancePartyEvolutions({
+          party: run.party || [],
+          clearedFloor: floorNum,
+          format,
+          forceFinalFloor: mods.forceFinalEvolutionFloor,
+        });
+        run.party = evoResult.nextParty;
+        evolutions = evoResult.evolutions || [];
+        pendingBranches = (evoResult.pendingBranchEvolutions || []).map((p) => ({
+          partyIndex: p.partyIndex,
+          lineId: p.lineId,
+          fromSpecies: p.fromSpecies,
+          targetStageIndex: p.targetStageIndex,
+          isBranched: Boolean(p.isBranched),
+          autoTriggeredByFloor7: false,
+        }));
+        parts.push(
+          evolutions.length > 0
+            ? `Evoluiu: ${evolutions.map((e) => e.toSpecies).join(', ')}`
+            : 'Progresso de evolução +1'
+        );
+      }
+
+      if (option.rewardDivision && TOWER_SHOP_DIVISIONS.includes(option.rewardDivision)) {
+        chosenShopDivision = option.rewardDivision;
+        routeFreeRewardClaimed = false;
+        parts.push(`1 grátis em ${TOWER_SHOP_DIVISION_META[option.rewardDivision].label}`);
+      }
+
+      coinsEarned = netCoins;
+      run.coins = Math.max(0, currentCoins + netCoins);
+      nodeLabelForHistory = `${eventData.title} · ${option.label}`;
+      notice = `${eventData.title} (${option.label}): ${parts.join(' · ')}.`;
+    }
+
+    const nextFloor = Math.min(TOWER_TOTAL_FLOORS, floorNum + 1);
+    run.lastCoinsEarned = Math.max(0, coinsEarned);
+    run.floorsCleared = floorNum;
+    run.currentFloor = floorNum >= TOWER_TOTAL_FLOORS ? floorNum : nextFloor;
+    run.phase = floorNum >= TOWER_TOTAL_FLOORS ? 'victory' : 'reward_draft';
+    run.lastEvolutions = evolutions;
+    run.pendingBranchEvolutions = pendingBranches;
+    run.lastAugmentNotice = null;
+    run.lastSpecialNodeNotice = notice;
+    run.selectedLaneIndex = null;
+    run.selectedEnemyTier = null;
+    run.chosenShopDivision = chosenShopDivision;
+    run.routeFreeRewardClaimed = routeFreeRewardClaimed;
+    run.forceMegaEvent = forceMegaEvent;
+    run.megaEventStock = null;
+    run.itemPurchasedThisFloor = 0;
+    run.movePurchasedThisFloor = 0;
+    run.abilityPurchasedThisFloor = 0;
+    run.rewardStepsDone = [];
+    run.rewardStepsSkipped = [];
+    run.currentFloorRewardModifiers = null;
+
+    const effectiveMods = this.computeEffectiveTowerModifiers(run);
+    run.bonusShopDivision =
+      floorNum >= TOWER_TOTAL_FLOORS
+        ? null
+        : rollBonusShopDivision(
+            `${userId}:${run.runId}:bonus-shop:f${floorNum}`,
+            chosenShopDivision,
+            effectiveMods.itemShopBlocked
+          );
+
+    const prevHistory = Array.isArray(run.routeHistory)
+      ? run.routeHistory.filter((h) => Number(h.floor) !== floorNum)
+      : [];
+    run.routeHistory = [
+      ...prevHistory,
+      {
+        floor: floorNum,
+        tier: targetNode.tier,
+        laneIndex: targetNode.laneIndex,
+        nodeKind: targetNode.nodeKind,
+        bossName: nodeLabelForHistory,
+        dominantType: null,
+        coinsEarned: Math.max(0, coinsEarned),
+        shopDivision: targetNode.division,
+        gainLabel: '',
+        limitationLabel: '',
+      },
+    ].sort((a, b) => Number(a.floor) - Number(b.floor));
+
+    if (floorNum < TOWER_TOTAL_FLOORS) {
+      const rewardChoices = effectiveMods.recruitBlocked
+        ? []
+        : rollSelectiveRandomChoices({
+            party: run.party,
+            floorNumber: nextFloor,
+            format: run.format,
+            seedKey: `${userId}:${run.runId}:reward-special-f${floorNum}:${crypto.randomBytes(4).toString('hex')}`,
+            count: effectiveMods.recruitCount,
+            forceFinalFloor: effectiveMods.forceFinalEvolutionFloor,
+            stageBoost: effectiveMods.recruitStageBoost,
+            forceFinal: effectiveMods.recruitForceFinal,
+            bonusLevel: effectiveMods.recruitBonusLevel,
+            explicitLevelBase: run.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+            teamLevelBonus: effectiveMods.playerLevelBonus,
+          });
+      run.pendingChoices = rewardChoices.map((c) => ({
+        choiceId: c.choiceId,
+        lineId: c.lineId,
+        stageIndex: c.stageIndex,
+        branchId: c.branchId || null,
+        setIndex: c.setIndex || 0,
+        levelOffset: Number(c.levelOffset) || 0,
+        customItem: TOWER_ITEMLESS_SENTINEL,
+      }));
+    } else {
+      run.pendingChoices = [];
+    }
+
+    run.updatedAt = now;
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      notice,
+      coinsEarned,
+      grantedItems,
+      evolutions,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,
@@ -3724,12 +4252,18 @@ export class PvEManager {
             ? ROGUELIKE_DOUBLES_FORMAT
             : ROGUELIKE_SINGLES_FORMAT;
 
-      const { bossData, floorMeta } = this.buildBossDataForRun({
+      const { bossData, floorMeta, pathNode, selectedNode } = this.buildBossDataForRun({
         run,
         floorNum,
         format: runFormat,
         cycleKey,
       });
+
+      if (selectedNode?.isNonBattle || pathNode?.nodeKind === 'workshop' || pathNode?.nodeKind === 'event') {
+        throw new Error(
+          'Esta rota é uma parada sem batalha (Oficina ou Evento). Resolva o encontro antes de avançar.'
+        );
+      }
 
       finalPlayerPaste = buildRoguelikePartyPokePaste(run.party, runFormat, {
         explicitLevelBase: towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
@@ -3765,6 +4299,8 @@ export class PvEManager {
         opponentTeamPaste: bossData.pokePasteText,
         seed: floorNum * 7919 + 31,
         floorNumber: floorNum,
+        laneIndex: typeof pathNode?.laneIndex === 'number' ? pathNode.laneIndex : null,
+        nodeKind: pathNode?.nodeKind || (floorMeta.isMilestone ? 'milestone' : 'standard'),
         enemyTier: floorMeta.tier || 'normal',
         rewardShopDivision: floorMeta.rewardShopDivision || 'moves',
         enemyDominantType: bossData.summary?.dominantType || null,
@@ -3792,6 +4328,8 @@ export class PvEManager {
       entryKey: targetConfig.entryKey || targetConfig.dateKey,
       challengeId: targetConfig.challengeId,
       floorNumber: targetConfig.floorNumber,
+      laneIndex: typeof targetConfig.laneIndex === 'number' ? targetConfig.laneIndex : null,
+      nodeKind: targetConfig.nodeKind || null,
       enemyTier: targetConfig.enemyTier || null,
       rewardShopDivision: targetConfig.rewardShopDivision || null,
       enemyDominantType: targetConfig.enemyDominantType || null,
@@ -4032,9 +4570,10 @@ export class PvEManager {
           }));
           pendingBranchEvolutionsCount = pendingBranches.length;
 
-          const effectiveTier = TOWER_ENEMY_TIERS.includes(session.enemyTier)
-            ? session.enemyTier
-            : 'normal';
+          const effectiveTier =
+            session.enemyTier === 'milestone' || TOWER_ENEMY_TIERS.includes(session.enemyTier)
+              ? session.enemyTier
+              : 'normal';
           const cycleKeyForReward = run.dateKey || run.weekKey || getTodayDateKey();
           const rewardSeedKey = `daily-tower-${cycleKeyForReward}`;
           const routeGraph = buildTowerRouteGraph({
@@ -4049,6 +4588,7 @@ export class PvEManager {
                 : getShopDivisionForTier(rewardSeedKey, floorNum, effectiveTier);
           chosenShopDivision = unlockedShopDivision;
           const foughtPathNode = getRouteNodeForFloor(routeGraph, floorNum, {
+            laneIndex: typeof session.laneIndex === 'number' ? session.laneIndex : undefined,
             tier: effectiveTier,
             division: unlockedShopDivision || undefined,
           });
@@ -4073,9 +4613,12 @@ export class PvEManager {
           run.lastEvolutions = evolutions;
           run.pendingBranchEvolutions = pendingBranches;
           run.lastAugmentNotice = null;
+          run.lastSpecialNodeNotice = null;
           run.selectedEnemyTier = null;
+          run.selectedLaneIndex = null;
           run.chosenShopDivision = unlockedShopDivision;
           run.routeFreeRewardClaimed = false;
+          run.forceMegaEvent = false;
           run.itemPurchasedThisFloor = 0;
           run.megaEventStock = null;
           run.movePurchasedThisFloor = 0;
@@ -4103,7 +4646,11 @@ export class PvEManager {
             {
               floor: floorNum,
               tier: effectiveTier,
-              laneIndex: foughtPathNode?.laneIndex ?? null,
+              laneIndex:
+                typeof session.laneIndex === 'number'
+                  ? session.laneIndex
+                  : foughtPathNode?.laneIndex ?? null,
+              nodeKind: session.nodeKind || foughtPathNode?.nodeKind || 'standard',
               bossName: session.playerBName || floorMeta.bossName,
               dominantType: session.enemyDominantType || null,
               coinsEarned,

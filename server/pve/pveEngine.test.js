@@ -65,6 +65,7 @@ import {
   getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
   getTowerItemSellValue,
+  hasEvolutionLine,
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
   isRareLegendaryLine,
@@ -1504,7 +1505,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     });
     expect(afterFloor5Aug.towerRun.phase).toBe('ready');
     expect(afterFloor5Aug.towerRun.activeAugments.map((a) => a.id)).toContain('tudo-ou-nada');
-    expect(afterFloor5Aug.towerRun.enemyOptions).toHaveLength(3);
+    // Andar 5 é Chefe Único de Ato (1 nó convergente)
+    expect(afterFloor5Aug.towerRun.enemyOptions).toHaveLength(1);
     for (const opt of afterFloor5Aug.towerRun.enemyOptions) {
       expect(opt.bossAugment?.id).toBe(expectedFloor5BossAug.id);
     }
@@ -1933,15 +1935,13 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(readyRun.towerRun.mapNodes[0].state).toBe('current');
     expect(readyRun.towerRun.mapNodes[1].state).toBe('upcoming');
 
-    // Andar 1: sempre 3 opções ordenadas pelas 3 divisões da loja, sem spoiler completo em currentBoss
+    // Andar 1: sempre 3 opções cobrindo as 3 divisões da loja (em ordem orgânica embaralhada), sem spoiler completo em currentBoss
     expect(readyRun.towerRun.currentBoss).toBeNull();
     expect(readyRun.towerRun.enemyOptions).toHaveLength(3);
-    expect(readyRun.towerRun.enemyOptions.map((o) => o.rewardShopDivision)).toEqual([
-      'items',
-      'moves',
-      'abilities',
-    ]);
-    // As 3 faixas implícitas (easy, normal, hard) estão presentes com recompensas e ganhos/limitações distintos
+    expect(new Set(readyRun.towerRun.enemyOptions.map((o) => o.rewardShopDivision))).toEqual(
+      new Set(['items', 'moves', 'abilities'])
+    );
+    // As 3 faixas implícitas (easy, normal, hard) estão presentes no Andar 1
     const easyOpt = readyRun.towerRun.enemyOptions.find((o) => o.tier === 'easy');
     const normalOpt = readyRun.towerRun.enemyOptions.find((o) => o.tier === 'normal');
     const hardOpt = readyRun.towerRun.enemyOptions.find((o) => o.tier === 'hard');
@@ -1962,13 +1962,17 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     }
 
     // Seleciona rota pela faixa implícita e valida selectedShopDivision persistido
-    const selectedHard = await manager.selectTowerEnemy({ userId: 'u-map', tier: 'hard' });
+    const selectedHard = await manager.selectTowerEnemy({
+      userId: 'u-map',
+      laneIndex: hardOpt.laneIndex,
+      tier: 'hard',
+    });
     expect(selectedHard.towerRun.selectedEnemyTier).toBe('hard');
+    expect(selectedHard.towerRun.selectedLaneIndex).toBe(hardOpt.laneIndex);
     expect(selectedHard.towerRun.selectedShopDivision).toBe(hardOpt.rewardShopDivision);
 
-    // Todos os 15 andares (inclusive marcos 5, 10 e 15) sempre possuem 3 opções ligadas às 3 divisões
-    // e exibem todos os Pokémon do time inimigo (4 no Andar 1, 5 no Andar 2, 6 nos Andares 3-15).
-    // Andares 1-4: Base; Andares 5-9: Pré-evoluções; Andar 10+: 100% evoluído em todas as 3 opções.
+    // Todos os 15 andares respeitam largura variável (3..5 nos andares normais, 1 Chefe Único em 5/10/15)
+    // e nós de batalha exibem todos os Pokémon do time inimigo (4 no Andar 1, 5 no Andar 2, 6 nos Andares 3-15).
     for (let floor = 1; floor <= 15; floor++) {
       const prof = await storage.getPvEProfile('u-map');
       prof.towerRun.phase = 'ready';
@@ -1978,20 +1982,23 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       const ov = await manager.getOverviewForUser('u-map', 'MapPlayer');
       const expectedTeamSize = floor === 1 ? 4 : floor === 2 ? 5 : 6;
       expect(ov.tower.activeRun.currentBoss).toBeNull();
-      expect(ov.tower.activeRun.enemyOptions).toHaveLength(3);
-      expect(ov.tower.activeRun.enemyOptions.map((o) => o.rewardShopDivision)).toEqual([
-        'items',
-        'moves',
-        'abilities',
-      ]);
-      const tiersOnFloor = new Set(ov.tower.activeRun.enemyOptions.map((o) => o.tier));
-      expect(tiersOnFloor).toEqual(new Set(['easy', 'normal', 'hard']));
-      const coinsOnFloor = ov.tower.activeRun.enemyOptions.map((o) => o.estimatedCoins);
-      expect(new Set(coinsOnFloor).size).toBe(3);
+      const isBossFloor = floor % 5 === 0 || floor === 15;
+      if (isBossFloor) {
+        expect(ov.tower.activeRun.enemyOptions).toHaveLength(1);
+        expect(ov.tower.activeRun.enemyOptions[0].nodeKind).toBe('milestone');
+      } else {
+        expect(ov.tower.activeRun.enemyOptions.length).toBeGreaterThanOrEqual(3);
+        expect(ov.tower.activeRun.enemyOptions.length).toBeLessThanOrEqual(5);
+      }
 
       for (const opt of ov.tower.activeRun.enemyOptions) {
-        expect(opt.teamSize).toBe(expectedTeamSize);
-        expect(opt.keySprites).toHaveLength(expectedTeamSize);
+        if (opt.isNonBattle) {
+          expect(opt.teamSize).toBe(0);
+          expect(['workshop', 'event']).toContain(opt.nodeKind);
+        } else {
+          expect(opt.teamSize).toBe(expectedTeamSize);
+          expect(opt.keySprites).toHaveLength(expectedTeamSize);
+        }
       }
 
       if (floor >= 10) {
@@ -3009,59 +3016,82 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(boughtMove.towerRun.shop.movePurchasesRemaining).toBe(2);
   });
 
-  it('constrói grafo ramificado completo desde o Andar 1 sem buffs/limitações de rota e bloqueia rotas desconectadas', async () => {
+  it('constrói grafo planar de largura variável com Chefe Único (5/10/15), Oficina, Evento e bloqueia rotas desconectadas', async () => {
     const graph = buildTowerRouteGraph({ seedKey: 'daily-tower-2026-12-20', totalFloors: 15 });
     expect(graph).toHaveLength(15);
-    const seenVisualOrders = new Set();
+
+    const seenWidths = new Set();
+    let workshopCount = 0;
+    let eventCount = 0;
+
     for (let idx = 0; idx < graph.length; idx++) {
       const floorNode = graph[idx];
-      expect(floorNode.lanes).toHaveLength(3);
-      const slots = floorNode.lanes.map((l) => l.xSlot);
-      expect(new Set(slots).size).toBe(3);
-      slots.forEach((s) => {
-        expect(s).toBeGreaterThanOrEqual(0);
-        expect(s).toBeLessThanOrEqual(4);
-      });
-      if (floorNode.floor % 5 === 0 || floorNode.floor === 15) {
-        expect([...slots].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+      const isBossFloor = floorNode.floor % 5 === 0 || floorNode.floor === 15;
+      seenWidths.add(floorNode.lanes.length);
+
+      if (isBossFloor) {
+        // Todos os ramos convergem para 1 único Chefe centralizado no slot 2
+        expect(floorNode.lanes).toHaveLength(1);
+        expect(floorNode.lanes[0].xSlot).toBe(2);
+        expect(floorNode.lanes[0].nodeKind).toBe('milestone');
+      } else {
+        expect(floorNode.lanes.length).toBeGreaterThanOrEqual(3);
+        expect(floorNode.lanes.length).toBeLessThanOrEqual(5);
       }
 
-      const visualOrderKey = [...floorNode.lanes]
-        .sort((a, b) => a.visualOrder - b.visualOrder)
-        .map((l) => l.division)
-        .join('-');
-      seenVisualOrders.add(visualOrderKey);
+      const slots = floorNode.lanes.map((l) => l.xSlot);
+      expect(new Set(slots).size).toBe(floorNode.lanes.length);
+      for (let i = 1; i < slots.length; i++) {
+        // Nós ordenados estritamente da esquerda para a direita
+        expect(slots[i]).toBeGreaterThan(slots[i - 1]);
+      }
 
-      let totalEdges = 0;
       for (const lane of floorNode.lanes) {
         expect(lane.gainLabel).toBe('');
         expect(lane.limitationLabel).toBe('');
+        if (lane.nodeKind === 'workshop') workshopCount += 1;
+        if (lane.nodeKind === 'event') eventCount += 1;
         if (floorNode.floor < 15) {
-          // Cada nó sempre abre exatamente 2 rotas no andar seguinte (sem corredores forçados de 1 escolha)
-          expect(lane.nextLanes).toHaveLength(2);
-          totalEdges += lane.nextLanes.length;
+          expect(lane.nextLanes.length).toBeGreaterThanOrEqual(1);
         } else {
           expect(lane.nextLanes).toEqual([]);
         }
       }
 
       if (floorNode.floor < 15) {
-        expect(totalEdges).toBe(6);
         const upperLanes = graph[idx + 1].lanes;
         const incoming = new Set();
-        for (const lane of floorNode.lanes) {
-          for (const targetIdx of lane.nextLanes) {
-            incoming.add(targetIdx);
-            // Nenhuma aresta faz salto de ponta a ponta (visualOrder 0 <-> 2)
-            expect(Math.abs(upperLanes[targetIdx].visualOrder - lane.visualOrder)).toBeLessThanOrEqual(1);
+        // Verifica planaridade estrita (zero arestas cruzando): max(edges[i]) <= min(edges[j]) para i < j
+        for (let i = 0; i < floorNode.lanes.length; i++) {
+          const edgesI = floorNode.lanes[i].nextLanes;
+          edgesI.forEach((t) => incoming.add(t));
+          if (i + 1 < floorNode.lanes.length) {
+            const edgesNext = floorNode.lanes[i + 1].nextLanes;
+            const maxLeft = Math.max(...edgesI);
+            const minRight = Math.min(...edgesNext);
+            expect(
+              maxLeft,
+              `Cruzamento de arestas detectado no Andar ${floorNode.floor} entre lane ${i} e ${i + 1}`
+            ).toBeLessThanOrEqual(minRight);
           }
         }
         // Nenhum nó órfão no andar superior
-        expect(incoming.size).toBe(3);
+        expect(incoming.size).toBe(upperLanes.length);
       }
     }
-    // Divisões alternam posição visual entre andares (não ficam travadas em 3 colunas fixas)
-    expect(seenVisualOrders.size).toBeGreaterThanOrEqual(3);
+
+    // Largura varia entre 1 (Chefe), 3, 4 e 5 (diamante real) e há Oficinas + Eventos na escalada
+    expect(seenWidths.has(1)).toBe(true);
+    expect(seenWidths.has(3)).toBe(true);
+    expect(seenWidths.has(4) || seenWidths.has(5)).toBe(true);
+    expect(workshopCount).toBeGreaterThanOrEqual(3);
+    expect(eventCount).toBeGreaterThanOrEqual(3);
+
+    // Divergência real de ramos: escolher extrema esquerda vs extrema direita no Andar 1 alcança conjuntos distintos no Andar 2
+    const leftF2 = new Set(graph[0].lanes[0].nextLanes);
+    const rightF2 = new Set(graph[0].lanes[graph[0].lanes.length - 1].nextLanes);
+    expect([...leftF2].some((x) => !rightF2.has(x))).toBe(true);
+    expect([...rightF2].some((x) => !leftF2.has(x))).toBe(true);
 
     const profiles = new Map();
     const storage = {
@@ -3074,30 +3104,31 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       async getAcceptedFriendsForUser() { return []; },
       async getAllUsers() { return []; },
     };
-    const todayKey = getDailyChallengeForDate().dateKey;
     const manager = new PvEManager({ showdownLocalServer: createShowdownLocalServer({}), storage });
 
-    // No Andar 1 todas as 3 rotas estão abertas e têm nextLanes visíveis até o Andar 15
+    // No Andar 1 todas as 3 rotas estão abertas e o Andar 15 converge para 1 único Campeão
     const started = await manager.startTowerRun({ userId: 'u-graph', format: 'singles' });
     const picks = started.towerRun.pendingChoices.slice(0, 4).map((c) => c.choiceId);
     const floor1Ready = await manager.pickTowerChoice({ userId: 'u-graph', choiceIds: picks });
 
     expect(floor1Ready.towerRun.mapNodes).toHaveLength(15);
-    expect(floor1Ready.towerRun.mapNodes[14].lanes).toHaveLength(3);
+    expect(floor1Ready.towerRun.mapNodes[4].lanes).toHaveLength(1);
+    expect(floor1Ready.towerRun.mapNodes[9].lanes).toHaveLength(1);
+    expect(floor1Ready.towerRun.mapNodes[14].lanes).toHaveLength(1);
     expect(floor1Ready.towerRun.enemyOptions.every((o) => o.reachable === true)).toBe(true);
-    expect(floor1Ready.towerRun.enemyOptions.every((o) => o.gainLabel === '' && o.limitationLabel === '')).toBe(true);
-    expect(floor1Ready.towerRun.currentFloorRewardModifiers).toBeNull();
     expect(floor1Ready.towerRun.enemyOptions.every((o) => !o.hasMegaAce)).toBe(true);
 
-    // Simula vitória na lane 0 (Loja de Itens) no Andar 1 → no Andar 2 apenas as nextLanes dessa rota ficam acessíveis
+    // Simula vitória na lane 0 no Andar 1 → no Andar 2 apenas as nextLanes dessa rota ficam acessíveis
     const floor1Node0 = floor1Ready.towerRun.mapNodes[0].lanes[0];
     const allowedFloor2Lanes = new Set(floor1Node0.nextLanes);
-    const blockedFloor2LaneIdx = [0, 1, 2].find((i) => !allowedFloor2Lanes.has(i));
+    const floor2Lanes = floor1Ready.towerRun.mapNodes[1].lanes;
+    const blockedFloor2LaneIdx = floor2Lanes.find((l) => !allowedFloor2Lanes.has(l.laneIndex))?.laneIndex;
     expect(blockedFloor2LaneIdx).toBeDefined();
 
     const prof = await storage.getPvEProfile('u-graph');
     prof.towerRun.currentFloor = 2;
     prof.towerRun.floorsCleared = 1;
+    prof.towerRun.coins = 200;
     prof.towerRun.routeHistory = [
       {
         floor: 1,
@@ -3106,7 +3137,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         bossName: 'Treinador Rota 0',
         dominantType: 'Fire',
         coinsEarned: 90,
-        shopDivision: 'items',
+        shopDivision: floor1Node0.division,
         gainLabel: '',
         limitationLabel: '',
       },
@@ -3119,19 +3150,68 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const reachableOptions = floor2Options.filter((o) => o.reachable);
     const reachableOption = reachableOptions[0];
     expect(blockedOption.reachable).toBe(false);
-    expect(reachableOptions).toHaveLength(2);
+    expect(reachableOptions.length).toBe(floor1Node0.nextLanes.length);
     expect(reachableOption.reachable).toBe(true);
 
-    // Tentar selecionar a rota bloqueada pelo caminho anterior deve falhar no servidor
+    // Tentar selecionar a rota bloqueada por laneIndex deve falhar no servidor
     await expect(
-      manager.selectTowerEnemy({ userId: 'u-graph', tier: blockedOption.tier })
+      manager.selectTowerEnemy({ userId: 'u-graph', laneIndex: blockedOption.laneIndex })
     ).rejects.toThrow(/caminho escolhido no andar anterior/i);
 
     const okSelect = await manager.selectTowerEnemy({
       userId: 'u-graph',
-      tier: reachableOption.tier,
+      laneIndex: reachableOption.laneIndex,
     });
     expect(okSelect.ok).toBe(true);
+    expect(okSelect.towerRun.selectedLaneIndex).toBe(reachableOption.laneIndex);
+
+    // Testa resolução de Evento (Andar 2) e Oficina (Andar 3) sem batalha
+    const eventLane = floor2Options.find((o) => o.nodeKind === 'event');
+    expect(eventLane).toBeTruthy();
+    expect(eventLane.eventData?.options?.length).toBeGreaterThanOrEqual(2);
+    // Garante acesso ao nó de Evento para testar resolução completa
+    const profEv = await storage.getPvEProfile('u-graph');
+    profEv.towerRun.routeHistory = [];
+    profEv.towerRun.selectedLaneIndex = eventLane.laneIndex;
+    await storage.savePvEProfile(profEv);
+
+    // Tentar abrir batalha em um nó de Evento deve ser bloqueado
+    await expect(
+      manager.startSession({ userId: 'u-graph', username: 'GraphTester', mode: 'tower' })
+    ).rejects.toThrow(/parada sem batalha/i);
+
+    const safeEventChoice = eventLane.eventData.options.find((o) => o.coinCost === 0);
+    const resolvedEv = await manager.resolveTowerSpecialNode({
+      userId: 'u-graph',
+      laneIndex: eventLane.laneIndex,
+      eventOptionId: safeEventChoice.id,
+    });
+    expect(resolvedEv.ok).toBe(true);
+    expect(resolvedEv.towerRun.phase).toBe('reward_draft');
+    expect(resolvedEv.towerRun.floorsCleared).toBe(2);
+    expect(resolvedEv.towerRun.currentFloor).toBe(3);
+    expect(resolvedEv.towerRun.lastSpecialNodeNotice).toBeTruthy();
+
+    // Avança para o Andar 3 e resolve uma Oficina de Campo
+    await manager.pickTowerChoice({ userId: 'u-graph', proceed: true });
+    const profWs = await storage.getPvEProfile('u-graph');
+    profWs.towerRun.routeHistory = [];
+    await storage.savePvEProfile(profWs);
+    const floor3Ov = await manager.getOverviewForUser('u-graph', 'GraphTester');
+    const workshopLane = floor3Ov.tower.activeRun.enemyOptions.find((o) => o.nodeKind === 'workshop');
+    expect(workshopLane).toBeTruthy();
+    expect(workshopLane.workshopData?.opensSpecialShop).toBe(true);
+
+    const resolvedWs = await manager.resolveTowerSpecialNode({
+      userId: 'u-graph',
+      laneIndex: workshopLane.laneIndex,
+    });
+    expect(resolvedWs.ok).toBe(true);
+    expect(resolvedWs.towerRun.phase).toBe('reward_draft');
+    expect(resolvedWs.towerRun.floorsCleared).toBe(3);
+    expect(resolvedWs.towerRun.currentFloor).toBe(4);
+    expect(resolvedWs.towerRun.shop?.megaEvent?.active).toBe(true);
+    expect(resolvedWs.towerRun.coins).toBeGreaterThan(resolvedEv.towerRun.coins);
   });
 
   it('skipTowerRewardStep valida etapas, limpa pendências ao pular Time, persiste etapas puladas e reseta ao avançar', async () => {
@@ -3963,7 +4043,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     ];
     await storage.savePvEProfile(prof);
 
-    // 1. Progressão de inimigos por faixa de andar + ZERO espécies repetidas entre as 3 rotas do mesmo andar
+    // 1. Progressão de inimigos por faixa de andar + ZERO espécies repetidas entre rotas de batalha do mesmo andar
     for (const floor of [1, 4, 5, 8, 9, 10, 12, 15]) {
       const lanes = manager.buildFloorLaneBossDataList({
         run: { ...prof.towerRun, currentFloor: floor },
@@ -3971,9 +4051,15 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         format: 'doubles',
         cycleKey: '2026-12-22',
       });
-      expect(lanes).toHaveLength(3);
+      const isBossFloor = floor % 5 === 0 || floor === 15;
+      if (isBossFloor) {
+        expect(lanes).toHaveLength(1);
+      } else {
+        expect(lanes.length).toBeGreaterThanOrEqual(3);
+      }
       const seenKeysAcrossLanes = new Set();
       for (const lane of lanes) {
+        if (lane.isNonBattle || !lane.bossData) continue;
         if (floor >= 10) {
           expect(lane.bossData.megaAce, `Andar ${floor} sem Mega Ace`).toBeTruthy();
         }
@@ -4709,6 +4795,126 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(sellMega.coinsEarned).toBe(42);
     expect(sellMega.towerRun.coins).toBe(192);
     expect(sellMega.towerRun.itemInventory).toEqual([]);
+  });
+
+  it('draft inicial e reroll da Torre PvE nunca sorteiam Pokémon sem evolução (Flamigo, Morpeko, Volbeat, etc.)', async () => {
+    // 1. Helper identifica corretamente linhas sem evolução vs linhas evolutivas
+    for (const nonEvoId of ['flamigo', 'morpeko', 'volbeat', 'torkoal', 'rotom', 'lapras']) {
+      const line = getEvolutionLine(nonEvoId);
+      expect(line, `Linha ${nonEvoId} deve existir no catálogo`).toBeTruthy();
+      expect(hasEvolutionLine(line), `${nonEvoId} não evolui`).toBe(false);
+    }
+    for (const evoId of ['slowpoke', 'drilbur', 'drowzee']) {
+      const line = getEvolutionLine(evoId);
+      expect(line, `Linha ${evoId} deve existir no catálogo`).toBeTruthy();
+      expect(hasEvolutionLine(line), `${evoId} evolui`).toBe(true);
+    }
+
+    // 2. Em 20 seeds (Singles e Doubles = 120 starters), nenhum starter inicial pode ser single-stage
+    for (const format of ['singles', 'doubles']) {
+      for (let i = 0; i < 10; i += 1) {
+        const starters = rollSelectiveRandomChoices({
+          party: [],
+          floorNumber: 1,
+          format,
+          seedKey: `starter-evo-only-${format}-${i}`,
+          count: 6,
+        });
+        expect(starters).toHaveLength(6);
+        for (const choice of starters) {
+          const line = getEvolutionLine(choice.lineId);
+          expect(
+            hasEvolutionLine(line),
+            `Starter ${choice.lineId} (${format} #${i}) não deveria ser single-stage`
+          ).toBe(true);
+        }
+      }
+    }
+
+    // 3. startTowerRun + rerollTowerStarters + sanitização de draft salvo com single-stage
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async getPvEProfilesForUsers(uids) {
+        return uids.map((u) => profiles.get(u)).filter(Boolean);
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, JSON.parse(JSON.stringify(profile)));
+      },
+      async getPvEDailyEntry() {
+        return null;
+      },
+      async getPvEDailyEntriesForUsers() {
+        return [];
+      },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() {
+        return [];
+      },
+    };
+    const manager = new PvEManager({ storage });
+    const userId = 'u-starter-evo';
+
+    const started = await manager.startTowerRun({ userId, format: 'doubles' });
+    expect(started.towerRun.pendingChoices).toHaveLength(6);
+    for (const c of started.towerRun.pendingChoices) {
+      expect(hasEvolutionLine(getEvolutionLine(c.lineId))).toBe(true);
+    }
+
+    // Rerolla 2 slots iniciais e confirma que continuam sendo evolutivos
+    const reroll1 = await manager.rerollTowerStarters({
+      userId,
+      choiceId: started.towerRun.pendingChoices[0].choiceId,
+    });
+    expect(reroll1.towerRun.pendingChoices).toHaveLength(6);
+    for (const c of reroll1.towerRun.pendingChoices) {
+      expect(hasEvolutionLine(getEvolutionLine(c.lineId))).toBe(true);
+    }
+
+    const reroll2 = await manager.rerollTowerStarters({
+      userId,
+      choiceId: reroll1.towerRun.pendingChoices[1].choiceId,
+    });
+    for (const c of reroll2.towerRun.pendingChoices) {
+      expect(hasEvolutionLine(getEvolutionLine(c.lineId))).toBe(true);
+    }
+
+    // Simula save legado em drafting_starter contendo Flamigo, Morpeko e Volbeat -> getOverview substitui automaticamente
+    const stored = profiles.get(userId);
+    stored.towerRun.pendingChoices[0].lineId = 'flamigo';
+    stored.towerRun.pendingChoices[1].lineId = 'morpeko';
+    stored.towerRun.pendingChoices[2].lineId = 'volbeat';
+    const overview = await manager.getOverviewForUser(userId);
+    expect(overview.tower.activeRun.pendingChoices).toHaveLength(6);
+    for (const c of overview.tower.activeRun.pendingChoices) {
+      expect(['flamigo', 'morpeko', 'volbeat']).not.toContain(c.lineId);
+      expect(hasEvolutionLine(getEvolutionLine(c.lineId))).toBe(true);
+    }
+
+    // 4. Recrutamentos em andares seguintes (party.length >= 4) continuam podendo incluir single-stage
+    const midParty = [
+      { lineId: 'slowpoke', stageIndex: 0 },
+      { lineId: 'drilbur', stageIndex: 0 },
+      { lineId: 'drowzee', stageIndex: 0 },
+      { lineId: 'charmander', stageIndex: 0 },
+    ];
+    let sawSingleStageRecruit = false;
+    for (let i = 0; i < 40; i += 1) {
+      const recruits = rollSelectiveRandomChoices({
+        party: midParty,
+        floorNumber: 4,
+        format: 'singles',
+        seedKey: `mid-recruit-single-stage-${i}`,
+        count: 3,
+      });
+      if (recruits.some((r) => !hasEvolutionLine(getEvolutionLine(r.lineId)))) {
+        sawSingleStageRecruit = true;
+        break;
+      }
+    }
+    expect(sawSingleStageRecruit).toBe(true);
   });
 });
 

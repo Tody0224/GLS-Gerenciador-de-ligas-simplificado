@@ -3,6 +3,7 @@ import {
   PvETowerEnemyOption,
   PvETowerMapLane,
   PvETowerMapNode,
+  PvETowerNodeKind,
 } from '../models/pve';
 
 export const TOWER_DIVISIONS: readonly PvEShopDivision[] = [
@@ -32,15 +33,8 @@ export const getClearedNodeDivision = (
   return 'moves';
 };
 
-export const getClearedLaneIndex = (node: PvETowerMapNode): number | null => {
-  const div = getClearedNodeDivision(node);
-  if (!div) return null;
-  const idx = TOWER_DIVISIONS.indexOf(div);
-  return idx >= 0 ? idx : null;
-};
-
 export const getSafeNodeLanes = (node: PvETowerMapNode): PvETowerMapLane[] => {
-  if (Array.isArray(node.lanes) && node.lanes.length === 3) {
+  if (Array.isArray(node.lanes) && node.lanes.length > 0) {
     return node.lanes;
   }
   const clearedDiv = getClearedNodeDivision(node);
@@ -62,6 +56,36 @@ export const getSafeNodeLanes = (node: PvETowerMapNode): PvETowerMapLane[] => {
     selected: false,
     cleared: clearedDiv === div,
   }));
+};
+
+export const getClearedLaneIndex = (node: PvETowerMapNode): number | null => {
+  if (node.state !== 'cleared') return null;
+  const lanes = getSafeNodeLanes(node);
+
+  // 1) Prefer exact laneIndex recorded in route history (required for variable-width DAGs)
+  const histLaneIdx = node.historyEntry?.laneIndex;
+  if (typeof histLaneIdx === 'number' && lanes[histLaneIdx]) {
+    return histLaneIdx;
+  }
+
+  // 2) Single-node milestone floor (e.g., Floor 5/10/15 Boss)
+  if (lanes.length === 1) {
+    return lanes[0].laneIndex;
+  }
+
+  // 3) Lane explicitly flagged as cleared by server
+  const clearedLane = lanes.find((l) => l.cleared);
+  if (clearedLane) {
+    return clearedLane.laneIndex;
+  }
+
+  // 4) Legacy fallback via division
+  const div = getClearedNodeDivision(node);
+  if (!div) return null;
+  const byDiv = lanes.find((l) => l.division === div);
+  if (byDiv) return byDiv.laneIndex;
+  const idx = TOWER_DIVISIONS.indexOf(div);
+  return idx >= 0 && idx < lanes.length ? idx : null;
 };
 
 export interface ClearedTrailResult {
@@ -155,16 +179,19 @@ export const computeForwardReachableSet = (
     if (!node || !nextNode) continue;
 
     const lanes = getSafeNodeLanes(node);
+    const nextLanes = getSafeNodeLanes(nextNode);
     const lane = lanes[current.laneIndex];
     if (!lane) continue;
 
     const nextIndices =
       Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
         ? lane.nextLanes
-        : [lane.laneIndex];
+        : nextLanes.length === 1
+          ? [0]
+          : [Math.min(lane.laneIndex, nextLanes.length - 1)];
 
     for (const targetIdx of nextIndices) {
-      if (targetIdx < 0 || targetIdx > 2) continue;
+      if (targetIdx < 0 || targetIdx >= nextLanes.length) continue;
       const eKey = edgeKey(current.floor, current.laneIndex, targetIdx);
       const tKey = nodeKey(current.floor + 1, targetIdx);
 
@@ -192,10 +219,25 @@ export const computeForwardReachableSet = (
   };
 };
 
+export const isWorkshopLane = (
+  lane: Pick<PvETowerMapLane, 'nodeKind'>
+): boolean => lane.nodeKind === 'workshop';
+
+export const isEventLane = (
+  lane: Pick<PvETowerMapLane, 'nodeKind'>
+): boolean => lane.nodeKind === 'event';
+
+export const isSpecialNonBattleLane = (
+  lane: Pick<PvETowerMapLane, 'nodeKind'>
+): boolean => lane.nodeKind === 'workshop' || lane.nodeKind === 'event';
+
 export const isEliteLane = (
   node: Pick<PvETowerMapNode, 'isMilestone'>,
   lane: Pick<PvETowerMapLane, 'nodeKind' | 'tier'>
-): boolean => !node.isMilestone && (lane.nodeKind === 'elite' || lane.tier === 'hard');
+): boolean =>
+  !node.isMilestone &&
+  !isSpecialNonBattleLane(lane) &&
+  (lane.nodeKind === 'elite' || lane.tier === 'hard');
 
 /**
  * Maps a lane's 5-track spatial slot (xSlot: 0..4) and deterministic horizontal
@@ -223,30 +265,41 @@ export const computeLaneNodeX = (
   return Math.max(pad - 4, Math.min(svgWidth - pad + 4, Math.round(baseX + scaledJitter)));
 };
 
+export interface NodeNextDestination {
+  laneIndex: number;
+  division: PvEShopDivision;
+  nodeKind: PvETowerNodeKind;
+  shortLabel: string;
+}
+
 export interface NodeRewardSummary {
   rewardHeadline: string;
   rewardDetail: string;
   coinsText: string | null;
   nextDivisions: PvEShopDivision[];
+  nextDestinations: NodeNextDestination[];
   isFinalFloor: boolean;
-  bonusCues: Array<'milestone' | 'elite' | 'augment'>;
+  bonusCues: Array<'milestone' | 'elite' | 'augment' | 'workshop' | 'event'>;
 }
 
 const DIVISION_REWARD_COPY: Record<
   PvEShopDivision,
-  { headline: string; detail: string }
+  { headline: string; detail: string; shortLabel: string }
 > = {
   items: {
     headline: 'Loja de Itens',
     detail: '1 item grátis e compras de equipamento',
+    shortLabel: 'Itens',
   },
   moves: {
     headline: 'Dojo de Golpes',
     detail: '1 golpe grátis e treino de golpes',
+    shortLabel: 'Golpes',
   },
   abilities: {
     headline: 'Lab. de Habilidades',
     detail: '1 troca de habilidade grátis no time',
+    shortLabel: 'Habil.',
   },
 };
 
@@ -254,22 +307,68 @@ export const getNodeRewardSummary = (
   node: PvETowerMapNode,
   lane: PvETowerMapLane,
   totalFloors: number,
-  enemyOption?: PvETowerEnemyOption | null
+  enemyOption?: PvETowerEnemyOption | null,
+  upperNode?: PvETowerMapNode | null
 ): NodeRewardSummary => {
-  const base = DIVISION_REWARD_COPY[lane.division];
+  const base = DIVISION_REWARD_COPY[lane.division] || DIVISION_REWARD_COPY.moves;
   const isFinalFloor = node.floor >= totalFloors;
+  const kind: PvETowerNodeKind =
+    lane.nodeKind ||
+    (node.isMilestone ? 'milestone' : lane.tier === 'hard' ? 'elite' : 'standard');
+
+  let nextDestinations: NodeNextDestination[] = [];
+  if (!isFinalFloor && upperNode) {
+    const upperLanes = getSafeNodeLanes(upperNode);
+    const nextIds =
+      Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
+        ? lane.nextLanes
+        : upperLanes.length === 1
+          ? [0]
+          : [];
+    nextDestinations = nextIds
+      .map((idx) => upperLanes[idx])
+      .filter((l): l is PvETowerMapLane => Boolean(l))
+      .sort((a, b) => (a.visualOrder ?? a.laneIndex) - (b.visualOrder ?? b.laneIndex))
+      .map((l) => {
+        const uKind: PvETowerNodeKind =
+          l.nodeKind ||
+          (upperNode.isMilestone ? 'milestone' : l.tier === 'hard' ? 'elite' : 'standard');
+        const shortLabel =
+          uKind === 'milestone'
+            ? upperNode.floor >= totalFloors
+              ? 'Campeão'
+              : 'Chefe'
+            : uKind === 'workshop'
+              ? 'Oficina'
+              : uKind === 'event'
+                ? 'Evento'
+                : DIVISION_REWARD_COPY[l.division]?.shortLabel || 'Rota';
+        return {
+          laneIndex: l.laneIndex,
+          division: l.division,
+          nodeKind: uKind,
+          shortLabel,
+        };
+      });
+  }
 
   const nextDivisions: PvEShopDivision[] = isFinalFloor
     ? []
-    : (Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
-        ? lane.nextLanes
-        : [lane.laneIndex]
-      )
-        .filter((idx) => idx >= 0 && idx < TOWER_DIVISIONS.length)
-        .map((idx) => TOWER_DIVISIONS[idx]);
+    : nextDestinations.length > 0
+      ? nextDestinations.map((d) => d.division)
+      : Array.isArray(lane.nextDivisions) && lane.nextDivisions.length > 0
+        ? lane.nextDivisions
+        : (Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
+            ? lane.nextLanes
+            : [lane.laneIndex]
+          )
+            .filter((idx) => idx >= 0 && idx < TOWER_DIVISIONS.length)
+            .map((idx) => TOWER_DIVISIONS[idx]);
 
-  const bonusCues: Array<'milestone' | 'elite' | 'augment'> = [];
+  const bonusCues: Array<'milestone' | 'elite' | 'augment' | 'workshop' | 'event'> = [];
   if (node.isMilestone) bonusCues.push('milestone');
+  if (kind === 'workshop') bonusCues.push('workshop');
+  if (kind === 'event') bonusCues.push('event');
   if (isEliteLane(node, lane)) bonusCues.push('elite');
   if (node.hasAugment) bonusCues.push('augment');
 
@@ -285,11 +384,30 @@ export const getNodeRewardSummary = (
         : `+${coins} moedas`
       : null;
 
+  const rewardHeadline =
+    kind === 'workshop'
+      ? 'Oficina de Campo'
+      : kind === 'event'
+        ? enemyOption?.eventData?.title || 'Evento Misterioso'
+        : node.isMilestone
+          ? isFinalFloor
+            ? 'Campeão da Torre'
+            : `Chefe do Ato · ${base.headline}`
+          : base.headline;
+
+  const rewardDetail =
+    kind === 'workshop'
+      ? `Parada segura · Loja Especial + 1 grátis em ${base.shortLabel}`
+      : kind === 'event'
+        ? 'Escolha de risco e recompensa · Sem batalha'
+        : lane.gainLabel?.trim() || base.detail;
+
   return {
-    rewardHeadline: base.headline,
-    rewardDetail: lane.gainLabel?.trim() || base.detail,
+    rewardHeadline,
+    rewardDetail,
     coinsText,
     nextDivisions,
+    nextDestinations,
     isFinalFloor,
     bonusCues,
   };

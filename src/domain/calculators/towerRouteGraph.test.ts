@@ -130,7 +130,7 @@ describe('towerRouteGraph', () => {
       isMilestone: true,
     });
 
-    expect(summary.rewardHeadline).toBe('Loja de Itens');
+    expect(summary.rewardHeadline).toBe('Chefe do Ato · Loja de Itens');
     expect(summary.coinsText).toBe('+180 moedas');
     expect(summary.nextDivisions).toEqual(['items', 'moves']);
     expect(summary.bonusCues).toEqual(['milestone', 'augment']);
@@ -174,5 +174,109 @@ describe('towerRouteGraph', () => {
 
     expect(isEliteLane({ isMilestone: false }, { tier: 'hard', nodeKind: 'elite' })).toBe(true);
     expect(isEliteLane({ isMilestone: true }, { tier: 'hard', nodeKind: 'milestone' })).toBe(false);
+    expect(isEliteLane({ isMilestone: false }, { tier: 'hard', nodeKind: 'workshop' })).toBe(false);
+  });
+
+  it('supports variable-width 4->5->1 floors, laneIndex trails, and Workshop/Event node summaries', () => {
+    const floor2: PvETowerMapNode = {
+      floor: 2,
+      sectorId: 's1',
+      sectorName: 'Ato I',
+      isMilestone: false,
+      hasAugment: false,
+      state: 'cleared',
+      historyEntry: {
+        floor: 2,
+        tier: 'normal',
+        laneIndex: 3,
+        bossName: 'Evento Misterioso',
+        dominantType: null,
+        coinsEarned: 110,
+        shopDivision: 'items',
+      },
+      lanes: [0, 1, 2, 3].map((idx) => ({
+        laneIndex: idx,
+        visualOrder: idx,
+        xSlot: idx === 0 ? 0 : idx === 1 ? 1 : idx === 2 ? 3 : 4,
+        nodeKind: idx === 3 ? 'event' : 'standard',
+        division: idx % 2 === 0 ? 'items' : 'moves',
+        label: idx === 3 ? 'Evento Misterioso' : 'Rota',
+        tier: 'normal',
+        gainLabel: '',
+        limitationLabel: '',
+        nextLanes: idx === 3 ? [3, 4] : [idx, idx + 1],
+        reachable: true,
+        selected: idx === 3,
+        cleared: idx === 3,
+      })),
+    };
+    const floor3: PvETowerMapNode = {
+      floor: 3,
+      sectorId: 's1',
+      sectorName: 'Ato I',
+      isMilestone: false,
+      hasAugment: false,
+      state: 'current',
+      historyEntry: null,
+      lanes: [0, 1, 2, 3, 4].map((idx) => ({
+        laneIndex: idx,
+        visualOrder: idx,
+        xSlot: idx,
+        nodeKind: idx === 4 ? 'workshop' : 'standard',
+        division: 'abilities',
+        label: idx === 4 ? 'Oficina de Campo' : 'Lab.',
+        tier: 'normal',
+        gainLabel: '',
+        limitationLabel: '',
+        nextLanes: [0],
+        reachable: idx === 3 || idx === 4,
+        selected: false,
+        cleared: false,
+      })),
+    };
+    const floor4Boss: PvETowerMapNode = {
+      floor: 4,
+      sectorId: 's1',
+      sectorName: 'Ato I',
+      isMilestone: true,
+      hasAugment: false,
+      state: 'upcoming',
+      historyEntry: null,
+      lanes: [
+        {
+          laneIndex: 0,
+          visualOrder: 0,
+          xSlot: 2,
+          nodeKind: 'milestone',
+          division: 'items',
+          label: 'Chefe do Ato',
+          tier: 'milestone',
+          gainLabel: '',
+          limitationLabel: '',
+          nextLanes: [],
+          reachable: true,
+          selected: false,
+          cleared: false,
+        },
+      ],
+    };
+
+    const trail = computeClearedTrail([floor2, floor3, floor4Boss]);
+    expect(trail.clearedNodeKeys.has(nodeKey(2, 3))).toBe(true);
+    expect(trail.lastClearedLaneIndex).toBe(3);
+
+    const forward = computeForwardReachableSet([floor2, floor3, floor4Boss], 2, 3);
+    expect([...forward.immediateNextKeys].sort()).toEqual([nodeKey(3, 3), nodeKey(3, 4)]);
+    expect(forward.futureReachableKeys.has(nodeKey(4, 0))).toBe(true);
+
+    const wsSummary = getNodeRewardSummary(floor3, floor3.lanes![4], 15, null, floor4Boss);
+    expect(wsSummary.rewardHeadline).toBe('Oficina de Campo');
+    expect(wsSummary.bonusCues).toContain('workshop');
+    expect(wsSummary.nextDestinations[0]?.shortLabel).toBe('Chefe');
+
+    const evSummary = getNodeRewardSummary(floor2, floor2.lanes![3], 15, null, floor3);
+    expect(evSummary.rewardHeadline).toBe('Evento Misterioso');
+    expect(evSummary.bonusCues).toContain('event');
+    expect(evSummary.nextDestinations.map((d) => d.shortLabel)).toContain('Oficina');
   });
 });

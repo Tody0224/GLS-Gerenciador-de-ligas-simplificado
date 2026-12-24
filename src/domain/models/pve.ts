@@ -296,7 +296,37 @@ export interface PvETowerEnemyKeySprite {
   dexNum: number;
 }
 
-export type PvETowerNodeKind = 'standard' | 'elite' | 'milestone';
+export type PvETowerNodeKind = 'standard' | 'elite' | 'workshop' | 'event' | 'milestone';
+
+export interface PvETowerEventOption {
+  id: string;
+  label: string;
+  detail: string;
+  coinCost: number;
+  coinReward: number;
+  grantRandomItems: number;
+  openMegaEvent: boolean;
+  evoTrainingDelta: number;
+  rewardDivision: PvEShopDivision | null;
+  riskTag: string;
+}
+
+export interface PvETowerEventData {
+  id: string;
+  title: string;
+  subtitle: string;
+  options: PvETowerEventOption[];
+}
+
+export interface PvETowerWorkshopData {
+  title: string;
+  subtitle: string;
+  bonusCoins: number;
+  freeDivision: PvEShopDivision;
+  freeDivisionLabel: string;
+  opensSpecialShop: boolean;
+  perks: string[];
+}
 
 export interface PvETowerEnemyOption {
   tier: PvEEnemyTier;
@@ -305,6 +335,9 @@ export interface PvETowerEnemyOption {
   xSlot?: number;
   xJitter?: number;
   nodeKind?: PvETowerNodeKind;
+  isNonBattle?: boolean;
+  workshopData?: PvETowerWorkshopData | null;
+  eventData?: PvETowerEventData | null;
   reachable?: boolean;
   label: string;
   rewardShopDivision: PvEShopDivision;
@@ -340,6 +373,7 @@ export interface PvETowerRouteHistoryEntry {
   floor: number;
   tier: PvEEnemyTier;
   laneIndex?: number | null;
+  nodeKind?: PvETowerNodeKind;
   bossName: string;
   dominantType: string | null;
   coinsEarned: number;
@@ -560,10 +594,12 @@ export interface PvERoguelikeRun {
   augmentModifiers?: PvEAugmentModifiers | null;
   shop?: PvETowerShopState;
   selectedEnemyTier?: PvEEnemyTier | null;
+  selectedLaneIndex?: number | null;
   selectedShopDivision?: PvEShopDivision | null;
   chosenShopDivision?: PvEShopDivision | null;
   routeFreeRewardClaimed?: boolean;
   bonusShopDivision?: PvEShopDivision | null;
+  lastSpecialNodeNotice?: string | null;
   routeHistory?: PvETowerRouteHistoryEntry[];
   mapNodes?: PvETowerMapNode[];
   enemyOptions?: PvETowerEnemyOption[];

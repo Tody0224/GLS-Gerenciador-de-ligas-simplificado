@@ -40,6 +40,7 @@ export const PvEPage: React.FC = () => {
   const reorderTowerMoves = usePvEStore((s) => s.reorderTowerMoves);
   const manageTowerInventory = usePvEStore((s) => s.manageTowerInventory);
   const selectTowerEnemy = usePvEStore((s) => s.selectTowerEnemy);
+  const resolveTowerSpecialNode = usePvEStore((s) => s.resolveTowerSpecialNode);
   const chooseTowerShopDivision = usePvEStore((s) => s.chooseTowerShopDivision);
   const loadTowerSave = usePvEStore((s) => s.loadTowerSave);
   const pauseTowerRun = usePvEStore((s) => s.pauseTowerRun);
@@ -289,7 +290,8 @@ export const PvEPage: React.FC = () => {
               reorderTowerMoves(partyIndex, fromSlotIndex, toSlotIndex)
             }
             onManageInventory={(params) => manageTowerInventory(params)}
-            onSelectEnemy={(tier) => void selectTowerEnemy(tier)}
+            onSelectEnemy={(selection) => void selectTowerEnemy(selection)}
+            onResolveSpecialNode={(params) => resolveTowerSpecialNode(params)}
             onChooseShopDivision={(division) => void chooseTowerShopDivision(division)}
             onLoadSave={(runId) => void loadTowerSave(runId)}
             onPauseRun={() => void pauseTowerRun()}

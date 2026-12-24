@@ -919,6 +919,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 />
               )}
 
+              {run.lastSpecialNodeNotice && (
+                <div
+                  className="rounded border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-emerald-100"
+                  data-testid="tower-special-node-notice"
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <span>{run.lastSpecialNodeNotice}</span>
+                </div>
+              )}
+
               {run.lastEvolutions.length > 0 && (
                 <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 text-xs">
                   <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />

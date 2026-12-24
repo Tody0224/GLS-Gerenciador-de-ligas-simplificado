@@ -118,7 +118,15 @@ interface BossTowerViewProps {
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
-  onSelectEnemy: (tier: PvEEnemyTier) => void;
+  onSelectEnemy: (
+    selection:
+      | PvEEnemyTier
+      | { laneIndex?: number; tier?: PvEEnemyTier; division?: PvEShopDivision }
+  ) => void;
+  onResolveSpecialNode?: (params: {
+    laneIndex: number;
+    eventOptionId?: string;
+  }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   onChooseShopDivision: (division: PvEShopDivision) => void;
   onLoadSave: (runId: string) => void;
   onPauseRun: () => void;
@@ -366,6 +374,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onRerollStarters,
   onManageInventory,
   onSelectEnemy,
+  onResolveSpecialNode,
   onChooseShopDivision,
   onLoadSave,
   onPauseRun,
@@ -1461,8 +1470,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const mapNodes = activeRun.mapNodes || [];
   const enemyOptions = activeRun.enemyOptions || [];
   const remainingFloors = Math.max(0, activeRun.totalFloors - activeRun.floorsCleared);
+  const selectedLaneIndex =
+    typeof activeRun.selectedLaneIndex === 'number' ? activeRun.selectedLaneIndex : null;
   const selectedEnemyOption =
-    enemyOptions.find((opt) => opt.tier === activeRun.selectedEnemyTier) || null;
+    (selectedLaneIndex !== null
+      ? enemyOptions.find((opt) => opt.laneIndex === selectedLaneIndex)
+      : null) ||
+    enemyOptions.find((opt) => opt.tier === activeRun.selectedEnemyTier && opt.reachable !== false) ||
+    null;
   const selectedShopDivision: PvEShopDivision | null =
     activeRun.selectedShopDivision ?? selectedEnemyOption?.rewardShopDivision ?? null;
 
@@ -1839,7 +1854,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </main>
         ) : (
           <main
-            className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
+            className="grid grid-cols-1 xl:grid-cols-[356px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
             data-testid="tower-focused-combat-view"
           >
             <div className="order-2 xl:order-1 min-w-0 xl:relative">
@@ -1850,8 +1865,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   totalFloors={activeRun.totalFloors}
                   floorsCleared={activeRun.floorsCleared}
                   enemyOptions={enemyOptions}
+                  selectedLaneIndex={selectedLaneIndex}
                   selectedDivision={selectedShopDivision}
-                  onSelectTier={onSelectEnemy}
+                  onSelectRoute={(selection) => onSelectEnemy(selection)}
                   interactive
                   variant="detailed"
                 />
@@ -1864,11 +1880,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 totalFloors={activeRun.totalFloors}
                 format={activeRun.format}
                 partySize={activeRun.party.length}
+                coins={activeRun.coins ?? 0}
                 options={enemyOptions}
+                selectedLaneIndex={selectedLaneIndex}
                 selectedTier={activeRun.selectedEnemyTier ?? null}
                 itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
                 itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
-                onSelectTier={onSelectEnemy}
+                onSelectRoute={(selection) => onSelectEnemy(selection)}
+                onResolveSpecialNode={onResolveSpecialNode}
                 onStartBattle={onStartBattle}
                 starting={starting}
                 mutatingRun={mutatingRun}

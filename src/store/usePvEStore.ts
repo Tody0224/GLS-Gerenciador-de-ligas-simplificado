@@ -130,7 +130,15 @@ interface PvEState {
   manageTowerInventory: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
-  selectTowerEnemy: (tier: PvEEnemyTier) => Promise<{ ok: boolean; error?: string }>;
+  selectTowerEnemy: (
+    selection:
+      | PvEEnemyTier
+      | { laneIndex?: number; tier?: PvEEnemyTier; division?: PvEShopDivision }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  resolveTowerSpecialNode: (params: {
+    laneIndex: number;
+    eventOptionId?: string;
+  }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
   rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
   rerollTowerRecruit: () => Promise<{ ok: boolean; error?: string }>;
@@ -1170,12 +1178,20 @@ export const usePvEStore = create<PvEState>((set, get) => ({
     }
   },
 
-  selectTowerEnemy: async (tier) => {
+  selectTowerEnemy: async (selection) => {
     set({ mutatingRun: true, error: null });
     try {
+      const payload =
+        typeof selection === 'string'
+          ? { tier: selection }
+          : {
+              laneIndex: selection.laneIndex,
+              tier: selection.tier,
+              division: selection.division,
+            };
       const res = await pveFetch('/api/pve/tower/run/enemy/select', {
         method: 'POST',
-        body: JSON.stringify({ tier }),
+        body: JSON.stringify(payload),
       });
       if (!res) {
         const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
@@ -1212,6 +1228,53 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       return { ok: true };
     } catch {
       const msg = 'Falha de rede ao selecionar o oponente.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  resolveTowerSpecialNode: async ({ laneIndex, eventOptionId }) => {
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await pveFetch('/api/pve/tower/run/resolve-node', {
+        method: 'POST',
+        body: JSON.stringify({ laneIndex, eventOptionId }),
+      });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível resolver esta parada.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+      }
+      return { ok: true, notice: typeof data.notice === 'string' ? data.notice : undefined };
+    } catch {
+      const msg = 'Falha de rede ao resolver esta parada.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

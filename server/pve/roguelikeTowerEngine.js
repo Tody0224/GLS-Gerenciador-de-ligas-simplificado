@@ -2848,146 +2848,600 @@ export const TOWER_PATH_MODIFIERS = [
   },
 ];
 
-const TOWER_FLOOR_SLOT_SILHOUETTES = [
-  [0, 2, 4], // Amplo equilibrado
-  [0, 1, 3], // Concentrado à esquerda
-  [1, 3, 4], // Concentrado à direita
-  [0, 1, 4], // Bifurcação esquerda + braço direito
-  [0, 3, 4], // Braço esquerdo + bifurcação direita
-  [0, 2, 3], // Leve inclinação à esquerda
-  [1, 2, 4], // Leve inclinação à direita
+const TOWER_ACT_WIDTH_SILHOUETTES = {
+  // Início de Ato (Andares 1, 6, 11): 3 rotas abertas
+  actStart: [[0, 2, 4]],
+  // Expansão (Andares 2, 7, 12): 4 rotas distribuídas na grade 0..4
+  expand: [
+    [0, 1, 3, 4],
+    [0, 1, 2, 4],
+    [0, 2, 3, 4],
+  ],
+  // Pico do diamante (Andares 3, 8, 13): 4 a 5 rotas
+  peak: [
+    [0, 1, 2, 3, 4],
+    [0, 1, 2, 3, 4],
+    [0, 1, 3, 4],
+  ],
+  // Funil pré-chefe (Andares 4, 9, 14): 3 a 4 rotas convergindo ao centro
+  funnel: [
+    [0, 2, 4],
+    [0, 1, 3, 4],
+    [1, 2, 3],
+  ],
+  // Chefe único de Ato (Andares 5, 10, 15): 1 único nó central
+  boss: [[2]],
+};
+
+export const TOWER_SPECIAL_NODE_META = {
+  workshop: {
+    nodeKind: 'workshop',
+    label: 'Oficina de Campo',
+    shortLabel: 'Oficina',
+    subtitle: 'Parada segura · Sem batalha',
+    description:
+      'Descanse antes do próximo combate: receba moedas extras, abra a Loja Especial antecipada e garanta 1 melhoria grátis na divisão da Oficina.',
+  },
+  event: {
+    nodeKind: 'event',
+    label: 'Evento Misterioso',
+    shortLabel: 'Evento',
+    subtitle: 'Encontro de risco e recompensa · Sem batalha',
+    description:
+      'Um encontro inesperado na Torre oferece escolhas com risco e recompensa imediata antes de seguir adiante.',
+  },
+};
+
+export const TOWER_EVENT_CATALOG = [
+  {
+    id: 'black_market_crate',
+    title: 'Caixa do Mercado Sombrio',
+    subtitle: 'Um contrabandista oferece uma maleta selada da Liga.',
+    options: [
+      {
+        id: 'gamble_item',
+        label: 'Abrir Maleta Rara',
+        detail: 'Paga 60 moedas e coloca 1 item competitivo raro direto na Mochila.',
+        coinCost: 60,
+        coinReward: 0,
+        grantRandomItems: 1,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: 'items',
+        riskTag: 'Custo · Item Raro',
+      },
+      {
+        id: 'safe_coins',
+        label: 'Vender Coordenadas',
+        detail: 'Escolha segura: receba +110 moedas e siga para o próximo preparo.',
+        coinCost: 0,
+        coinReward: 110,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: null,
+        riskTag: 'Seguro · Moedas',
+      },
+      {
+        id: 'free_dojo',
+        label: 'Estudar Manuais Táticos',
+        detail: 'Receba +45 moedas e libere 1 golpe grátis no Dojo.',
+        coinCost: 0,
+        coinReward: 45,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: 'moves',
+        riskTag: 'Dojo Grátis',
+      },
+    ],
+  },
+  {
+    id: 'ancient_shrine',
+    title: 'Santuário do Treinador',
+    subtitle: 'Relíquias antigas vibram com energia de evolução e Mega Pedras.',
+    options: [
+      {
+        id: 'mega_cache',
+        label: 'Ativar Relíquia Especial',
+        detail: 'Paga 50 moedas: abre a Loja Especial/Mega imediatamente + 1 item competitivo na Mochila.',
+        coinCost: 50,
+        coinReward: 0,
+        grantRandomItems: 1,
+        openMegaEvent: true,
+        evoTrainingDelta: 0,
+        rewardDivision: 'items',
+        riskTag: 'Custo · Mega/Especial',
+      },
+      {
+        id: 'training_camp',
+        label: 'Treino Intensivo da Equipe',
+        detail: 'Receba +50 moedas e acelere em +1 vitória o progresso de evolução de todo o time.',
+        coinCost: 0,
+        coinReward: 50,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 1,
+        rewardDivision: 'moves',
+        riskTag: 'Evolução +1',
+      },
+      {
+        id: 'loot_coins',
+        label: 'Coletar Oferendas',
+        detail: 'Escolha segura: receba +120 moedas imediatas.',
+        coinCost: 0,
+        coinReward: 120,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: null,
+        riskTag: 'Seguro · Moedas',
+      },
+    ],
+  },
+  {
+    id: 'wandering_merchant',
+    title: 'Mercador Errante',
+    subtitle: 'Um colecionador itinerante troca equipamentos por moedas da Torre.',
+    options: [
+      {
+        id: 'mystery_bundle',
+        label: 'Comprar Pacote Misterioso',
+        detail: 'Paga 70 moedas e recebe 2 itens competitivos aleatórios direto na Mochila.',
+        coinCost: 70,
+        coinReward: 0,
+        grantRandomItems: 2,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: 'items',
+        riskTag: 'Custo · 2 Itens',
+      },
+      {
+        id: 'ability_study',
+        label: 'Trocar Notas de Pesquisa',
+        detail: 'Receba +45 moedas e libere 1 troca grátis no Laboratório de Habilidades.',
+        coinCost: 0,
+        coinReward: 45,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: 'abilities',
+        riskTag: 'Habilidades Grátis',
+      },
+      {
+        id: 'sell_intel',
+        label: 'Vender Mapa da Rota',
+        detail: 'Escolha segura: receba +105 moedas imediatas.',
+        coinCost: 0,
+        coinReward: 105,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: null,
+        riskTag: 'Seguro · Moedas',
+      },
+    ],
+  },
+  {
+    id: 'tactical_academy',
+    title: 'Academia Tática da Torre',
+    subtitle: 'Instrutores veteranos oferecem preparação acelerada sem combate.',
+    options: [
+      {
+        id: 'evo_bootcamp',
+        label: 'Campo de Evolução',
+        detail: 'Paga 40 moedas: acelera em +1 vitória todas as evoluções + abre o Dojo de Golpes grátis.',
+        coinCost: 40,
+        coinReward: 0,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 1,
+        rewardDivision: 'moves',
+        riskTag: 'Custo · Evolução + Dojo',
+      },
+      {
+        id: 'free_supply',
+        label: 'Kit de Suprimentos Gratuito',
+        detail: 'Receba 1 item competitivo aleatório na Mochila e +35 moedas.',
+        coinCost: 0,
+        coinReward: 35,
+        grantRandomItems: 1,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: 'items',
+        riskTag: 'Item Grátis',
+      },
+      {
+        id: 'bounty_coins',
+        label: 'Bolsa de Pesquisa',
+        detail: 'Escolha segura: receba +105 moedas imediatas.',
+        coinCost: 0,
+        coinReward: 105,
+        grantRandomItems: 0,
+        openMegaEvent: false,
+        evoTrainingDelta: 0,
+        rewardDivision: null,
+        riskTag: 'Seguro · Moedas',
+      },
+    ],
+  },
 ];
 
-const TOWER_MILESTONE_SLOT_SILHOUETTE = [1, 2, 3];
+export function getTowerEventForNode(seedKey = '', floorNumber = 1, laneIndex = 0) {
+  const idx =
+    hashSeed(`tower-event:${seedKey}:f${floorNumber}:l${laneIndex}`) % TOWER_EVENT_CATALOG.length;
+  const tpl = TOWER_EVENT_CATALOG[idx] || TOWER_EVENT_CATALOG[0];
+  return {
+    ...tpl,
+    options: tpl.options.map((opt) => ({ ...opt })),
+  };
+}
 
-const TOWER_VISUAL_LANE_PERMUTATIONS = [
-  [0, 1, 2],
-  [0, 2, 1],
-  [1, 0, 2],
-  [1, 2, 0],
-  [2, 0, 1],
-  [2, 1, 0],
-];
+export function getTowerWorkshopRewardPreview(floorNumber = 1, division = 'items') {
+  const safeDiv = TOWER_SHOP_DIVISIONS.includes(division) ? division : 'items';
+  const divLabel = TOWER_SHOP_DIVISION_META[safeDiv]?.label || 'Loja de Itens';
+  const bonusCoins = Math.max(45, Math.round(getTowerCoinsRewardForFloor(floorNumber, false) * 0.75));
+  return {
+    title: 'Oficina de Campo',
+    subtitle: 'Parada segura · Sem batalha',
+    bonusCoins,
+    freeDivision: safeDiv,
+    freeDivisionLabel: divLabel,
+    opensSpecialShop: true,
+    perks: [
+      `+${bonusCoins} moedas de provisão`,
+      `1 melhoria grátis em ${divLabel}`,
+      'Loja Especial / Mega aberta neste descanso',
+    ],
+  };
+}
 
-// Padrões de ramificação local (v=0..2 -> u=0..2): cada nó sempre abre exatamente 2 rotas (sem corredores de 1 opção nem saltos 0->2 / 2->0) e sem órfãos
-const TOWER_BRANCH_PATTERNS = [
-  [[0, 1], [0, 2], [1, 2]], // A: Simétrico (cada nó abre 2 opções adjacentes, zero saltos longos)
-  [[0, 1], [0, 1], [1, 2]], // B: Convergência à esquerda + bifurcação à direita
-  [[0, 1], [1, 2], [1, 2]], // C: Bifurcação à esquerda + convergência à direita
-];
+/**
+ * Generates strictly planar (zero crossing) edges between lowerSlots (length L)
+ * and upperSlots (length U), both sorted left-to-right by xSlot.
+ * Guarantees:
+ *  - Every lower node has >= 1 outgoing edge (1–2 on forks, all -> 0 into Boss, 0 -> all out of Boss)
+ *  - Every upper node has >= 1 incoming edge (zero orphans)
+ *  - For all i < j: max(edges[i]) <= min(edges[j]) (mathematically zero crossing edges)
+ */
+function buildPlanarEdges(lowerSlots, upperSlots, rng) {
+  const L = lowerSlots.length;
+  const U = upperSlots.length;
+  if (L === 0 || U === 0) return Array.from({ length: L }, () => []);
 
-const TOWER_CONVERGING_PATTERNS = TOWER_BRANCH_PATTERNS;
-const TOWER_FLOOR1_PATTERNS = TOWER_BRANCH_PATTERNS;
+  // Convergência total para Chefe único
+  if (U === 1) {
+    return Array.from({ length: L }, () => [0]);
+  }
+  // Abertura total saindo de Chefe único para início de Ato
+  if (L === 1) {
+    return [Array.from({ length: U }, (_, u) => u)];
+  }
 
-export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
-  const floors = Math.max(1, Number(totalFloors) || 15);
-  const assignmentsByFloor = new Map();
-  const visualToLaneByFloor = new Map();
-  const laneToVisualByFloor = new Map();
-  const slotsByFloor = new Map();
+  // Passo 1: atribui a cada nó inferior i um intervalo contíguo [lo[i], hi[i]] cobrindo 0..U-1 sem lacunas nem cruzamentos
+  const lo = new Array(L).fill(0);
+  const hi = new Array(L).fill(0);
 
-  let prevPermIdx = -1;
-  let prevSilhouetteIdx = -1;
-
-  for (let f = 1; f <= floors; f++) {
-    assignmentsByFloor.set(f, getFloorShopDivisionAssignments(seedKey, f));
-
-    let permIdx =
-      hashSeed(`route-visual-order:${seedKey}:f${f}`) % TOWER_VISUAL_LANE_PERMUTATIONS.length;
-    if (permIdx === prevPermIdx) {
-      permIdx = (permIdx + 1) % TOWER_VISUAL_LANE_PERMUTATIONS.length;
+  if (U >= L) {
+    // Mapeia cada nó inferior a um âncora crescente em 0..U-1
+    const anchors = new Array(L).fill(0);
+    for (let i = 0; i < L; i++) {
+      anchors[i] = Math.round((i * (U - 1)) / (L - 1));
     }
-    prevPermIdx = permIdx;
-
-    const visualToLane = TOWER_VISUAL_LANE_PERMUTATIONS[permIdx] || [0, 1, 2];
-    const laneToVisual = [0, 1, 2];
-    visualToLane.forEach((laneIdx, visualOrder) => {
-      laneToVisual[laneIdx] = visualOrder;
-    });
-    visualToLaneByFloor.set(f, visualToLane);
-    laneToVisualByFloor.set(f, laneToVisual);
-
-    const isMilestoneFloor = f % 5 === 0 || f === floors;
-    if (isMilestoneFloor) {
-      slotsByFloor.set(f, TOWER_MILESTONE_SLOT_SILHOUETTE);
-    } else {
-      let silIdx =
-        hashSeed(`route-silhouette:${seedKey}:f${f}`) % TOWER_FLOOR_SLOT_SILHOUETTES.length;
-      if (silIdx === prevSilhouetteIdx) {
-        silIdx = (silIdx + 1) % TOWER_FLOOR_SLOT_SILHOUETTES.length;
+    for (let i = 1; i < L; i++) {
+      if (anchors[i] <= anchors[i - 1]) {
+        anchors[i] = Math.min(U - 1, anchors[i - 1] + 1);
       }
-      prevSilhouetteIdx = silIdx;
-      slotsByFloor.set(f, TOWER_FLOOR_SLOT_SILHOUETTES[silIdx] || [0, 2, 4]);
+    }
+    for (let i = L - 2; i >= 0; i--) {
+      if (anchors[i] >= anchors[i + 1]) {
+        anchors[i] = Math.max(0, anchors[i + 1] - 1);
+      }
+    }
+    for (let i = 0; i < L; i++) {
+      lo[i] = anchors[i];
+      hi[i] = anchors[i];
+    }
+    // Absorve quaisquer nós superiores extras entre anchors[i] e anchors[i+1] pelo dono mais próximo
+    for (let i = 0; i < L - 1; i++) {
+      for (let u = hi[i] + 1; u < lo[i + 1]; u++) {
+        const distLeft = Math.abs(upperSlots[u] - lowerSlots[i]);
+        const distRight = Math.abs(upperSlots[u] - lowerSlots[i + 1]);
+        if (distLeft <= distRight) {
+          hi[i] = u;
+        } else {
+          lo[i + 1] = Math.min(lo[i + 1], u);
+        }
+      }
+    }
+    lo[0] = 0;
+    hi[L - 1] = U - 1;
+  } else {
+    // Funil (L > U): mapeamento monotônico de cada i para seu nó superior mais próximo
+    for (let i = 0; i < L; i++) {
+      const target = Math.round((i * (U - 1)) / (L - 1));
+      lo[i] = target;
+      hi[i] = target;
+    }
+    lo[0] = 0;
+    hi[0] = 0;
+    lo[L - 1] = U - 1;
+    hi[L - 1] = U - 1;
+  }
+
+  // Passo 2: adiciona ramificações (até grau 2) preservando estritamente hi[i] <= lo[i+1] (zero cruzamentos)
+  const order = Array.from({ length: L }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+
+  for (const i of order) {
+    const currentCount = hi[i] - lo[i] + 1;
+    if (currentCount >= 2) continue;
+
+    const canRight =
+      hi[i] + 1 < U &&
+      (i === L - 1 || hi[i] + 1 <= lo[i + 1]) &&
+      Math.abs(upperSlots[hi[i] + 1] - lowerSlots[i]) <= 2;
+
+    const canLeft =
+      lo[i] - 1 >= 0 &&
+      (i === 0 || lo[i] - 1 >= hi[i - 1]) &&
+      Math.abs(upperSlots[lo[i] - 1] - lowerSlots[i]) <= 2;
+
+    // No funil (U < L), permite bifurcar nós internos mas mantém as bordas com ~60% de chance de funil direto para sensação de compromisso
+    const isEdgeFunnel = U < L && (i === 0 || i === L - 1);
+    if (isEdgeFunnel && rng() < 0.55) continue;
+
+    if (canRight && canLeft) {
+      if (rng() < 0.5) {
+        hi[i] += 1;
+      } else {
+        lo[i] -= 1;
+      }
+    } else if (canRight) {
+      hi[i] += 1;
+    } else if (canLeft) {
+      lo[i] -= 1;
     }
   }
 
+  return Array.from({ length: L }, (_, i) => {
+    const list = [];
+    for (let u = lo[i]; u <= hi[i]; u++) {
+      list.push(u);
+    }
+    return list;
+  });
+}
+
+export function buildTowerRouteGraph({ seedKey = '', totalFloors = 15 } = {}) {
+  const floors = Math.max(1, Number(totalFloors) || 15);
+  const slotsByFloor = new Map();
+  const lanesMetaByFloor = new Map();
+
+  // Define afinidades de ramo por Ato para permitir especialização livre (esquerda vs direita)
+  const actBranchThemes = [0, 1, 2].map((actIdx) => {
+    const rng = createSeededRng(hashSeed(`act-theme:${seedKey}:a${actIdx}`));
+    const divs = [...TOWER_SHOP_DIVISIONS];
+    for (let i = divs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [divs[i], divs[j]] = [divs[j], divs[i]];
+    }
+    return { leftDiv: divs[0], centerDiv: divs[1], rightDiv: divs[2] };
+  });
+
+  // 1) Define silhueta (2..5 nós em andares normais, 1 Chefe único nos marcos 5/10/15) e tipos de nó
+  let lastSpecialSide = 0; // -1 esquerda, +1 direita (alterna para espalhar Oficina/Evento)
+
+  for (let f = 1; f <= floors; f++) {
+    const isMilestoneFloor = f % 5 === 0 || f === floors;
+    const actIndex = Math.min(2, Math.floor((f - 1) / 5));
+    const actOffset = (f - 1) % 5; // 0=start, 1=expand, 2=peak, 3=funnel, 4=boss
+    const rng = createSeededRng(hashSeed(`route-floor-v2:${seedKey}:f${f}`));
+    const theme = actBranchThemes[actIndex] || actBranchThemes[0];
+
+    let floorSlots;
+    if (isMilestoneFloor) {
+      floorSlots = TOWER_ACT_WIDTH_SILHOUETTES.boss[0];
+    } else if (actOffset === 0) {
+      floorSlots = TOWER_ACT_WIDTH_SILHOUETTES.actStart[0];
+    } else if (actOffset === 1) {
+      const pool = TOWER_ACT_WIDTH_SILHOUETTES.expand;
+      floorSlots = pool[Math.floor(rng() * pool.length)] || pool[0];
+    } else if (actOffset === 2) {
+      const pool = TOWER_ACT_WIDTH_SILHOUETTES.peak;
+      floorSlots = pool[Math.floor(rng() * pool.length)] || pool[0];
+    } else {
+      const pool = TOWER_ACT_WIDTH_SILHOUETTES.funnel;
+      floorSlots = pool[Math.floor(rng() * pool.length)] || pool[0];
+    }
+
+    slotsByFloor.set(f, floorSlots);
+    const count = floorSlots.length;
+
+    // Chefe único de Ato (Andares 5, 10, 15)
+    if (isMilestoneFloor) {
+      const bossDiv = TOWER_SHOP_DIVISIONS[Math.floor(rng() * TOWER_SHOP_DIVISIONS.length)] || 'items';
+      lanesMetaByFloor.set(f, [
+        {
+          laneIndex: 0,
+          visualOrder: 0,
+          xSlot: 2,
+          xJitter: 0,
+          nodeKind: 'milestone',
+          division: bossDiv,
+          label: f >= floors ? 'Campeão da Torre' : 'Chefe do Ato',
+          shortLabel: f >= floors ? 'Final' : 'Chefe',
+          tier: 'milestone',
+        },
+      ]);
+      continue;
+    }
+
+    // Início de Ato (Andares 1, 6, 11): 3 batalhas com divisões distintas (Andar 1 abre com easy/normal/hard)
+    if (actOffset === 0) {
+      const shuffledDivs = [...TOWER_SHOP_DIVISIONS];
+      for (let i = shuffledDivs.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [shuffledDivs[i], shuffledDivs[j]] = [shuffledDivs[j], shuffledDivs[i]];
+      }
+      const startTiers = ['easy', 'normal', 'hard'];
+      for (let i = startTiers.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [startTiers[i], startTiers[j]] = [startTiers[j], startTiers[i]];
+      }
+
+      lanesMetaByFloor.set(
+        f,
+        floorSlots.map((xSlot, idx) => {
+          const div = shuffledDivs[idx] || 'moves';
+          const tier = startTiers[idx] || 'normal';
+          const xJitter = (hashSeed(`route-jitter:${seedKey}:f${f}:l${idx}`) % 7) - 3;
+          return {
+            laneIndex: idx,
+            visualOrder: idx,
+            xSlot,
+            xJitter,
+            nodeKind: tier === 'hard' ? 'elite' : 'standard',
+            division: div,
+            label: TOWER_SHOP_DIVISION_META[div].label,
+            shortLabel: TOWER_SHOP_DIVISION_META[div].shortLabel,
+            tier,
+          };
+        })
+      );
+      continue;
+    }
+
+    // Andares intermediários do Ato (actOffset 1, 2, 3): especialização livre + 1 nó especial (Evento ou Oficina) + 1–2 Elites
+    const nodeKinds = new Array(count).fill('standard');
+
+    // Escolhe 1 nó especial (actOffset 1 -> Evento, actOffset 2 -> Oficina, actOffset 3 -> alterna Evento/Oficina)
+    const specialKind =
+      actOffset === 1
+        ? 'event'
+        : actOffset === 2
+          ? 'workshop'
+          : actIndex % 2 === 0
+            ? 'event'
+            : 'workshop';
+
+    // Coloca o nó especial alternando lado esquerdo/direito para nunca empilhar dois nós não-combate em sequência
+    const candidateSpecialIndices =
+      lastSpecialSide >= 0
+        ? Array.from({ length: count }, (_, i) => i).filter((i) => i < Math.ceil(count / 2))
+        : Array.from({ length: count }, (_, i) => i).filter((i) => i >= Math.floor(count / 2));
+    const specialIdx =
+      candidateSpecialIndices[Math.floor(rng() * candidateSpecialIndices.length)] ??
+      Math.floor(count / 2);
+    nodeKinds[specialIdx] = specialKind;
+    lastSpecialSide = specialIdx < count / 2 ? -1 : 1;
+
+    // Coloca 1 Elite (ou 2 Elites no pico de 5 nós) em posições diferentes do nó especial
+    const battleIndices = Array.from({ length: count }, (_, i) => i).filter(
+      (i) => nodeKinds[i] === 'standard'
+    );
+    const desiredElites = count >= 5 ? 2 : 1;
+    for (let e = 0; e < desiredElites && battleIndices.length > 0; e++) {
+      const pickPos = Math.floor(rng() * battleIndices.length);
+      const eliteIdx = battleIndices.splice(pickPos, 1)[0];
+      nodeKinds[eliteIdx] = 'elite';
+    }
+
+    // Atribui divisões de recompensa com afinidade de ramo (permite especialização livre sem forçar 1+1+1)
+    const pickBranchDivision = (xSlot, isSpecial) => {
+      if (isSpecial) {
+        return TOWER_SHOP_DIVISIONS[Math.floor(rng() * TOWER_SHOP_DIVISIONS.length)] || 'items';
+      }
+      const roll = rng();
+      if (xSlot <= 1) {
+        return roll < 0.62 ? theme.leftDiv : roll < 0.85 ? theme.centerDiv : theme.rightDiv;
+      }
+      if (xSlot >= 3) {
+        return roll < 0.62 ? theme.rightDiv : roll < 0.85 ? theme.centerDiv : theme.leftDiv;
+      }
+      return roll < 0.5 ? theme.centerDiv : roll < 0.75 ? theme.leftDiv : theme.rightDiv;
+    };
+
+    lanesMetaByFloor.set(
+      f,
+      floorSlots.map((xSlot, idx) => {
+        const kind = nodeKinds[idx];
+        const div = pickBranchDivision(xSlot, kind === 'workshop' || kind === 'event');
+        const tier =
+          kind === 'elite'
+            ? 'hard'
+            : kind === 'workshop' || kind === 'event'
+              ? 'normal'
+              : rng() < 0.42
+                ? 'easy'
+                : 'normal';
+        const xJitter =
+          count >= 5
+            ? 0
+            : (hashSeed(`route-jitter:${seedKey}:f${f}:l${idx}`) % 7) - 3;
+        const label =
+          kind === 'workshop'
+            ? TOWER_SPECIAL_NODE_META.workshop.label
+            : kind === 'event'
+              ? TOWER_SPECIAL_NODE_META.event.label
+              : TOWER_SHOP_DIVISION_META[div].label;
+        const shortLabel =
+          kind === 'workshop'
+            ? TOWER_SPECIAL_NODE_META.workshop.shortLabel
+            : kind === 'event'
+              ? TOWER_SPECIAL_NODE_META.event.shortLabel
+              : TOWER_SHOP_DIVISION_META[div].shortLabel;
+
+        return {
+          laneIndex: idx,
+          visualOrder: idx,
+          xSlot,
+          xJitter,
+          nodeKind: kind,
+          division: div,
+          label,
+          shortLabel,
+          tier,
+        };
+      })
+    );
+  }
+
+  // 2) Constrói arestas estritamente planares entre andar f e andar f+1
   const graph = [];
   for (let f = 1; f <= floors; f++) {
-    const assignments = assignmentsByFloor.get(f) || [];
-    const nextAssignments = f < floors ? assignmentsByFloor.get(f + 1) || [] : [];
-    const laneToVisual = laneToVisualByFloor.get(f) || [0, 1, 2];
-    const nextVisualToLane = f < floors ? visualToLaneByFloor.get(f + 1) || [0, 1, 2] : [];
-    const floorSlots = slotsByFloor.get(f) || [0, 2, 4];
-    const isMilestoneFloor = f % 5 === 0 || f === floors;
-    const nextIsMilestone = f + 1 < floors ? (f + 1) % 5 === 0 : f + 1 === floors;
+    const floorLanes = lanesMetaByFloor.get(f) || [];
+    const upperLanes = f < floors ? lanesMetaByFloor.get(f + 1) || [] : [];
+    const lowerSlots = slotsByFloor.get(f) || [];
+    const upperSlots = f < floors ? slotsByFloor.get(f + 1) || [] : [];
+    const edgeRng = createSeededRng(hashSeed(`route-edges-v2:${seedKey}:f${f}`));
+    const edgesByLane = f < floors ? buildPlanarEdges(lowerSlots, upperSlots, edgeRng) : [];
 
-    const patternPool =
-      f === 1
-        ? TOWER_FLOOR1_PATTERNS
-        : nextIsMilestone
-          ? TOWER_CONVERGING_PATTERNS
-          : TOWER_BRANCH_PATTERNS;
-    const patIdx = hashSeed(`route-branch-pattern:${seedKey}:f${f}`) % patternPool.length;
-    const visualPattern = patternPool[patIdx] || patternPool[0];
-    const modRng = createSeededRng(hashSeed(`route-mods:${seedKey}:f${f}`));
-
-    // Sorteia 3 modificadores distintos para os 3 caminhos do andar (sem bloquear Itens na rota de Itens)
-    const usedModIds = new Set();
-    const laneNodes = assignments.map((assign, laneIdx) => {
-      const eligibleMods = TOWER_PATH_MODIFIERS.filter(
-        (m) =>
-          !usedModIds.has(m.id) &&
-          (!Array.isArray(m.disallowForDivisions) || !m.disallowForDivisions.includes(assign.division))
-      );
-      const pool = eligibleMods.length > 0 ? eligibleMods : TOWER_PATH_MODIFIERS;
-      const pickedMod = pool[Math.floor(modRng() * pool.length)] || pool[0];
-      usedModIds.add(pickedMod.id);
-
-      const visualOrder = laneToVisual[laneIdx] ?? laneIdx;
-      const xSlot = floorSlots[visualOrder] ?? visualOrder * 2;
-      const xJitter = isMilestoneFloor
-        ? 0
-        : (hashSeed(`route-jitter:${seedKey}:f${f}:l${laneIdx}`) % 11) - 5;
-      const nodeKind = isMilestoneFloor
-        ? 'milestone'
-        : assign.tier === 'hard'
-          ? 'elite'
-          : 'standard';
-
-      const visualTargets = f < floors ? visualPattern[visualOrder] || [visualOrder] : [];
-      const nextLanes = visualTargets
-        .map((u) => nextVisualToLane[u])
-        .filter((idx) => typeof idx === 'number')
-        .sort((a, b) => a - b);
+    const laneNodes = floorLanes.map((meta, laneIdx) => {
+      const nextLanes =
+        f < floors && Array.isArray(edgesByLane[laneIdx]) ? [...edgesByLane[laneIdx]] : [];
       const nextDivisions = nextLanes
-        .map((nIdx) => nextAssignments[nIdx]?.division)
+        .map((nIdx) => upperLanes[nIdx]?.division)
         .filter(Boolean);
 
       return {
         floor: f,
         laneIndex: laneIdx,
-        visualOrder,
-        xSlot,
-        xJitter,
-        nodeKind,
-        division: assign.division,
-        label: assign.label,
-        shortLabel: assign.shortLabel,
-        tier: assign.tier,
-        modifierId: pickedMod.id,
-        gainLabel: pickedMod.gainLabel,
-        limitationLabel: pickedMod.limitationLabel,
-        modifiers: { ...pickedMod.effects },
+        visualOrder: meta.visualOrder,
+        xSlot: meta.xSlot,
+        xJitter: meta.xJitter,
+        nodeKind: meta.nodeKind,
+        division: meta.division,
+        label: meta.label,
+        shortLabel: meta.shortLabel,
+        tier: meta.tier,
+        modifierId: 'standard_path',
+        gainLabel: '',
+        limitationLabel: '',
+        modifiers: {},
         nextLanes,
         nextDivisions,
       };
@@ -3022,7 +3476,8 @@ export function getRouteNodeForFloor(routeGraph = [], floorNumber = 1, divisionO
 
 export function getTowerCoinsRewardForTier(floorNumber, isMilestone = false, tier = 'normal') {
   const base = getTowerCoinsRewardForFloor(floorNumber, isMilestone);
-  const safeTier = TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
+  const safeTier =
+    tier === 'milestone' ? 'milestone' : TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
   const cfg = TOWER_ENEMY_TIER_CONFIG[safeTier] || TOWER_ENEMY_TIER_CONFIG.normal;
   return Math.max(20, Math.round(base * cfg.rewardMultiplier));
 }
@@ -3079,6 +3534,8 @@ export function getTowerTrainerForTier({
   floorNumber = 1,
   tier = 'normal',
   seedKey = '',
+  laneIndex = null,
+  usedNames = null,
   baseBossName = 'Desafiante',
   baseBossTitle = 'Treinador da Torre',
 }) {
@@ -3086,12 +3543,21 @@ export function getTowerTrainerForTier({
     return { name: baseBossName, title: baseBossTitle };
   }
   const safeTier = TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
-  if (safeTier === 'normal' && baseBossName) {
+  const usedSet = usedNames instanceof Set ? usedNames : null;
+  if (
+    safeTier === 'normal' &&
+    baseBossName &&
+    (!usedSet || !usedSet.has(baseBossName)) &&
+    (laneIndex === null || laneIndex === 0)
+  ) {
     return { name: baseBossName, title: baseBossTitle };
   }
   const pool = TOWER_TIER_TRAINER_POOLS[safeTier] || TOWER_TIER_TRAINER_POOLS.normal;
-  const rng = createSeededRng(hashSeed(`trainer:${seedKey}:f${floorNumber}:${safeTier}`));
-  const picked = pool[Math.floor(rng() * pool.length)];
+  const available = usedSet ? pool.filter((p) => !usedSet.has(p.name)) : pool;
+  const finalPool = available.length > 0 ? available : pool;
+  const laneSalt = typeof laneIndex === 'number' ? `:l${laneIndex}` : '';
+  const rng = createSeededRng(hashSeed(`trainer:${seedKey}:f${floorNumber}:${safeTier}${laneSalt}`));
+  const picked = finalPool[Math.floor(rng() * finalPool.length)];
   return picked || { name: baseBossName, title: baseBossTitle };
 }
 
@@ -4495,6 +4961,10 @@ export function isRareLegendaryLine(line) {
   });
 }
 
+export function hasEvolutionLine(line) {
+  return Boolean(line && Array.isArray(line.stages) && line.stages.length >= 2);
+}
+
 export function getPlayerLineMinFloor(line) {
   return Math.max(1, Number(line?.minFloor) || (isRareLegendaryLine(line) ? 11 : 1));
 }
@@ -4513,9 +4983,14 @@ export function rollSelectiveRandomChoices({
   explicitLevelBase = null,
   teamLevelBonus = 0,
   useStarterArchetypes = null,
+  requireEvolution = null,
 }) {
   if (count <= 0) return [];
   const rng = createSeededRng(hashSeed(`${seedKey}:${floorNumber}:${party.length}`));
+  const mustHaveEvolution =
+    typeof requireEvolution === 'boolean'
+      ? requireEvolution
+      : party.length === 0 && floorNumber === 1;
   const ownedLines = new Set([...party.map((m) => m.lineId), ...(excludeLineIds || [])]);
   const ownedDexKeys = new Set(
     [...party.map((m) => getLineDexKey(m.lineId)), ...(excludeLineIds || []).map((id) => getLineDexKey(id))]
@@ -4524,6 +4999,7 @@ export function rollSelectiveRandomChoices({
   let available = ROGUELIKE_EVOLUTION_LINES.filter(
     (line) =>
       !isRestrictedLegendaryLine(line) &&
+      (!mustHaveEvolution || hasEvolutionLine(line)) &&
       floorNumber >= getPlayerLineMinFloor(line) &&
       !ownedLines.has(line.lineId) &&
       !ownedDexKeys.has(getLineDexKey(line))
@@ -4534,6 +5010,7 @@ export function rollSelectiveRandomChoices({
     available = ROGUELIKE_EVOLUTION_LINES.filter(
       (line) =>
         !isRestrictedLegendaryLine(line) &&
+        (!mustHaveEvolution || hasEvolutionLine(line)) &&
         floorNumber >= getPlayerLineMinFloor(line) &&
         !strictlyOwned.has(line.lineId) &&
         !strictlyOwnedDex.has(getLineDexKey(line))
@@ -4876,6 +5353,7 @@ export function buildRoguelikeBossForFloor({
   explicitLevelBase = null,
   teamLevelBonus = 0,
   tier = 'normal',
+  laneIndex = null,
   allowMega = undefined,
 }) {
   const effectiveTier =
@@ -4885,8 +5363,10 @@ export function buildRoguelikeBossForFloor({
         ? tier
         : 'normal';
   const tierConfig = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
-  const seedSuffix = effectiveTier === 'normal' || effectiveTier === 'milestone' ? '' : `:t-${effectiveTier}`;
-  const rng = createSeededRng(hashSeed(`boss:${seedKey}:f${floorNumber}${seedSuffix}`));
+  const tierSalt =
+    effectiveTier === 'normal' || effectiveTier === 'milestone' ? '' : `:t-${effectiveTier}`;
+  const laneSalt = typeof laneIndex === 'number' && effectiveTier !== 'milestone' ? `:l-${laneIndex}` : '';
+  const rng = createSeededRng(hashSeed(`boss:${seedKey}:f${floorNumber}${tierSalt}${laneSalt}`));
   const teamSize = Math.min(6, Math.max(4, floorNumber + 3));
   const excluded = new Set(excludeLineIds);
   const baseRolePools =

@@ -6,11 +6,13 @@ import {
   ChevronUp,
   Crown,
   Flame,
+  HelpCircle,
   Layers,
   Lock,
   Package,
   Sparkles,
   Wand2,
+  Wrench,
 } from 'lucide-react';
 import {
   PvEEnemyTier,
@@ -18,6 +20,7 @@ import {
   PvETowerEnemyOption,
   PvETowerMapLane,
   PvETowerMapNode,
+  PvETowerNodeKind,
 } from '../../../domain/models/pve';
 import {
   TOWER_DIVISIONS,
@@ -25,10 +28,12 @@ import {
   computeForwardReachableSet,
   computeLaneNodeX,
   edgeKey,
-  getClearedNodeDivision,
+  getClearedLaneIndex,
   getNodeRewardSummary,
   getSafeNodeLanes,
   isEliteLane,
+  isEventLane,
+  isWorkshopLane,
   nodeKey,
 } from '../../../domain/calculators/towerRouteGraph';
 
@@ -38,7 +43,9 @@ interface TowerRouteMapProps {
   totalFloors: number;
   floorsCleared: number;
   enemyOptions?: PvETowerEnemyOption[];
+  selectedLaneIndex?: number | null;
   selectedDivision?: PvEShopDivision | null;
+  onSelectRoute?: (selection: { laneIndex: number; tier: PvEEnemyTier }) => void;
   onSelectTier?: (tier: PvEEnemyTier) => void;
   interactive?: boolean;
   isVictory?: boolean;
@@ -48,13 +55,15 @@ interface TowerRouteMapProps {
 }
 
 const FLOOR_STEP_COMPACT = 50;
-const FLOOR_STEP_DETAILED = 56;
-const TOP_PAD = 26;
+const FLOOR_STEP_DETAILED = 58;
+const TOP_PAD = 28;
 const BOTTOM_PAD = 24;
-const SVG_WIDTH_COMPACT = 196;
-const SVG_WIDTH_DETAILED = 248;
+const SVG_WIDTH_COMPACT = 204;
+const SVG_WIDTH_DETAILED = 260;
 
-interface DivisionTheme {
+type VisualToneKey = PvEShopDivision | 'workshop' | 'event' | 'milestone';
+
+interface NodeToneTheme {
   stroke: string;
   softStroke: string;
   label: string;
@@ -69,7 +78,7 @@ interface DivisionTheme {
   clearedNodeClass: string;
 }
 
-const DIVISION_THEME: Record<PvEShopDivision, DivisionTheme> = {
+const NODE_TONE_THEME: Record<VisualToneKey, NodeToneTheme> = {
   items: {
     stroke: '#F59E0B',
     softStroke: '#FBBF24',
@@ -130,6 +139,85 @@ const DIVISION_THEME: Record<PvEShopDivision, DivisionTheme> = {
     clearedNodeClass:
       'border-emerald-400/90 bg-violet-500/25 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.25)]',
   },
+  workshop: {
+    stroke: '#10B981',
+    softStroke: '#34D399',
+    label: 'Oficina de Campo',
+    shortLabel: 'Oficina',
+    Icon: Wrench,
+    textClass: 'text-emerald-300',
+    selectedNodeClass:
+      'border-emerald-300 bg-emerald-500/30 text-emerald-50 ring-2 ring-emerald-400/60 shadow-[0_0_16px_rgba(16,185,129,0.5)] scale-110',
+    availableCurrentClass:
+      'border-emerald-400/85 bg-[#082019] text-emerald-300 hover:bg-emerald-500/25 hover:border-emerald-300 hover:scale-105',
+    immediateNextClass:
+      'border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.3)]',
+    futureReachableClass:
+      'border-emerald-500/45 bg-[#0A1A15] text-emerald-300/85 hover:border-emerald-400/80',
+    inspectedNodeClass:
+      'border-emerald-300 bg-emerald-500/25 text-emerald-50 ring-2 ring-emerald-400/45 scale-105',
+    clearedNodeClass:
+      'border-emerald-300 bg-emerald-500/30 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.3)]',
+  },
+  event: {
+    stroke: '#EC4899',
+    softStroke: '#F472B6',
+    label: 'Evento Misterioso',
+    shortLabel: 'Evento',
+    Icon: HelpCircle,
+    textClass: 'text-pink-300',
+    selectedNodeClass:
+      'border-pink-300 bg-pink-500/30 text-pink-50 ring-2 ring-pink-400/60 shadow-[0_0_16px_rgba(236,72,153,0.48)] scale-110',
+    availableCurrentClass:
+      'border-pink-400/85 bg-[#240D1B] text-pink-300 hover:bg-pink-500/25 hover:border-pink-300 hover:scale-105',
+    immediateNextClass:
+      'border-pink-400 bg-pink-500/20 text-pink-200 shadow-[0_0_10px_rgba(236,72,153,0.3)]',
+    futureReachableClass:
+      'border-pink-500/45 bg-[#1C0D16] text-pink-300/85 hover:border-pink-400/80',
+    inspectedNodeClass:
+      'border-pink-300 bg-pink-500/25 text-pink-50 ring-2 ring-pink-400/45 scale-105',
+    clearedNodeClass:
+      'border-emerald-400/90 bg-pink-500/25 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.25)]',
+  },
+  milestone: {
+    stroke: '#E879F9',
+    softStroke: '#F5D0FE',
+    label: 'Chefe do Ato',
+    shortLabel: 'Chefe',
+    Icon: Crown,
+    textClass: 'text-fuchsia-200',
+    selectedNodeClass:
+      'border-amber-300 bg-fuchsia-500/35 text-amber-200 ring-2 ring-fuchsia-400/70 shadow-[0_0_20px_rgba(232,121,249,0.6)] scale-110',
+    availableCurrentClass:
+      'border-fuchsia-400 bg-[#22102B] text-amber-300 hover:bg-fuchsia-500/30 hover:border-amber-300 hover:scale-105 shadow-[0_0_14px_rgba(232,121,249,0.35)]',
+    immediateNextClass:
+      'border-fuchsia-400 bg-fuchsia-500/25 text-amber-200 shadow-[0_0_12px_rgba(232,121,249,0.38)]',
+    futureReachableClass:
+      'border-fuchsia-500/55 bg-[#1B1024] text-amber-300/90 hover:border-fuchsia-300',
+    inspectedNodeClass:
+      'border-amber-300 bg-fuchsia-500/30 text-amber-100 ring-2 ring-fuchsia-400/55 scale-105',
+    clearedNodeClass:
+      'border-emerald-400 bg-fuchsia-500/30 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.35)]',
+  },
+};
+
+const ALL_TONE_KEYS: readonly VisualToneKey[] = [
+  'items',
+  'moves',
+  'abilities',
+  'workshop',
+  'event',
+  'milestone',
+] as const;
+
+const resolveLaneToneKey = (
+  node: Pick<PvETowerMapNode, 'isMilestone'>,
+  lane: Pick<PvETowerMapLane, 'nodeKind' | 'division'>
+): VisualToneKey => {
+  if (lane.nodeKind === 'workshop') return 'workshop';
+  if (lane.nodeKind === 'event') return 'event';
+  if (node.isMilestone || lane.nodeKind === 'milestone') return 'milestone';
+  return lane.division || 'moves';
 };
 
 export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
@@ -138,7 +226,9 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   totalFloors,
   floorsCleared,
   enemyOptions = [],
+  selectedLaneIndex = null,
   selectedDivision = null,
+  onSelectRoute,
   onSelectTier,
   interactive = false,
   isVictory = false,
@@ -150,8 +240,9 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   const isDetailed = variant === 'detailed';
   const FLOOR_STEP = isDetailed ? FLOOR_STEP_DETAILED : FLOOR_STEP_COMPACT;
   const SVG_WIDTH = isDetailed ? SVG_WIDTH_DETAILED : SVG_WIDTH_COMPACT;
-  const wrapperMaxWidth = isDetailed ? 336 : 276;
-  const nodeRadius = isDetailed ? 14 : 12;
+  const wrapperMaxWidth = isDetailed ? 344 : 284;
+  const baseNodeRadius = isDetailed ? 13.5 : 11.5;
+  const bossNodeRadius = isDetailed ? 18.5 : 15;
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [inspectedTarget, setInspectedTarget] = useState<{
@@ -171,6 +262,31 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     safeNodes.forEach((n) => map.set(n.floor, n));
     return map;
   }, [safeNodes]);
+
+  const currentFloorNode = nodeByFloor.get(currentFloor) || null;
+  const currentFloorLanes = useMemo(
+    () => (currentFloorNode ? getSafeNodeLanes(currentFloorNode) : []),
+    [currentFloorNode]
+  );
+
+  // Resolve active selected lane index on currentFloor (prefer explicit selectedLaneIndex)
+  const resolvedSelectedLaneIndex = useMemo<number | null>(() => {
+    if (
+      typeof selectedLaneIndex === 'number' &&
+      currentFloorLanes.some((l) => l.laneIndex === selectedLaneIndex && l.reachable)
+    ) {
+      return selectedLaneIndex;
+    }
+    const serverSelected = currentFloorLanes.find((l) => l.selected && l.reachable);
+    if (serverSelected) return serverSelected.laneIndex;
+    if (selectedDivision) {
+      const matchDiv = currentFloorLanes.find(
+        (l) => l.division === selectedDivision && l.reachable
+      );
+      if (matchDiv) return matchDiv.laneIndex;
+    }
+    return null;
+  }, [selectedLaneIndex, selectedDivision, currentFloorLanes]);
 
   const progressPct =
     totalFloors > 0
@@ -217,35 +333,32 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   }, [currentFloor, totalFloors, safeNodes.length, mobileOpen, FLOOR_STEP]);
 
   useEffect(() => {
-    if (selectedDivision) {
-      const idx = TOWER_DIVISIONS.indexOf(selectedDivision);
-      if (idx >= 0) {
-        setInspectedTarget({ floor: currentFloor, laneIndex: idx });
-        return;
-      }
+    if (resolvedSelectedLaneIndex !== null) {
+      setInspectedTarget({ floor: currentFloor, laneIndex: resolvedSelectedLaneIndex });
+      return;
     }
     setInspectedTarget(null);
-  }, [currentFloor, selectedDivision]);
+  }, [currentFloor, resolvedSelectedLaneIndex]);
 
-  const optionByDivision = useMemo(() => {
-    const map = new Map<PvEShopDivision, PvETowerEnemyOption>();
-    enemyOptions.forEach((opt) => {
-      map.set(opt.rewardShopDivision, opt);
+  const optionByLaneIndex = useMemo(() => {
+    const map = new Map<number, PvETowerEnemyOption>();
+    enemyOptions.forEach((opt, idx) => {
+      const lIdx = typeof opt.laneIndex === 'number' ? opt.laneIndex : idx;
+      map.set(lIdx, opt);
     });
     return map;
   }, [enemyOptions]);
 
   const clearedTrail = useMemo(() => computeClearedTrail(safeNodes), [safeNodes]);
 
-  // Route highlights strictly follow the chosen battle (selectedDivision) or an explicit click — never mouse hover
+  // Route highlights strictly follow the chosen route or explicit click — never mouse hover
   const activeTarget = useMemo(() => {
     if (inspectedTarget) return inspectedTarget;
-    if (selectedDivision) {
-      const idx = TOWER_DIVISIONS.indexOf(selectedDivision);
-      if (idx >= 0) return { floor: currentFloor, laneIndex: idx };
+    if (resolvedSelectedLaneIndex !== null) {
+      return { floor: currentFloor, laneIndex: resolvedSelectedLaneIndex };
     }
     return null;
-  }, [inspectedTarget, currentFloor, selectedDivision]);
+  }, [inspectedTarget, currentFloor, resolvedSelectedLaneIndex]);
 
   const forwardReach = useMemo(() => {
     if (!activeTarget) return null;
@@ -253,14 +366,16 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   }, [safeNodes, activeTarget]);
 
   const selectedCurrentReach = useMemo(() => {
-    if (!selectedDivision) return null;
-    const idx = TOWER_DIVISIONS.indexOf(selectedDivision);
-    if (idx < 0) return null;
-    if (activeTarget && activeTarget.floor === currentFloor && activeTarget.laneIndex === idx) {
+    if (resolvedSelectedLaneIndex === null) return null;
+    if (
+      activeTarget &&
+      activeTarget.floor === currentFloor &&
+      activeTarget.laneIndex === resolvedSelectedLaneIndex
+    ) {
       return null;
     }
-    return computeForwardReachableSet(safeNodes, currentFloor, idx);
-  }, [safeNodes, currentFloor, selectedDivision, activeTarget]);
+    return computeForwardReachableSet(safeNodes, currentFloor, resolvedSelectedLaneIndex);
+  }, [safeNodes, currentFloor, resolvedSelectedLaneIndex, activeTarget]);
 
   const inspectedInfo = useMemo(() => {
     const target = activeTarget;
@@ -269,34 +384,26 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     if (!node) return null;
     const lanes = getSafeNodeLanes(node);
     const lane = lanes[target.laneIndex] || lanes[0];
-    const enemyOpt = node.floor === currentFloor ? optionByDivision.get(lane.division) || null : null;
-    const summary = getNodeRewardSummary(node, lane, totalFloors, enemyOpt);
-
-    // Order destination labels left-to-right to mirror the organic visual positions on Floor N+1
-    const upperNode = nodeByFloor.get(node.floor + 1);
-    const upperLanes = upperNode ? getSafeNodeLanes(upperNode) : [];
-    const orderedNextDivisions =
-      upperLanes.length === 3 && !summary.isFinalFloor
-        ? (Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
-            ? lane.nextLanes
-            : [lane.laneIndex]
-          )
-            .map((idx) => upperLanes[idx])
-            .filter((l): l is PvETowerMapLane => Boolean(l))
-            .sort((a, b) => (a.visualOrder ?? a.laneIndex) - (b.visualOrder ?? b.laneIndex))
-            .map((l) => l.division)
-        : summary.nextDivisions;
-
-    return { node, lane, enemyOpt, summary, orderedNextDivisions };
-  }, [activeTarget, nodeByFloor, currentFloor, optionByDivision, totalFloors]);
+    if (!lane) return null;
+    const enemyOpt =
+      node.floor === currentFloor ? optionByLaneIndex.get(lane.laneIndex) || null : null;
+    const upperNode = nodeByFloor.get(node.floor + 1) || null;
+    const summary = getNodeRewardSummary(node, lane, totalFloors, enemyOpt, upperNode);
+    const toneKey = resolveLaneToneKey(node, lane);
+    return { node, lane, enemyOpt, summary, toneKey };
+  }, [activeTarget, nodeByFloor, currentFloor, optionByLaneIndex, totalFloors]);
 
   const handleNodeClick = (node: PvETowerMapNode, lane: PvETowerMapLane) => {
     if (node.state === 'current') {
-      if (interactive && lane.reachable && onSelectTier) {
-        const opt = optionByDivision.get(lane.division);
-        if (opt && opt.reachable !== false) {
+      if (interactive && lane.reachable) {
+        const opt = optionByLaneIndex.get(lane.laneIndex);
+        if (!opt || opt.reachable !== false) {
           setInspectedTarget({ floor: node.floor, laneIndex: lane.laneIndex });
-          onSelectTier(opt.tier);
+          if (onSelectRoute) {
+            onSelectRoute({ laneIndex: lane.laneIndex, tier: opt?.tier ?? lane.tier });
+          } else if (onSelectTier && opt) {
+            onSelectTier(opt.tier);
+          }
         }
       }
       return;
@@ -316,7 +423,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
         className="relative mx-auto"
         style={{ height: svgHeight, width: '100%', maxWidth: wrapperMaxWidth }}
       >
-        {/* Act Dividers, Current Floor Band, and Pinched Boss Gate Auras */}
+        {/* Act Dividers, Current Floor Band, and Boss Floor Aura */}
         {orderedTopDown.map((node) => {
           const f = node.floor;
           const yBattle = getBattleY(f);
@@ -361,15 +468,15 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
 
               {!isCurrent && node.isMilestone && (
                 <div
-                  className="absolute left-0 right-0 rounded-sm border-y border-fuchsia-400/18 bg-gradient-to-r from-transparent via-fuchsia-500/[0.08] to-transparent pointer-events-none"
-                  style={{ top: yBattle - 19, height: 38 }}
+                  className="absolute left-0 right-0 rounded-sm border-y border-fuchsia-400/20 bg-gradient-to-r from-transparent via-fuchsia-500/[0.09] to-transparent pointer-events-none"
+                  style={{ top: yBattle - 20, height: 40 }}
                 />
               )}
             </React.Fragment>
           );
         })}
 
-        {/* Organic Planar SVG Graph Layer: Zero-crossing curved paths and directional arrowheads */}
+        {/* Planar Straight-Edge SVG Graph Layer (Zero Crossings) */}
         <svg
           width={SVG_WIDTH}
           height={svgHeight}
@@ -378,10 +485,10 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
           aria-hidden="true"
         >
           <defs>
-            {TOWER_DIVISIONS.map((div) => (
+            {ALL_TONE_KEYS.map((tone) => (
               <marker
-                key={`arrow-${div}`}
-                id={`${uid}-arrow-${div}`}
+                key={`arrow-${tone}`}
+                id={`${uid}-arrow-${tone}`}
                 viewBox="0 0 10 10"
                 refX="7"
                 refY="5"
@@ -389,12 +496,12 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                 markerHeight="5.5"
                 orient="auto-start-reverse"
               >
-                <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5 z" fill={DIVISION_THEME[div].softStroke} />
+                <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5 z" fill={NODE_TONE_THEME[tone].softStroke} />
               </marker>
             ))}
 
-            {TOWER_DIVISIONS.map((src) =>
-              TOWER_DIVISIONS.map((dst) => (
+            {ALL_TONE_KEYS.map((src) =>
+              ALL_TONE_KEYS.map((dst) => (
                 <linearGradient
                   key={`grad-${src}-${dst}`}
                   id={`${uid}-grad-${src}-${dst}`}
@@ -403,19 +510,33 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                   x2="0%"
                   y2="0%"
                 >
-                  <stop offset="0%" stopColor={DIVISION_THEME[src].stroke} />
-                  <stop offset="100%" stopColor={DIVISION_THEME[dst].softStroke} />
+                  <stop offset="0%" stopColor={NODE_TONE_THEME[src].stroke} />
+                  <stop offset="100%" stopColor={NODE_TONE_THEME[dst].softStroke} />
                 </linearGradient>
               ))
             )}
           </defs>
 
-          {/* Subtle pinched Boss Gate framing arcs on Milestone Floors 5, 10, 15 */}
+          {/* Boss Convergence Halo on Single-Boss Milestone Floors (5, 10, 15) */}
           {orderedTopDown.map((node) => {
             if (!node.isMilestone) return null;
             const yGate = getBattleY(node.floor);
             const lanes = getSafeNodeLanes(node);
             const xs = lanes.map((l) => computeLaneNodeX(l, SVG_WIDTH, isDetailed));
+            if (lanes.length === 1) {
+              return (
+                <circle
+                  key={`gate-${node.floor}`}
+                  cx={xs[0]}
+                  cy={yGate}
+                  r={isDetailed ? 24 : 20}
+                  fill="rgba(217, 70, 239, 0.08)"
+                  stroke="rgba(232, 121, 249, 0.34)"
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                />
+              );
+            }
             const minX = Math.min(...xs) - (isDetailed ? 20 : 17);
             const maxX = Math.max(...xs) + (isDetailed ? 20 : 17);
             return (
@@ -434,7 +555,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
             );
           })}
 
-          {/* Planar DAG edges connecting each floor f upward to floor f + 1 */}
+          {/* Planar DAG straight radial edges connecting floor f -> floor f+1 */}
           {orderedTopDown.map((node) => {
             const f = node.floor;
             if (f >= totalFloors) return null;
@@ -448,24 +569,30 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
 
             const isCleared = node.state === 'cleared';
             const isCurrent = node.state === 'current';
-            const clearedDiv = getClearedNodeDivision(node);
+            const clearedLaneIdx = getClearedLaneIndex(node);
+            const srcRadius =
+              node.isMilestone && lanes.length === 1 ? bossNodeRadius : baseNodeRadius;
+            const dstRadius =
+              upperNode.isMilestone && upperLanes.length === 1 ? bossNodeRadius : baseNodeRadius;
 
             return (
               <g key={`edges-${f}`}>
                 {lanes.map((lane) => {
-                  const srcDiv = lane.division;
+                  const srcTone = resolveLaneToneKey(node, lane);
                   const x1 = computeLaneNodeX(lane, SVG_WIDTH, isDetailed);
                   const nextIndices =
                     Array.isArray(lane.nextLanes) && lane.nextLanes.length > 0
                       ? lane.nextLanes
-                      : [lane.laneIndex];
+                      : upperLanes.length === 1
+                        ? [0]
+                        : [Math.min(lane.laneIndex, upperLanes.length - 1)];
 
-                  const isSourceCleared = isCleared && clearedDiv === srcDiv;
+                  const isSourceCleared = isCleared && clearedLaneIdx === lane.laneIndex;
 
                   return nextIndices.map((targetIdx) => {
                     const targetLane = upperLanes[targetIdx];
                     if (!targetLane) return null;
-                    const dstDiv = targetLane.division;
+                    const dstTone = resolveLaneToneKey(upperNode, targetLane);
                     const x2 = computeLaneNodeX(targetLane, SVG_WIDTH, isDetailed);
                     const eKey = edgeKey(f, lane.laneIndex, targetIdx);
 
@@ -473,32 +600,30 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                     const isClearedToCurrent =
                       isSourceCleared && upperNode.state === 'current' && targetLane.reachable;
                     const isClearedToSelectedCurrent =
-                      isClearedToCurrent && selectedDivision === dstDiv;
+                      isClearedToCurrent && resolvedSelectedLaneIndex === targetLane.laneIndex;
                     const isImmediateNext = forwardReach?.immediateEdgeKeys.has(eKey) ?? false;
                     const isUpstreamCone = forwardReach?.upstreamEdgeKeys.has(eKey) ?? false;
                     const isSelectedCurrentImmediate =
                       selectedCurrentReach?.immediateEdgeKeys.has(eKey) ?? false;
 
-                    // Straight radial line trimmed cleanly to circle perimeters so converging edges form sharp tactical V-angles
                     const dx = x2 - x1;
                     const dy = yTo - yFrom;
                     const dist = Math.hypot(dx, dy) || 1;
                     const ux = dx / dist;
                     const uy = dy / dist;
-                    const startTrim = nodeRadius + 1.5;
+                    const startTrim = srcRadius + 1.5;
                     const endTrim =
-                      nodeRadius + (isImmediateNext || isSelectedCurrentImmediate ? 4.5 : 1.5);
+                      dstRadius + (isImmediateNext || isSelectedCurrentImmediate ? 4.5 : 1.5);
                     const sx = x1 + ux * startTrim;
                     const sy = yFrom + uy * startTrim;
                     const ex = x2 - ux * endTrim;
                     const ey = yTo - uy * endTrim;
                     const pathD = `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
 
-                    // Solid stroke whenever path is nearly vertical (|x1-x2| < 1) so Chromium objectBoundingBox gradients never collapse
-                    const useSolidStroke = Math.abs(x1 - x2) < 1 || srcDiv === dstDiv;
+                    const useSolidStroke = Math.abs(x1 - x2) < 1 || srcTone === dstTone;
                     const edgeStroke = useSolidStroke
-                      ? DIVISION_THEME[dstDiv].softStroke
-                      : `url(#${uid}-grad-${srcDiv}-${dstDiv})`;
+                      ? NODE_TONE_THEME[dstTone].softStroke
+                      : `url(#${uid}-grad-${srcTone}-${dstTone})`;
 
                     if (isClearedStep || isClearedToSelectedCurrent) {
                       return (
@@ -541,7 +666,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                             strokeWidth={2.5}
                             strokeOpacity={0.98}
                             strokeLinecap="round"
-                            markerEnd={`url(#${uid}-arrow-${dstDiv})`}
+                            markerEnd={`url(#${uid}-arrow-${dstTone})`}
                           />
                         </g>
                       );
@@ -557,7 +682,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                           strokeWidth={2}
                           strokeOpacity={0.62}
                           strokeLinecap="round"
-                          markerEnd={`url(#${uid}-arrow-${dstDiv})`}
+                          markerEnd={`url(#${uid}-arrow-${dstTone})`}
                         />
                       );
                     }
@@ -600,7 +725,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                         fill="none"
                         stroke={isDeadBranch ? '#202937' : '#3A4B63'}
                         strokeWidth={isDeadBranch ? 0.9 : 1.15}
-                        strokeOpacity={isDeadBranch ? 0.22 : 0.34}
+                        strokeOpacity={isDeadBranch ? 0.22 : 0.36}
                         strokeDasharray={isDeadBranch ? '2.5 3.5' : undefined}
                         strokeLinecap="round"
                       />
@@ -612,14 +737,15 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
           })}
         </svg>
 
-        {/* Interactive Floor Rows & Organic 5-Track Nodes */}
+        {/* Interactive Floor Rows & Variable-Width 5-Track Nodes */}
         {orderedTopDown.map((node) => {
           const f = node.floor;
           const isCurrent = node.state === 'current';
           const isCleared = node.state === 'cleared';
-          const clearedDiv = getClearedNodeDivision(node);
+          const clearedLaneIdx = getClearedLaneIndex(node);
           const yBattle = getBattleY(f);
           const lanes = getSafeNodeLanes(node);
+          const isSingleBossRow = node.isMilestone && lanes.length === 1;
           const visualLanes = [...lanes].sort(
             (a, b) => (a.visualOrder ?? a.laneIndex) - (b.visualOrder ?? b.laneIndex)
           );
@@ -628,7 +754,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
             <div
               key={`floor-${f}`}
               className="absolute left-0 right-0 flex items-center"
-              style={{ top: yBattle - 18, height: 36 }}
+              style={{ top: yBattle - 20, height: 40 }}
             >
               {/* Left Floor Rail */}
               <div className="w-9 pr-1.5 flex flex-col items-end justify-center shrink-0 leading-none">
@@ -659,19 +785,21 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                 )}
               </div>
 
-              {/* Organic Positioned Reward Nodes */}
+              {/* Positioned Nodes (1..5 per floor) */}
               <div className="relative h-full shrink-0" style={{ width: SVG_WIDTH }}>
                 {visualLanes.map((lane) => {
-                  const div = lane.division;
-                  const theme = DIVISION_THEME[div];
+                  const toneKey = resolveLaneToneKey(node, lane);
+                  const theme = NODE_TONE_THEME[toneKey];
                   const RewardIcon = theme.Icon;
                   const nKey = nodeKey(f, lane.laneIndex);
                   const nodeX = computeLaneNodeX(lane, SVG_WIDTH, isDetailed);
                   const eliteHere = isEliteLane(node, lane);
+                  const workshopHere = isWorkshopLane(lane);
+                  const eventHere = isEventLane(lane);
 
-                  const chosenPast = isCleared && clearedDiv === div;
+                  const chosenPast = isCleared && clearedLaneIdx === lane.laneIndex;
                   const isSelectedHere =
-                    isCurrent && selectedDivision === div && lane.reachable;
+                    isCurrent && resolvedSelectedLaneIndex === lane.laneIndex && lane.reachable;
                   const isFocusedHere =
                     activeTarget?.floor === f && activeTarget?.laneIndex === lane.laneIndex;
                   const isImmediateNext = forwardReach?.immediateNextKeys.has(nKey) ?? false;
@@ -700,36 +828,45 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                     nodeColorClass = theme.futureReachableClass;
                   } else if (isDefeated && f === currentFloor) {
                     nodeColorClass = 'border-rose-500/50 bg-[#1B1014] text-rose-300/80';
+                  } else if (isSingleBossRow) {
+                    nodeColorClass =
+                      'border-fuchsia-500/60 bg-[#1A0E24] text-amber-300/85 hover:border-amber-300 hover:opacity-100';
                   } else {
                     nodeColorClass =
-                      'border-[#273242] bg-[#0C1119] text-[#667587] opacity-55 hover:opacity-90 hover:border-[#495A72]';
+                      'border-[#273242] bg-[#0C1119] text-[#667587] opacity-60 hover:opacity-95 hover:border-[#495A72]';
                   }
 
-                  const sizeClass = isDetailed
-                    ? isSelectedHere || isFocusedHere
-                      ? 'w-8 h-8'
-                      : isCurrent || chosenPast || isImmediateNext
+                  const sizeClass = isSingleBossRow
+                    ? isDetailed
+                      ? 'w-9 h-9'
+                      : 'w-8 h-8'
+                    : isDetailed
+                      ? isSelectedHere || isFocusedHere
                         ? 'w-7 h-7'
-                        : 'w-6 h-6'
-                    : isSelectedHere || isFocusedHere
-                      ? 'w-7 h-7'
-                      : isCurrent || chosenPast || isImmediateNext
-                        ? 'w-6 h-6'
-                        : 'w-5 h-5';
+                        : isCurrent || chosenPast || isImmediateNext
+                          ? 'w-6.5 h-6.5'
+                          : 'w-6 h-6'
+                      : isSelectedHere || isFocusedHere
+                        ? 'w-6.5 h-6.5'
+                        : isCurrent || chosenPast || isImmediateNext
+                          ? 'w-6 h-6'
+                          : 'w-5 h-5';
 
-                  const iconSizeClass = isDetailed
-                    ? isSelectedHere || isFocusedHere
-                      ? 'w-4 h-4'
-                      : 'w-3.5 h-3.5'
-                    : isSelectedHere || isFocusedHere
-                      ? 'w-3.5 h-3.5'
+                  const iconSizeClass = isSingleBossRow
+                    ? isDetailed
+                      ? 'w-4.5 h-4.5'
+                      : 'w-4 h-4'
+                    : isDetailed
+                      ? isSelectedHere || isFocusedHere
+                        ? 'w-3.5 h-3.5'
+                        : 'w-3 h-3'
                       : 'w-3 h-3';
 
                   const showEliteMark =
                     eliteHere && !chosenPast && !isBlockedCurrent && !isCleared;
 
                   const statusAria = chosenPast
-                    ? ' (vencido)'
+                    ? ' (concluído)'
                     : isBlockedCurrent
                       ? ' (bloqueada pela rota)'
                       : isSelectedHere
@@ -740,14 +877,25 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                             ? ' (próximo destino)'
                             : '';
 
+                  const kindAria = isSingleBossRow
+                    ? ' · Chefe do Ato com Mega'
+                    : workshopHere
+                      ? ' · Oficina segura sem batalha'
+                      : eventHere
+                        ? ' · Evento de risco e recompensa'
+                        : eliteHere
+                          ? ' · Elite (+moedas)'
+                          : '';
+
                   return (
                     <button
-                      key={`battle-${f}-${div}`}
+                      key={`battle-${f}-${lane.laneIndex}`}
                       type="button"
-                      data-testid={`map-node-${f}-${div}`}
+                      data-testid={`map-node-${f}-${lane.laneIndex}`}
+                      data-node-kind={lane.nodeKind || 'standard'}
                       data-xslot={lane.xSlot ?? lane.laneIndex * 2}
                       data-visual-order={lane.visualOrder ?? lane.laneIndex}
-                      aria-label={`Andar ${f} · ${theme.label}${node.isMilestone ? ' · Chefe com Mega' : eliteHere ? ' · Elite (+moedas)' : ''}${statusAria}`}
+                      aria-label={`Andar ${f} · ${theme.label}${kindAria}${statusAria}`}
                       onClick={() => handleNodeClick(node, lane)}
                       className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border flex items-center justify-center transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38C8E8] ${sizeClass} ${nodeColorClass} ${
                         showEliteMark && !isSelectedHere && !isFocusedHere
@@ -764,17 +912,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                         <RewardIcon className={iconSizeClass} />
                       )}
 
-                      {/* Corner Crown mark on Milestone Bosses */}
-                      {node.isMilestone && !chosenPast && !isBlockedCurrent && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#120E1A] border border-fuchsia-400/75 flex items-center justify-center"
-                        >
-                          <Crown className="w-2 h-2 text-amber-300" />
-                        </span>
-                      )}
-
-                      {/* Corner Flame mark on Elite (hard) nodes for Risk vs. Reward readability */}
+                      {/* Corner Flame mark on Elite (hard) nodes */}
                       {showEliteMark && (
                         <span
                           aria-hidden="true"
@@ -813,19 +951,19 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   );
 
   const inspectedTheme = inspectedInfo
-    ? DIVISION_THEME[inspectedInfo.lane.division]
+    ? NODE_TONE_THEME[inspectedInfo.toneKey]
     : null;
   const InspectedIcon = inspectedTheme?.Icon;
 
   const inspectedStatusLabel = inspectedInfo
     ? inspectedInfo.node.state === 'cleared'
       ? inspectedInfo.lane.cleared
-        ? 'Vencida'
+        ? 'Concluída'
         : 'Passado'
       : inspectedInfo.node.state === 'current'
         ? !inspectedInfo.lane.reachable
           ? 'Bloqueada'
-          : selectedDivision === inspectedInfo.lane.division
+          : resolvedSelectedLaneIndex === inspectedInfo.lane.laneIndex
             ? 'Selecionada'
             : 'Disponível'
         : forwardReach?.immediateNextKeys.has(
@@ -835,12 +973,21 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
           : 'Futura'
     : '';
 
+  const resolveDestinationTone = (dest: {
+    division: PvEShopDivision;
+    nodeKind: PvETowerNodeKind;
+  }): VisualToneKey => {
+    if (dest.nodeKind === 'workshop') return 'workshop';
+    if (dest.nodeKind === 'event') return 'event';
+    if (dest.nodeKind === 'milestone') return 'milestone';
+    return dest.division;
+  };
+
   return (
     <aside className="gls-panel overflow-hidden flex flex-col xl:h-full">
-      {/* Signature GLS rainbow prism hairline */}
       <div className="h-[2px] w-full gls-rainbow-line shrink-0" />
 
-      {/* Clean Progress Header */}
+      {/* Progress Header */}
       <div className="px-3.5 py-2.5 border-b border-[#222B36] flex items-center justify-between gap-2 shrink-0 bg-[#0D1219]">
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
@@ -885,33 +1032,38 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
             : 'flex flex-1 min-h-0 flex-col'
         }
       >
-        {/* Compact Reward & Risk Key Strip (replaces rigid 3-column table header) */}
-        <div className="px-3 py-1.5 border-b border-[#1D2532] bg-[#0A0E15] flex items-center justify-between gap-1.5 text-[10px] shrink-0">
+        {/* Node Type Legend Strip */}
+        <div className="px-2.5 py-1.5 border-b border-[#1D2532] bg-[#0A0E15] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[9.5px] shrink-0">
           {TOWER_DIVISIONS.map((div) => {
-            const theme = DIVISION_THEME[div];
+            const theme = NODE_TONE_THEME[div];
             const Icon = theme.Icon;
-            const isSelectedCol = selectedDivision === div;
             return (
               <span
                 key={`key-${div}`}
-                className={`inline-flex items-center gap-1 whitespace-nowrap ${theme.textClass} ${
-                  isSelectedCol ? 'font-semibold opacity-100' : 'opacity-85'
-                }`}
+                className={`inline-flex items-center gap-1 whitespace-nowrap ${theme.textClass} opacity-90`}
               >
-                <Icon className="w-3 h-3 shrink-0" />
+                <Icon className="w-2.5 h-2.5 shrink-0" />
                 <span>{theme.shortLabel}</span>
               </span>
             );
           })}
-          <span className="inline-flex items-center gap-1 text-rose-300/90 whitespace-nowrap">
-            <Flame className="w-3 h-3 text-rose-400 shrink-0" />
+          <span className="inline-flex items-center gap-1 text-emerald-300 whitespace-nowrap">
+            <Wrench className="w-2.5 h-2.5 shrink-0" />
+            <span>Oficina</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-pink-300 whitespace-nowrap">
+            <HelpCircle className="w-2.5 h-2.5 shrink-0" />
+            <span>Evento</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-rose-300 whitespace-nowrap">
+            <Flame className="w-2.5 h-2.5 text-rose-400 shrink-0" />
             <span>Elite</span>
           </span>
         </div>
 
         {mapBody}
 
-        {/* Descriptive Inspector: What You Win + Risk Cue + Where It Leads Next */}
+        {/* Descriptive Node Inspector */}
         {inspectedInfo && inspectedTheme && InspectedIcon ? (
           <div
             className="px-3.5 py-2.5 border-t border-[#222B36] bg-[#0A0E15] space-y-1.5 text-[11px] shrink-0"
@@ -931,7 +1083,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                 className={`font-mono text-[9.5px] uppercase tracking-[0.04em] shrink-0 ${
                   inspectedStatusLabel === 'Selecionada'
                     ? 'text-[#67E8F9]'
-                    : inspectedStatusLabel === 'Vencida'
+                    : inspectedStatusLabel === 'Concluída'
                       ? 'text-emerald-300'
                       : inspectedStatusLabel === 'Bloqueada'
                         ? 'text-[#697687]'
@@ -972,7 +1124,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1 text-fuchsia-300 font-medium">
                     <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                    <span>Chefe + Mega</span>
+                    <span>Chefe Único · Mega</span>
                   </span>
                 </>
               )}
@@ -1000,11 +1152,12 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                   <span className="text-[#7E8C9D] whitespace-nowrap">
                     Libera no {String(inspectedInfo.node.floor + 1).padStart(2, '0')}:
                   </span>
-                  {inspectedInfo.orderedNextDivisions.map((nextDiv, idx) => {
-                    const nextTheme = DIVISION_THEME[nextDiv];
+                  {inspectedInfo.summary.nextDestinations.map((dest, idx) => {
+                    const destTone = resolveDestinationTone(dest);
+                    const nextTheme = NODE_TONE_THEME[destTone];
                     const NextIcon = nextTheme.Icon;
                     return (
-                      <React.Fragment key={`next-${nextDiv}-${idx}`}>
+                      <React.Fragment key={`next-${dest.laneIndex}-${idx}`}>
                         {idx > 0 && (
                           <span aria-hidden="true" className="text-[#495768]">
                             ·
@@ -1014,7 +1167,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                           className={`inline-flex items-center gap-1 font-medium whitespace-nowrap ${nextTheme.textClass}`}
                         >
                           <NextIcon className="w-2.5 h-2.5 shrink-0" />
-                          <span>{nextTheme.shortLabel}</span>
+                          <span>{dest.shortLabel}</span>
                         </span>
                       </React.Fragment>
                     );
@@ -1028,19 +1181,20 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
             className="px-3.5 py-2.5 border-t border-[#222B36] bg-[#0A0E15] text-[10.5px] text-[#8E9BAA] shrink-0"
             data-testid="tower-map-inspector"
           >
-            Escolha uma batalha no Andar {String(currentFloor).padStart(2, '0')} para destacar a rota e os próximos destinos.
+            Clique em qualquer nó do mapa para ver recompensas e destinos, ou escolha sua rota no Andar{' '}
+            {String(currentFloor).padStart(2, '0')}.
           </div>
         )}
 
-        {/* Minimal Uncluttered Symbol Legend */}
+        {/* Minimal Footer Symbol Legend */}
         <div className="px-3.5 py-1.5 border-t border-[#1A222E] bg-[#080B10] flex items-center justify-between gap-2 text-[9.5px] font-mono text-[#7E8C9D] shrink-0">
           <span className="inline-flex items-center gap-1">
             <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-            <span>Vencida</span>
+            <span>Concluída</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-            <span>Chefe + Mega</span>
+            <span>Chefe Único</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <Layers className="w-2.5 h-2.5 text-emerald-300 shrink-0" />

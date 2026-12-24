@@ -4215,13 +4215,35 @@ app.post('/api/pve/tower/run/enemy/select', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
     presenceTracker.markOnline(userId);
-    const { tier, division } = req.body ?? {};
-    const result = await pveManager.selectTowerEnemy({ userId, tier, division });
+    const { laneIndex, tier, division } = req.body ?? {};
+    const result = await pveManager.selectTowerEnemy({ userId, laneIndex, tier, division });
     return res.json(result);
   } catch (err) {
     return res.status(400).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Não foi possível selecionar o oponente.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/resolve-node', async (req, res) => {
+  try {
+    const userId = await pveAccountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { laneIndex, eventOptionId } = req.body ?? {};
+    const result = await pveManager.resolveTowerSpecialNode({
+      userId,
+      laneIndex,
+      eventOptionId,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível resolver esta parada.',
     });
   }
 });
