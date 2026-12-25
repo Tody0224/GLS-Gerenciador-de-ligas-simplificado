@@ -4747,33 +4747,69 @@ app.use('/showdown-client', (_req, res) => {
   return res.status(404).send('Asset do Pokémon Showdown não encontrado.');
 });
 
-// ==========================================
-// SERVIR FRONT-END BUILDADO (VITE DIST)
-// ==========================================
-app.use(express.static(DIST_DIR));
-
-app.use((req, res, next) => {
-  const clientDir = resolveShowdownClientDir();
-  if (!clientDir) return next();
-  return express.static(clientDir, { index: false })(req, res, next);
+app.all('/api/*', (_req, res) => {
+  return res.status(404).json({ ok: false, error: 'Rota de API não encontrada.' });
 });
 
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ ok: false, error: 'Rota de API não encontrada.' });
-  }
-
+async function mountFrontendHandlers() {
   const indexPath = path.join(DIST_DIR, 'index.html');
-  if (fs.existsSync(indexPath)) {
-    return res.sendFile(indexPath);
+  const shouldUseViteMiddleware =
+    process.env.GLS_VITE_MIDDLEWARE === '1' ||
+    (process.env.NODE_ENV !== 'production' && !fs.existsSync(indexPath));
+
+  if (shouldUseViteMiddleware) {
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          allowedHosts: true,
+        },
+        appType: 'spa',
+      });
+
+      app.use((req, res, next) => {
+        const clientDir = resolveShowdownClientDir();
+        if (!clientDir) return next();
+        return express.static(clientDir, { index: false })(req, res, next);
+      });
+      app.use(vite.middlewares);
+      console.log('[0/3] Vite dev middleware montado no Express.');
+      return;
+    } catch (viteErr) {
+      console.warn(
+        '[0/3] Não foi possível montar o Vite dev middleware; usando dist/ estático:',
+        viteErr?.message || viteErr
+      );
+    }
   }
 
-  return res.status(503).send(
-    'Build do front-end não encontrado. Execute "npm run build" antes de iniciar o servidor.'
-  );
-});
+  // ==========================================
+  // SERVIR FRONT-END BUILDADO (VITE DIST)
+  // ==========================================
+  app.use(express.static(DIST_DIR));
+
+  app.use((req, res, next) => {
+    const clientDir = resolveShowdownClientDir();
+    if (!clientDir) return next();
+    return express.static(clientDir, { index: false })(req, res, next);
+  });
+
+  app.get('*', (_req, res) => {
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+
+    return res.status(503).send(
+      'Build do front-end não encontrado. Execute "npm run build" antes de iniciar o servidor.'
+    );
+  });
+}
 
 async function startServer() {
+  await mountFrontendHandlers();
+
   const httpServer = http.createServer(app);
   showdownLocalServer.attachToHttpServer(httpServer);
 

@@ -47,6 +47,7 @@ import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerEvKitManager } from './TowerEvKitManager';
 import { TowerRouteMap } from './TowerRouteMap';
 import { TowerEnemyPicker } from './TowerEnemyPicker';
+import { TowerEventChoicePanel } from './TowerEventChoicePanel';
 import { TowerRewardHub } from './TowerRewardHub';
 import { TowerRunHeader } from './TowerRunHeader';
 import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
@@ -416,6 +417,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const getSavePhaseLabel = (phase: PvETowerSaveSummary['phase']) => {
     if (phase === 'drafting_starter') return 'Draft Inicial';
     if (phase === 'augment_draft') return 'Escolha de Augment';
+    if (phase === 'event_choice') return 'Evento Misterioso';
     if (phase === 'reward_draft') return 'Loja & Recrutamento';
     return 'Pronto p/ Batalha';
   };
@@ -1486,12 +1488,18 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const maxInventorySlotsReady = activeRun.maxInventorySlots ?? 6;
   const inventoryReady = (activeRun.itemInventory || []).slice(0, maxInventorySlotsReady);
 
+  const isEventChoicePhase =
+    activeRun.phase === 'event_choice' && Boolean(activeRun.pendingEvent);
+
   const readyTabs: TowerTabDefinition[] = [
     {
       id: 'time',
       label: 'Time',
-      subtitle: `${activeRun.party.length}/6 Pokémon`,
+      subtitle: hasReadyPendingSignatureMove
+        ? 'Golpe assinatura grátis!'
+        : `${activeRun.party.length}/6 Pokémon`,
       status: 'info',
+      isFree: hasReadyPendingSignatureMove,
     },
     {
       id: 'loja',
@@ -1528,7 +1536,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     },
     {
       id: 'combate',
-      label: 'Combate',
+      label: isEventChoicePhase ? 'Evento' : 'Combate',
       subtitle: `Andar ${String(activeRun.currentFloor).padStart(2, '0')}`,
       status: 'ready',
     },
@@ -1867,31 +1875,44 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   enemyOptions={enemyOptions}
                   selectedLaneIndex={selectedLaneIndex}
                   selectedDivision={selectedShopDivision}
-                  onSelectRoute={(selection) => onSelectEnemy(selection)}
-                  interactive
+                  onSelectRoute={
+                    isEventChoicePhase ? undefined : (selection) => onSelectEnemy(selection)
+                  }
+                  interactive={!isEventChoicePhase}
                   variant="detailed"
                 />
               </div>
             </div>
 
             <div className="order-1 xl:order-2 min-w-0">
-              <TowerEnemyPicker
-                floor={activeRun.currentFloor}
-                totalFloors={activeRun.totalFloors}
-                format={activeRun.format}
-                partySize={activeRun.party.length}
-                coins={activeRun.coins ?? 0}
-                options={enemyOptions}
-                selectedLaneIndex={selectedLaneIndex}
-                selectedTier={activeRun.selectedEnemyTier ?? null}
-                itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
-                itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
-                onSelectRoute={(selection) => onSelectEnemy(selection)}
-                onResolveSpecialNode={onResolveSpecialNode}
-                onStartBattle={onStartBattle}
-                starting={starting}
-                mutatingRun={mutatingRun}
-              />
+              {isEventChoicePhase && activeRun.pendingEvent && onResolveSpecialNode ? (
+                <TowerEventChoicePanel
+                  pendingEvent={activeRun.pendingEvent}
+                  coins={activeRun.coins ?? 0}
+                  mutatingRun={mutatingRun}
+                  onConfirmOption={({ laneIndex, eventOptionId }) =>
+                    onResolveSpecialNode({ laneIndex, eventOptionId })
+                  }
+                />
+              ) : (
+                <TowerEnemyPicker
+                  floor={activeRun.currentFloor}
+                  totalFloors={activeRun.totalFloors}
+                  format={activeRun.format}
+                  partySize={activeRun.party.length}
+                  options={enemyOptions}
+                  selectedLaneIndex={selectedLaneIndex}
+                  selectedTier={activeRun.selectedEnemyTier ?? null}
+                  itemShopBlocked={Boolean(activeRun.shop?.itemShopBlocked)}
+                  itemShopBlockedBy={activeRun.shop?.itemShopBlockedBy}
+                  activeEventDebuffs={activeRun.activeEventDebuffs || []}
+                  onSelectRoute={(selection) => onSelectEnemy(selection)}
+                  onResolveSpecialNode={onResolveSpecialNode}
+                  onStartBattle={onStartBattle}
+                  starting={starting}
+                  mutatingRun={mutatingRun}
+                />
+              )}
             </div>
           </main>
         )}

@@ -22,6 +22,7 @@ export interface TowerTabDefinition {
   subtitle: string;
   status: TowerTabStatus;
   badgeText?: string;
+  isFree?: boolean;
 }
 
 interface TowerTabRailProps {
@@ -94,6 +95,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
           const isSkipped = tab.status === 'skipped';
           const isReady = tab.status === 'ready';
           const isCombat = tab.id === 'combate';
+          const showFreeBadge = Boolean(tab.isFree && !isLocked);
 
           let containerClasses =
             'border-[#222B36] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3A4859] hover:text-[#F0F2F5]';
@@ -103,7 +105,12 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
           } else if (isActive) {
             containerClasses = isCombat
               ? 'border-emerald-400/75 bg-emerald-500/14 text-[#F0F2F5] shadow-[inset_0_-2px_0_#34d399]'
-              : 'border-[#38C8E8]/80 bg-[#12202E] text-[#F0F2F5] shadow-[inset_0_-2px_0_#38c8e8]';
+              : showFreeBadge
+                ? 'border-emerald-400/80 bg-[#0F2420] text-[#F0F2F5] shadow-[inset_0_-2px_0_#34d399]'
+                : 'border-[#38C8E8]/80 bg-[#12202E] text-[#F0F2F5] shadow-[inset_0_-2px_0_#38c8e8]';
+          } else if (showFreeBadge) {
+            containerClasses =
+              'border-emerald-400/55 bg-emerald-500/[0.08] text-emerald-50 hover:border-emerald-400/85 hover:bg-emerald-500/[0.13]';
           } else if (isDone) {
             containerClasses =
               'border-emerald-500/45 bg-emerald-500/[0.08] text-emerald-100 hover:border-emerald-400/75';
@@ -129,10 +136,11 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
               aria-current={isActive ? 'page' : undefined}
               data-testid={`tower-tab-${tab.id}`}
               data-status={tab.status}
+              data-free={showFreeBadge ? 'true' : undefined}
               onClick={() => {
                 if (!isLocked) onSelectTab(tab.id);
               }}
-              className={`relative shrink-0 lg:flex-1 min-w-[116px] lg:min-w-0 h-10 rounded-sm border px-2.5 text-left transition-colors flex items-center justify-between gap-2 ${
+              className={`relative shrink-0 lg:flex-auto min-w-[116px] lg:min-w-0 h-10 rounded-sm border px-2.5 text-left transition-colors flex items-center justify-between gap-1.5 ${
                 isLocked ? '' : 'cursor-pointer'
               } ${containerClasses}`}
             >
@@ -142,14 +150,16 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
                     isLocked
                       ? 'border-[#222B36] bg-[#0C1017] text-[#5C6877]'
                       : isActive
-                        ? isCombat
+                        ? isCombat || showFreeBadge
                           ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
                           : 'border-[#38C8E8]/60 bg-[#38C8E8]/15 text-[#38C8E8]'
-                        : isDone
-                          ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
-                          : isSkipped
-                            ? 'border-[#2B3542] bg-[#10151D] text-[#7D8A99]'
-                            : `border-[#26303D] bg-[#111722] ${TAB_ACCENT_COLOR[tab.id]}`
+                        : showFreeBadge
+                          ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                          : isDone
+                            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                            : isSkipped
+                              ? 'border-[#2B3542] bg-[#10151D] text-[#7D8A99]'
+                              : `border-[#26303D] bg-[#111722] ${TAB_ACCENT_COLOR[tab.id]}`
                   }`}
                 >
                   {isLocked ? (
@@ -162,7 +172,16 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
                 <span className="text-xs font-semibold truncate">{tab.label}</span>
               </div>
 
-              <div className="shrink-0 flex items-center">
+              <div className="shrink-0 flex items-center gap-1">
+                {showFreeBadge && (
+                  <span
+                    data-testid={`tower-tab-free-${tab.id}`}
+                    className="px-1.5 py-0.5 rounded-sm bg-emerald-500/20 border border-emerald-400/60 text-[9px] font-mono uppercase tracking-[0.04em] text-emerald-300 font-semibold leading-none"
+                    title="Grátis disponível nesta aba"
+                  >
+                    Grátis
+                  </span>
+                )}
                 {isDone ? (
                   <span
                     className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300"
@@ -183,7 +202,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
                       {compactCounter}
                     </span>
                   ) : null
-                ) : tab.status === 'pending' && isRewardPhase ? (
+                ) : showFreeBadge ? null : tab.status === 'pending' && isRewardPhase ? (
                   <span
                     className="w-2 h-2 rounded-full bg-amber-400/90"
                     title="Pendente"

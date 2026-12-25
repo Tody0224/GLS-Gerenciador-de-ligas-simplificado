@@ -19,6 +19,7 @@ export type PvERoguelikePhase =
   | 'drafting_starter'
   | 'augment_draft'
   | 'ready'
+  | 'event_choice'
   | 'reward_draft'
   | 'defeated'
   | 'victory';
@@ -298,10 +299,31 @@ export interface PvETowerEnemyKeySprite {
 
 export type PvETowerNodeKind = 'standard' | 'elite' | 'workshop' | 'event' | 'milestone';
 
+export type PvETowerEventDebuffType =
+  | 'block_extra_route'
+  | 'shop_price_markup'
+  | 'skip_recruit'
+  | 'no_rerolls'
+  | 'lock_item_shop'
+  | 'limit_shop_one'
+  | 'coin_penalty_next';
+
+export interface PvETowerActiveEventDebuff {
+  type: PvETowerEventDebuffType;
+  label: string;
+  targetFloor: number;
+  scope?: 'shop_stop' | 'next_floor';
+  sourceEventTitle?: string;
+  sourceOptionLabel?: string;
+}
+
 export interface PvETowerEventOption {
   id: string;
   label: string;
   detail: string;
+  buffLabel: string;
+  debuffLabel: string;
+  debuffType: PvETowerEventDebuffType;
   coinCost: number;
   coinReward: number;
   grantRandomItems: number;
@@ -315,7 +337,16 @@ export interface PvETowerEventData {
   id: string;
   title: string;
   subtitle: string;
+  hidden?: boolean;
   options: PvETowerEventOption[];
+}
+
+export interface PvETowerPendingEvent {
+  floor: number;
+  laneIndex: number;
+  division: PvEShopDivision;
+  tier: PvEEnemyTier;
+  eventData: PvETowerEventData;
 }
 
 export interface PvETowerWorkshopData {
@@ -488,6 +519,9 @@ export interface PvETowerShopState {
   freeItemSwapRemaining?: number;
   itemShopBlocked?: boolean;
   itemShopBlockedBy?: string | null;
+  recruitBlocked?: boolean;
+  recruitBlockedBy?: string | null;
+  rerollsBlockedByEvent?: boolean;
   moveOptionsByPartyIndex: PvETowerShopMoveOption[][];
   abilityOptionsByPartyIndex?: PvETowerShopAbilityOption[][];
 }
@@ -600,6 +634,8 @@ export interface PvERoguelikeRun {
   routeFreeRewardClaimed?: boolean;
   bonusShopDivision?: PvEShopDivision | null;
   lastSpecialNodeNotice?: string | null;
+  pendingEvent?: PvETowerPendingEvent | null;
+  activeEventDebuffs?: PvETowerActiveEventDebuff[];
   routeHistory?: PvETowerRouteHistoryEntry[];
   mapNodes?: PvETowerMapNode[];
   enemyOptions?: PvETowerEnemyOption[];

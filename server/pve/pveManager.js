@@ -35,6 +35,7 @@ import {
   getSignatureMovesForFinalSpecies,
   getStageBranches,
   getTierForShopDivision,
+  getMysteryEventPreview,
   getTowerCoinsRewardForFloor,
   getTowerCoinsRewardForTier,
   getTowerEventForNode,
@@ -184,12 +185,19 @@ export class PvEManager {
 
   isSaveableTowerRun(run) {
     if (!run || !run.runId) return false;
-    if (!['drafting_starter', 'augment_draft', 'ready', 'reward_draft'].includes(run.phase)) {
+    if (
+      !['drafting_starter', 'augment_draft', 'ready', 'event_choice', 'reward_draft'].includes(
+        run.phase
+      )
+    ) {
       return false;
     }
     if (run.phase === 'drafting_starter' && (run.pendingChoices || []).length !== 6) return false;
     if (
-      (run.phase === 'ready' || run.phase === 'reward_draft' || run.phase === 'augment_draft') &&
+      (run.phase === 'ready' ||
+        run.phase === 'event_choice' ||
+        run.phase === 'reward_draft' ||
+        run.phase === 'augment_draft') &&
       (run.party || []).length < 4
     ) {
       return false;
@@ -456,33 +464,71 @@ export class PvEManager {
     };
   }
 
+  getActiveEventDebuffsForFloor(run, floorNum) {
+    const num = Math.max(1, Number(floorNum) || 1);
+    const list = Array.isArray(run?.eventDebuffs) ? run.eventDebuffs : [];
+    return list.filter((d) => d && Number(d.targetFloor) === num);
+  }
+
   computeEffectiveTowerModifiers(run) {
     const baseMods = computeAugmentModifiers(run);
     const floorUsage = run?.augmentRuntime?.floorUsage;
     const safeFloor = Math.max(1, Number(run?.currentFloor) || 1);
+    const activeEventDebuffs = this.getActiveEventDebuffsForFloor(run, safeFloor);
+    const hasEventDebuff = (type) => activeEventDebuffs.some((d) => d.type === type);
+
+    const hasShopMarkup = hasEventDebuff('shop_price_markup');
+    const hasLockItemShop = hasEventDebuff('lock_item_shop');
+    const hasNoRerolls = hasEventDebuff('no_rerolls');
+    const hasSkipRecruit = hasEventDebuff('skip_recruit');
+    const hasLimitShopOne = hasEventDebuff('limit_shop_one');
+
     const shopRerollsUsed =
       floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
     const recruitRerollsUsed =
       floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.recruitRerollsUsed) || 0 : 0;
 
-    const freeShopRerollsRemaining = Math.max(
-      0,
-      baseMods.freeShopRerollsPerFloor - shopRerollsUsed
-    );
-    const freeRecruitRerollsRemaining = baseMods.recruitBlocked
+    const recruitBlocked = Boolean(baseMods.recruitBlocked || hasSkipRecruit);
+    const recruitBlockedBy = baseMods.recruitBlocked
+      ? baseMods.recruitBlockedBy
+      : hasSkipRecruit
+        ? 'Evento: Sem recrutamento nesta parada'
+        : null;
+
+    const itemShopBlocked = Boolean(baseMods.itemShopBlocked || hasLockItemShop);
+    const itemShopBlockedBy = baseMods.itemShopBlocked
+      ? baseMods.itemShopBlockedBy
+      : hasLockItemShop
+        ? 'Evento: Loja de Itens bloqueada nesta parada'
+        : null;
+
+    const freeShopRerollsRemaining = hasNoRerolls
       ? 0
-      : Math.max(
-          0,
-          (baseMods.freeRecruitRerollsPerFloor || 0) - recruitRerollsUsed
-        );
+      : Math.max(0, baseMods.freeShopRerollsPerFloor - shopRerollsUsed);
+    const freeRecruitRerollsRemaining =
+      recruitBlocked || hasNoRerolls
+        ? 0
+        : Math.max(
+            0,
+            (baseMods.freeRecruitRerollsPerFloor || 0) - recruitRerollsUsed
+          );
 
     const sigBaseCost = Math.round(
       TOWER_SHOP_COSTS.signatureItem * (1 - (baseMods.itemAbilityDiscountPct || 0) / 100)
     );
-    const scaleCost = (cost) => (cost <= 0 ? 0 : Math.max(1, Math.round(cost)));
+    const priceMultiplier = hasShopMarkup ? 1.35 : 1;
+    const scaleCost = (cost) =>
+      cost <= 0 ? 0 : Math.max(1, Math.round(cost * priceMultiplier));
 
     return {
       ...baseMods,
+      recruitBlocked,
+      recruitBlockedBy,
+      itemShopBlocked,
+      itemShopBlockedBy,
+      rerollsBlockedByEvent: hasNoRerolls,
+      maxShopPurchasesPerCategory: hasLimitShopOne ? 1 : MAX_TOWER_SHOP_USES_PER_CATEGORY,
+      activeEventDebuffs,
       freeShopRerollsRemaining,
       freeRecruitRerollsRemaining,
       forceMegaEvent: Boolean(run?.forceMegaEvent),
@@ -509,6 +555,25 @@ export class PvEManager {
       ? floorRow.lanes.map((l, idx) => (typeof l.laneIndex === 'number' ? l.laneIndex : idx))
       : [0, 1, 2];
 
+    const applyBlockExtraRouteDebuff = (candidates) => {
+      if (!Array.isArray(candidates) || candidates.length < 2) {
+        return candidates;
+      }
+      const debuffs = this.getActiveEventDebuffsForFloor(run, num);
+      if (!debuffs.some((d) => d.type === 'block_extra_route')) {
+        return candidates;
+      }
+      const sorted = [...candidates].sort((a, b) => a - b);
+      const key = `${run?.runId || 'tower'}:block-route:f${num}`;
+      let hash = 2166136261;
+      for (let i = 0; i < key.length; i += 1) {
+        hash ^= key.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const dropIdx = (hash >>> 0) % sorted.length;
+      return sorted.filter((_, idx) => idx !== dropIdx);
+    };
+
     if (num <= 1 || allFloorLanes.length <= 1) {
       return new Set(allFloorLanes);
     }
@@ -516,7 +581,7 @@ export class PvEManager {
       (h) => Number(h.floor) === num - 1
     );
     if (!prevEntry) {
-      return new Set(allFloorLanes);
+      return new Set(applyBlockExtraRouteDebuff(allFloorLanes));
     }
     const prevNode = getRouteNodeForFloor(routeGraph, num - 1, {
       laneIndex: typeof prevEntry.laneIndex === 'number' ? prevEntry.laneIndex : undefined,
@@ -527,10 +592,10 @@ export class PvEManager {
       const validSet = new Set(allFloorLanes);
       const filtered = prevNode.nextLanes.filter((idx) => validSet.has(idx));
       if (filtered.length > 0) {
-        return new Set(filtered);
+        return new Set(applyBlockExtraRouteDebuff(filtered));
       }
     }
-    return new Set(allFloorLanes);
+    return new Set(applyBlockExtraRouteDebuff(allFloorLanes));
   }
 
   resolveEffectiveLaneIndex(run, floorMeta, laneIndexOverride = null, tierOverride = null) {
@@ -631,8 +696,8 @@ export class PvEManager {
       if (isNonBattle) {
         const workshopData =
           nodeKind === 'workshop' ? getTowerWorkshopRewardPreview(floorNum, division) : null;
-        const eventData =
-          nodeKind === 'event' ? getTowerEventForNode(seedKey, floorNum, laneIndex) : null;
+        // Nunca revelar opções/título do evento antes do jogador confirmar a entrada
+        const eventData = nodeKind === 'event' ? getMysteryEventPreview() : null;
         return {
           laneNode,
           laneIndex,
@@ -789,6 +854,10 @@ export class PvEManager {
         bossAugment,
         floorMeta: tierMeta,
       }) => {
+        const hasCoinPenalty = this.getActiveEventDebuffsForFloor(run, floorNum).some(
+          (d) => d.type === 'coin_penalty_next'
+        );
+        const eventCoinFactor = hasCoinPenalty ? 0.65 : 1;
         const estimatedCoins = isNonBattle
           ? workshopData
             ? workshopData.bonusCoins
@@ -797,7 +866,8 @@ export class PvEManager {
               0,
               Math.round(
                 getTowerCoinsRewardForTier(floorNum, floorMeta.isMilestone, tier) *
-                  mods.coinsMultiplier
+                  mods.coinsMultiplier *
+                  eventCoinFactor
               ) + interestCoins
             );
         const summary = bossData?.summary || {
@@ -954,12 +1024,13 @@ export class PvEManager {
     const itemInventory = Array.isArray(run.itemInventory)
       ? run.itemInventory.filter(Boolean).slice(0, MAX_TOWER_INVENTORY_SLOTS)
       : [];
+    const maxShopPurchases = mods.maxShopPurchasesPerCategory || MAX_TOWER_SHOP_USES_PER_CATEGORY;
     const itemPurchasesUsed = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
     const movePurchasesUsed = normalizeFloorPurchaseCount(run.movePurchasedThisFloor);
     const abilityPurchasesUsed = normalizeFloorPurchaseCount(run.abilityPurchasedThisFloor);
-    const itemPurchasedThisFloor = itemPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
-    const movePurchasedThisFloor = movePurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
-    const abilityPurchasedThisFloor = abilityPurchasesUsed >= MAX_TOWER_SHOP_USES_PER_CATEGORY;
+    const itemPurchasedThisFloor = itemPurchasesUsed >= maxShopPurchases;
+    const movePurchasedThisFloor = movePurchasesUsed >= maxShopPurchases;
+    const abilityPurchasedThisFloor = abilityPurchasesUsed >= maxShopPurchases;
     const starterRerollsUsed = Math.max(
       0,
       Math.min(MAX_STARTER_REROLLS, Number(run.starterRerollsUsed) || 0)
@@ -1232,18 +1303,21 @@ export class PvEManager {
       freeItemSwapRemaining: mods.freeItemSwapRemaining,
       itemShopBlocked: mods.itemShopBlocked,
       itemShopBlockedBy: mods.itemShopBlockedBy,
+      recruitBlocked: mods.recruitBlocked,
+      recruitBlockedBy: mods.recruitBlockedBy,
+      rerollsBlockedByEvent: Boolean(mods.rerollsBlockedByEvent),
       itemPurchasedThisFloor,
       itemPurchasesUsed,
-      itemPurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - itemPurchasesUsed),
-      maxItemPurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
+      itemPurchasesRemaining: Math.max(0, maxShopPurchases - itemPurchasesUsed),
+      maxItemPurchasesPerFloor: maxShopPurchases,
       movePurchasedThisFloor,
       movePurchasesUsed,
-      movePurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - movePurchasesUsed),
-      maxMovePurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
+      movePurchasesRemaining: Math.max(0, maxShopPurchases - movePurchasesUsed),
+      maxMovePurchasesPerFloor: maxShopPurchases,
       abilityPurchasedThisFloor,
       abilityPurchasesUsed,
-      abilityPurchasesRemaining: Math.max(0, MAX_TOWER_SHOP_USES_PER_CATEGORY - abilityPurchasesUsed),
-      maxAbilityPurchasesPerFloor: MAX_TOWER_SHOP_USES_PER_CATEGORY,
+      abilityPurchasesRemaining: Math.max(0, maxShopPurchases - abilityPurchasesUsed),
+      maxAbilityPurchasesPerFloor: maxShopPurchases,
       megaEvent,
       moveOptionsByPartyIndex: shopAvailable
         ? (run.party || []).map((member) => getCuratedShopMovesForMember(member, format, 200))
@@ -1332,6 +1406,8 @@ export class PvEManager {
       routeFreeRewardClaimed,
       bonusShopDivision,
       lastSpecialNodeNotice: run.lastSpecialNodeNotice || null,
+      pendingEvent: run.phase === 'event_choice' && run.pendingEvent ? run.pendingEvent : null,
+      activeEventDebuffs: this.getActiveEventDebuffsForFloor(run, floorNum),
       routeHistory,
       mapNodes,
       enemyOptions,
@@ -1583,6 +1659,7 @@ export class PvEManager {
         activeRawRun.phase === 'drafting_starter' && (activeRawRun.pendingChoices || []).length !== 6;
       const isOldPartySize =
         (activeRawRun.phase === 'ready' ||
+          activeRawRun.phase === 'event_choice' ||
           activeRawRun.phase === 'reward_draft' ||
           activeRawRun.phase === 'augment_draft') &&
         (activeRawRun.party || []).length < 4;
@@ -1842,6 +1919,8 @@ export class PvEManager {
       rewardStepsDone: [],
       rewardStepsSkipped: [],
       currentFloorRewardModifiers: null,
+      pendingEvent: null,
+      eventDebuffs: [],
       startedAt: now,
       updatedAt: now,
     };
@@ -2292,7 +2371,11 @@ export class PvEManager {
       throw new Error(`A aba de itens está bloqueada: ${mods.itemShopBlockedBy}.`);
     }
     if (mods.freeShopRerollsRemaining <= 0) {
-      throw new Error('Você não tem mais atualizações gratuitas da vitrine neste andar.');
+      throw new Error(
+        mods.rerollsBlockedByEvent
+          ? 'Rerolls da loja estão bloqueados nesta parada pela penalidade do Evento.'
+          : 'Você não tem mais atualizações gratuitas da vitrine neste andar.'
+      );
     }
 
     const todayDateKey = getTodayDateKey();
@@ -2326,10 +2409,14 @@ export class PvEManager {
 
     const mods = this.computeEffectiveTowerModifiers(run);
     if (mods.recruitBlocked) {
-      throw new Error(`Recrutamento bloqueado pelo Augment ${mods.recruitBlockedBy}.`);
+      throw new Error(`Recrutamento bloqueado: ${mods.recruitBlockedBy}.`);
     }
     if (mods.freeRecruitRerollsRemaining <= 0) {
-      throw new Error('Você não tem reroll gratuito de recrutamento disponível neste andar.');
+      throw new Error(
+        mods.rerollsBlockedByEvent
+          ? 'Rerolls de recrutamento estão bloqueados nesta parada pela penalidade do Evento.'
+          : 'Você não tem reroll gratuito de recrutamento disponível neste andar.'
+      );
     }
 
     const todayDateKey = getTodayDateKey();
@@ -2768,12 +2855,14 @@ export class PvEManager {
       return boughtItemName;
     };
 
+    const maxShopPurchases = mods.maxShopPurchasesPerCategory || MAX_TOWER_SHOP_USES_PER_CATEGORY;
+
     // Loja Especial a cada 3 turnos / Marco (Mega Pedras + Itens Assinatura + Itens)
     if (kind === 'mega') {
       const itemCount = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
-      if (itemCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+      if (itemCount >= maxShopPurchases) {
         throw new Error(
-          `Limite atingido: você já comprou ${MAX_TOWER_SHOP_USES_PER_CATEGORY} itens por vitória na Loja.`
+          `Limite atingido: você só pode comprar até ${maxShopPurchases} ${maxShopPurchases === 1 ? 'item' : 'itens'} por vitória na Loja.`
         );
       }
       if (mods.itemShopBlocked) {
@@ -2937,9 +3026,9 @@ export class PvEManager {
 
     if (kind === 'item') {
       const itemCount = normalizeFloorPurchaseCount(run.itemPurchasedThisFloor);
-      if (itemCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+      if (itemCount >= maxShopPurchases) {
         throw new Error(
-          `Limite atingido: você só pode adquirir até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} itens por vitória na Loja.`
+          `Limite atingido: você só pode adquirir até ${maxShopPurchases} ${maxShopPurchases === 1 ? 'item' : 'itens'} por vitória na Loja.`
         );
       }
       if (mods.itemShopBlocked) {
@@ -3061,9 +3150,9 @@ export class PvEManager {
 
     if (kind === 'move') {
       const moveCount = normalizeFloorPurchaseCount(run.movePurchasedThisFloor);
-      if (moveCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+      if (moveCount >= maxShopPurchases) {
         throw new Error(
-          `Limite atingido: você só pode alterar até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} golpes por vitória.`
+          `Limite atingido: você só pode alterar até ${maxShopPurchases} ${maxShopPurchases === 1 ? 'golpe' : 'golpes'} por vitória.`
         );
       }
       const cost = isFreeRouteReward ? 0 : mods.shopCosts.moveSwap;
@@ -3130,9 +3219,9 @@ export class PvEManager {
 
     if (kind === 'ability') {
       const abilityCount = normalizeFloorPurchaseCount(run.abilityPurchasedThisFloor);
-      if (abilityCount >= MAX_TOWER_SHOP_USES_PER_CATEGORY) {
+      if (abilityCount >= maxShopPurchases) {
         throw new Error(
-          `Limite atingido: você só pode alterar até ${MAX_TOWER_SHOP_USES_PER_CATEGORY} habilidades por vitória.`
+          `Limite atingido: você só pode alterar até ${maxShopPurchases} ${maxShopPurchases === 1 ? 'habilidade' : 'habilidades'} por vitória.`
         );
       }
       const cost = isFreeRouteReward ? 0 : mods.shopCosts.abilitySwap;
@@ -3735,7 +3824,7 @@ export class PvEManager {
     const profile =
       (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
     const run = profile.towerRun ? { ...profile.towerRun } : null;
-    if (!run || run.phase !== 'ready') {
+    if (!run || (run.phase !== 'ready' && run.phase !== 'event_choice')) {
       throw new Error('Esta parada especial só pode ser resolvida na fase de escolha de rota.');
     }
 
@@ -3745,30 +3834,87 @@ export class PvEManager {
     const floorNum = Math.max(1, Math.min(TOWER_TOTAL_FLOORS, Number(run.currentFloor) || 1));
     const seedKey = `daily-tower-${cycleKey}`;
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
-    const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
     const floorRow = routeGraph.find((r) => r.floor === floorNum);
     const floorLanes = Array.isArray(floorRow?.lanes) ? floorRow.lanes : [];
 
-    const parsedLaneIdx =
-      laneIndex !== undefined && laneIndex !== null && Number.isInteger(Number(laneIndex))
-        ? Number(laneIndex)
-        : typeof run.selectedLaneIndex === 'number'
-          ? run.selectedLaneIndex
-          : null;
+    // Etapa 1 -> 2: Se estiver na fase de rota e escolher um Evento, confirma entrada primeiro e revela as 3 cartas
+    if (run.phase === 'ready') {
+      const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
+      const parsedLaneIdx =
+        laneIndex !== undefined && laneIndex !== null && Number.isInteger(Number(laneIndex))
+          ? Number(laneIndex)
+          : typeof run.selectedLaneIndex === 'number'
+            ? run.selectedLaneIndex
+            : null;
 
-    if (parsedLaneIdx === null) {
-      throw new Error('Selecione primeiro a Oficina ou o Evento no mapa.');
+      if (parsedLaneIdx === null) {
+        throw new Error('Selecione primeiro a Oficina ou o Evento no mapa.');
+      }
+
+      const targetNode = floorLanes.find((l) => l.laneIndex === parsedLaneIdx) || null;
+      if (!targetNode) {
+        throw new Error('Nó da rota não encontrado neste andar.');
+      }
+      if (!reachableSet.has(targetNode.laneIndex)) {
+        throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
+      }
+      if (targetNode.nodeKind !== 'workshop' && targetNode.nodeKind !== 'event') {
+        throw new Error('Este nó exige uma batalha na Arena.');
+      }
+
+      if (targetNode.nodeKind === 'event') {
+        if (eventOptionId !== undefined && eventOptionId !== null && String(eventOptionId).trim() !== '') {
+          throw new Error('Entre no evento antes de visualizar e escolher uma carta.');
+        }
+        const revealedEvent = getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
+        run.phase = 'event_choice';
+        run.selectedLaneIndex = targetNode.laneIndex;
+        run.selectedEnemyTier = targetNode.tier;
+        run.pendingEvent = {
+          floor: floorNum,
+          laneIndex: targetNode.laneIndex,
+          division: targetNode.division,
+          tier: targetNode.tier,
+          eventData: revealedEvent,
+        };
+        run.updatedAt = now;
+        const nextProfile = this.applyTowerRunState(profile, run);
+        await this.storage.savePvEProfile(nextProfile);
+
+        return {
+          ok: true,
+          enteredEvent: true,
+          pendingEvent: run.pendingEvent,
+          towerRun: this.serializeTowerRun(run, todayDateKey),
+          savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+          maxSaves: MAX_TOWER_SAVES,
+        };
+      }
     }
 
-    const targetNode = floorLanes.find((l) => l.laneIndex === parsedLaneIdx) || null;
+    let targetNode = null;
+    if (run.phase === 'event_choice') {
+      const pending = run.pendingEvent;
+      if (!pending || !pending.eventData) {
+        throw new Error('Nenhum evento aberto para resolver neste momento.');
+      }
+      targetNode = floorLanes.find((l) => l.laneIndex === pending.laneIndex) || {
+        laneIndex: pending.laneIndex,
+        division: pending.division,
+        tier: pending.tier,
+        nodeKind: 'event',
+        label: pending.eventData.title,
+      };
+    } else {
+      const parsedLaneIdx =
+        laneIndex !== undefined && laneIndex !== null && Number.isInteger(Number(laneIndex))
+          ? Number(laneIndex)
+          : run.selectedLaneIndex;
+      targetNode = floorLanes.find((l) => l.laneIndex === parsedLaneIdx) || null;
+    }
+
     if (!targetNode) {
       throw new Error('Nó da rota não encontrado neste andar.');
-    }
-    if (!reachableSet.has(targetNode.laneIndex)) {
-      throw new Error('Esta rota não está conectada ao caminho escolhido no andar anterior.');
-    }
-    if (targetNode.nodeKind !== 'workshop' && targetNode.nodeKind !== 'event') {
-      throw new Error('Este nó exige uma batalha na Arena.');
     }
 
     const mods = computeAugmentModifiers(run);
@@ -3782,7 +3928,10 @@ export class PvEManager {
     let pendingBranches = [];
     const grantedItems = [];
     let nodeLabelForHistory = targetNode.label;
+    let gainLabelForHistory = '';
+    let limitationLabelForHistory = '';
     let notice = '';
+    let addedEventDebuff = null;
 
     const grantRandomCompetitiveItems = (count) => {
       if (count <= 0) return { added: [], overflowCoins: 0 };
@@ -3820,6 +3969,8 @@ export class PvEManager {
       return { added, overflowCoins };
     };
 
+    const nextFloor = Math.min(TOWER_TOTAL_FLOORS, floorNum + 1);
+
     if (targetNode.nodeKind === 'workshop') {
       const workshop = getTowerWorkshopRewardPreview(floorNum, targetNode.division);
       coinsEarned = workshop.bonusCoins;
@@ -3830,11 +3981,12 @@ export class PvEManager {
       nodeLabelForHistory = workshop.title;
       notice = `Oficina de Campo: +${coinsEarned} moedas, Loja Especial aberta e 1 melhoria grátis em ${workshop.freeDivisionLabel}.`;
     } else {
-      const eventData = getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
+      const eventData =
+        run.pendingEvent?.eventData || getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
       const optId = String(eventOptionId || '').trim();
-      const option = eventData.options.find((o) => o.id === optId);
+      const option = (eventData.options || []).find((o) => o.id === optId);
       if (!option) {
-        throw new Error('Escolha uma das opções disponíveis neste evento.');
+        throw new Error('Escolha uma das 3 cartas reveladas deste evento.');
       }
       if (option.coinCost > 0 && currentCoins < option.coinCost) {
         throw new Error(
@@ -3843,9 +3995,9 @@ export class PvEManager {
       }
 
       let netCoins = (option.coinReward || 0) - (option.coinCost || 0);
-      const parts = [];
-      if (option.coinCost > 0) parts.push(`-${option.coinCost} moedas`);
-      if (option.coinReward > 0) parts.push(`+${option.coinReward} moedas`);
+      const buffParts = [];
+      if (option.coinCost > 0) buffParts.push(`-${option.coinCost} moedas`);
+      if (option.coinReward > 0) buffParts.push(`+${option.coinReward} moedas`);
 
       if (option.grantRandomItems > 0) {
         const { added, overflowCoins } = grantRandomCompetitiveItems(option.grantRandomItems);
@@ -3854,13 +4006,13 @@ export class PvEManager {
           netCoins += overflowCoins;
         }
         if (added.length > 0) {
-          parts.push(`Itens: ${added.join(', ')}`);
+          buffParts.push(`Itens: ${added.join(', ')}`);
         }
       }
 
       if (option.openMegaEvent) {
         forceMegaEvent = true;
-        parts.push('Loja Especial / Mega aberta');
+        buffParts.push('Loja Especial / Mega aberta');
       }
 
       if (option.evoTrainingDelta > 0) {
@@ -3880,7 +4032,7 @@ export class PvEManager {
           isBranched: Boolean(p.isBranched),
           autoTriggeredByFloor7: false,
         }));
-        parts.push(
+        buffParts.push(
           evolutions.length > 0
             ? `Evoluiu: ${evolutions.map((e) => e.toSpecies).join(', ')}`
             : 'Progresso de evolução +1'
@@ -3890,16 +4042,38 @@ export class PvEManager {
       if (option.rewardDivision && TOWER_SHOP_DIVISIONS.includes(option.rewardDivision)) {
         chosenShopDivision = option.rewardDivision;
         routeFreeRewardClaimed = false;
-        parts.push(`1 grátis em ${TOWER_SHOP_DIVISION_META[option.rewardDivision].label}`);
+        buffParts.push(`1 grátis em ${TOWER_SHOP_DIVISION_META[option.rewardDivision].label}`);
+      }
+
+      if (option.debuffType) {
+        const isNextFloorDebuff =
+          option.debuffType === 'block_extra_route' || option.debuffType === 'coin_penalty_next';
+        addedEventDebuff = {
+          type: option.debuffType,
+          label: option.debuffLabel || 'Penalidade fora de batalha ativa',
+          targetFloor: nextFloor,
+          scope: isNextFloorDebuff ? 'next_floor' : 'shop_stop',
+          sourceEventTitle: eventData.title,
+          sourceOptionLabel: option.label,
+        };
       }
 
       coinsEarned = netCoins;
       run.coins = Math.max(0, currentCoins + netCoins);
       nodeLabelForHistory = `${eventData.title} · ${option.label}`;
-      notice = `${eventData.title} (${option.label}): ${parts.join(' · ')}.`;
+      gainLabelForHistory = option.buffLabel || buffParts.join(' · ');
+      limitationLabelForHistory = option.debuffLabel || '';
+      notice = `${eventData.title} (${option.label}) — Bônus: ${buffParts.join(' · ')}${option.debuffLabel ? ` · Penalidade: ${option.debuffLabel}` : ''}.`;
     }
 
-    const nextFloor = Math.min(TOWER_TOTAL_FLOORS, floorNum + 1);
+    const existingDebuffs = Array.isArray(run.eventDebuffs)
+      ? run.eventDebuffs.filter((d) => d && Number(d.targetFloor) >= nextFloor)
+      : [];
+    run.eventDebuffs = addedEventDebuff
+      ? [...existingDebuffs, addedEventDebuff]
+      : existingDebuffs;
+    run.pendingEvent = null;
+
     run.lastCoinsEarned = Math.max(0, coinsEarned);
     run.floorsCleared = floorNum;
     run.currentFloor = floorNum >= TOWER_TOTAL_FLOORS ? floorNum : nextFloor;
@@ -3945,8 +4119,8 @@ export class PvEManager {
         dominantType: null,
         coinsEarned: Math.max(0, coinsEarned),
         shopDivision: targetNode.division,
-        gainLabel: '',
-        limitationLabel: '',
+        gainLabel: gainLabelForHistory,
+        limitationLabel: limitationLabelForHistory,
       },
     ].sort((a, b) => Number(a.floor) - Number(b.floor));
 
@@ -3989,6 +4163,7 @@ export class PvEManager {
       coinsEarned,
       grantedItems,
       evolutions,
+      appliedDebuff: addedEventDebuff,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,
@@ -4233,7 +4408,9 @@ export class PvEManager {
         throw new Error(
           run?.phase === 'augment_draft'
             ? 'Escolha seu Augment antes de iniciar a batalha deste andar.'
-            : 'Inicie a Torre e escolha seus 4 iniciais antes de batalhar.'
+            : run?.phase === 'event_choice'
+              ? 'Finalize a escolha da carta do Evento antes de iniciar uma batalha.'
+              : 'Inicie a Torre e escolha seus 4 iniciais antes de batalhar.'
         );
       }
       const runCycleKey = run.dateKey || run.weekKey;
@@ -4597,7 +4774,12 @@ export class PvEManager {
             floorMeta.isMilestone,
             effectiveTier
           );
-          const scaledCoins = Math.round(baseCoins * mods.coinsMultiplier);
+          const hasEventCoinPenalty = this.getActiveEventDebuffsForFloor(run, floorNum).some(
+            (d) => d.type === 'coin_penalty_next'
+          );
+          const scaledCoins = Math.round(
+            baseCoins * mods.coinsMultiplier * (hasEventCoinPenalty ? 0.65 : 1)
+          );
           const interestCoins =
             mods.interestRatePct > 0
               ? Math.min(
@@ -4626,6 +4808,10 @@ export class PvEManager {
           run.rewardStepsDone = [];
           run.rewardStepsSkipped = [];
           run.currentFloorRewardModifiers = null;
+          run.pendingEvent = null;
+          run.eventDebuffs = Array.isArray(run.eventDebuffs)
+            ? run.eventDebuffs.filter((d) => d && Number(d.targetFloor) > floorNum)
+            : [];
           const nextFloor = Math.min(TOWER_TOTAL_FLOORS, floorNum + 1);
           run.currentFloor = floorNum >= TOWER_TOTAL_FLOORS ? floorNum : nextFloor;
           run.phase = floorNum >= TOWER_TOTAL_FLOORS ? 'victory' : 'reward_draft';

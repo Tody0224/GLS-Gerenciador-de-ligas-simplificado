@@ -336,6 +336,139 @@ describe('pveRules', () => {
       })
     );
     expect(bagSpecialState.statuses.loja).toBe('pending');
+    expect(bagSpecialState.freeTabs).toEqual({
+      time: false,
+      loja: false,
+      moves: false,
+      abilities: false,
+      items: false,
+    });
+
+    // Marca 'moves' como grátis pela rota escolhida e 'time' quando há golpe assinatura pendente
+    expect(freeMoveState.freeTabs).toEqual({
+      time: false,
+      loja: false,
+      moves: true,
+      abilities: false,
+      items: false,
+    });
+
+    // Depois de gastar a recompensa grátis da rota ou atingir o limite, a aba deixa de ser grátis
+    const claimedMoveState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 120,
+        chosenShopDivision: 'moves',
+        routeFreeRewardClaimed: true,
+      })
+    );
+    expect(claimedMoveState.freeTabs.moves).toBe(false);
+
+    const exhaustedMoveState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 120,
+        chosenShopDivision: 'moves',
+        routeFreeRewardClaimed: false,
+        shop: {
+          available: true,
+          costs: { itemSwap: 70, moveSwap: 0, abilitySwap: 80, megaStone: 140 },
+          items: [],
+          movePurchasesUsed: 1,
+          maxMovePurchasesPerFloor: 1,
+          megaEvent: null,
+          moveOptionsByPartyIndex: [[]],
+        },
+      })
+    );
+    expect(exhaustedMoveState.freeTabs.moves).toBe(false);
+
+    // Loja de itens bloqueada nunca exibe 'items' ou 'loja' como grátis; já Augment grátis em Loja Especial e Golpe Assinatura aparecem corretamente
+    const blockedItemsFreeState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 0,
+        chosenShopDivision: 'items',
+        routeFreeRewardClaimed: false,
+        pendingSignatureMoves: [
+          {
+            partyIndex: 0,
+            lineId: 'fuecoco',
+            species: 'Skeledirge',
+            dexNum: 911,
+            moves: [
+              {
+                name: 'Torch Song',
+                type: 'Fire',
+                category: 'Special',
+                basePower: 80,
+                accuracy: 100,
+                priority: 0,
+                shortDesc: '+1 SpA ao acertar.',
+              },
+            ],
+          },
+        ],
+        shop: {
+          available: true,
+          itemShopBlocked: true,
+          costs: { itemSwap: 0, moveSwap: 90, abilitySwap: 0, megaStone: 0 },
+          items: [],
+          megaEvent: {
+            active: true,
+            title: 'Mercado Mega',
+            subtitle: 'Misto',
+            cost: 0,
+            items: [
+              {
+                name: 'Charizardite Y',
+                category: 'Mega Stone',
+                description: 'Mega',
+                cost: 0,
+                matchingPartyIndices: [0],
+                readyPartyIndices: [0],
+              },
+            ],
+          },
+          moveOptionsByPartyIndex: [[]],
+          abilityOptionsByPartyIndex: [[]],
+        },
+      })
+    );
+    expect(blockedItemsFreeState.freeTabs).toEqual({
+      time: true,
+      loja: false,
+      moves: false,
+      abilities: true,
+      items: false,
+    });
+
+    const freeMegaState = computeTowerRewardStepsState(
+      makeRun({
+        coins: 0,
+        shop: {
+          available: true,
+          costs: { itemSwap: 70, moveSwap: 90, abilitySwap: 80, megaStone: 0 },
+          items: [],
+          megaEvent: {
+            active: true,
+            title: 'Mercado Mega',
+            subtitle: 'Misto',
+            cost: 0,
+            items: [
+              {
+                name: 'Charizardite Y',
+                category: 'Mega Stone',
+                description: 'Mega',
+                cost: 0,
+                matchingPartyIndices: [0],
+                readyPartyIndices: [0],
+              },
+            ],
+          },
+          moveOptionsByPartyIndex: [[]],
+          abilityOptionsByPartyIndex: [[]],
+        },
+      })
+    );
+    expect(freeMegaState.freeTabs.loja).toBe(true);
   });
 
   it('resolve títulos claros e específicos de kits de EVs a partir de evKitId ou evsMap', () => {

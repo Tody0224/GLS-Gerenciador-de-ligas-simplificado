@@ -388,7 +388,7 @@ export const getNodeRewardSummary = (
     kind === 'workshop'
       ? 'Oficina de Campo'
       : kind === 'event'
-        ? enemyOption?.eventData?.title || 'Evento Misterioso'
+        ? 'Evento Misterioso'
         : node.isMilestone
           ? isFinalFloor
             ? 'Campeão da Torre'
@@ -399,7 +399,7 @@ export const getNodeRewardSummary = (
     kind === 'workshop'
       ? `Parada segura · Loja Especial + 1 grátis em ${base.shortLabel}`
       : kind === 'event'
-        ? 'Escolha de risco e recompensa · Sem batalha'
+        ? '3 cartas ocultas (bônus + penalidade fora de batalha)'
         : lane.gainLabel?.trim() || base.detail;
 
   return {

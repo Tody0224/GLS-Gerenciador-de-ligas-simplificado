@@ -5,7 +5,7 @@
   "description": "GLS -- Gerenciador de Ligas Simplificado",
   "type": "module",
   "scripts": {
-    "dev": "npm run build && node server/index.js",
+    "dev": "GLS_VITE_MIDDLEWARE=1 node server/index.js",
     "dev:client": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",

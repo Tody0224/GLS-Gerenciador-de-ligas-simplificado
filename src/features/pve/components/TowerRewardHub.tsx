@@ -415,7 +415,10 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
   const isAugmentsMode = run.towerMode === 'augments';
   const mods = run.augmentModifiers;
-  const isRecruitBlocked = Boolean(mods?.recruitBlocked);
+  const isRecruitBlocked = Boolean(mods?.recruitBlocked || run.shop?.recruitBlocked);
+  const recruitBlockedBy = mods?.recruitBlockedBy || run.shop?.recruitBlockedBy || null;
+  const maxPurchasesPerTab = run.shop?.maxItemPurchasesPerFloor ?? 3;
+  const activeEventDebuffs = run.activeEventDebuffs || [];
   const forceFinalFloor = mods?.forceFinalEvolutionFloor ?? 9;
   const isPartyFull = run.party.length >= 6;
   const hasPendingRecruitment = run.pendingChoices.length > 0 && !isRecruitBlocked;
@@ -488,6 +491,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     statuses: stepStatuses,
     skipReasons,
     effectiveCosts,
+    freeTabs,
     resolvedCount,
     totalSteps,
     combatUnlocked,
@@ -519,6 +523,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   ? 'Evoluções'
                   : 'Revisar',
       status: timeStatus,
+      isFree: freeTabs.time,
     },
     {
       id: 'loja',
@@ -528,10 +533,13 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           ? 'Comprado'
           : lojaStatus === 'skipped'
             ? SKIP_REASON_SUBTITLE[skipReasons.loja || 'manual']
-            : megaEvent
-              ? 'Mega · Assinaturas · Itens'
-              : 'Fechada',
+            : freeTabs.loja
+              ? 'Item grátis disponível'
+              : megaEvent
+                ? 'Mega · Assinaturas · Itens'
+                : 'Fechada',
       status: lojaStatus,
+      isFree: freeTabs.loja,
     },
     {
       id: 'moves',
@@ -541,10 +549,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           ? SKIP_REASON_SUBTITLE[skipReasons.moves || 'manual']
           : movePurchasedThisFloor
             ? `${moveUsed}/${moveMax} usados`
-            : isFreeFor('moves')
-              ? `1× grátis · ${moveUsed}/${moveMax}`
+            : freeTabs.moves
+              ? `Grátis · ${moveUsed}/${moveMax}`
               : `${moveUsed}/${moveMax} · ${moveCost}m`,
       status: movesStatus,
+      isFree: freeTabs.moves,
     },
     {
       id: 'abilities',
@@ -554,10 +563,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           ? SKIP_REASON_SUBTITLE[skipReasons.abilities || 'manual']
           : abilityPurchasedThisFloor
             ? `${abilityUsed}/${abilityMax} usadas`
-            : isFreeFor('abilities')
-              ? `1× grátis · ${abilityUsed}/${abilityMax}`
+            : freeTabs.abilities
+              ? `Grátis · ${abilityUsed}/${abilityMax}`
               : `${abilityUsed}/${abilityMax} · ${abilityCost}m`,
       status: abilitiesStatus,
+      isFree: freeTabs.abilities,
     },
     {
       id: 'items',
@@ -567,10 +577,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           ? SKIP_REASON_SUBTITLE[skipReasons.items || 'manual']
           : itemPurchasedThisFloor
             ? `${itemUsed}/${itemMax} usados`
-            : isFreeFor('items')
-              ? `1× grátis · ${itemUsed}/${itemMax}`
+            : freeTabs.items
+              ? `Grátis · ${itemUsed}/${itemMax}`
               : `${itemUsed}/${itemMax} · ${itemCost}m`,
       status: itemsStatus,
+      isFree: freeTabs.items,
     },
     {
       id: 'evs',
@@ -837,7 +848,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             {isAugmentsMode && <span className="text-amber-300">· MODO AUGMENTS</span>}
           </span>
         }
-        title="Preparação Pós-Vitória · Até 3 compras por aba"
+        title={`Preparação Pós-Vitória · Até ${maxPurchasesPerTab} ${maxPurchasesPerTab === 1 ? 'compra' : 'compras'} por aba`}
         progressPercent={progressPercent}
         savesCount={savesCount}
         maxSaves={maxSaves}
@@ -882,6 +893,23 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           className="gls-panel p-4 sm:p-5 space-y-4 min-w-0"
           data-testid={`tower-active-panel-${activeTab}`}
         >
+          {activeEventDebuffs.length > 0 && (
+            <div
+              className="rounded border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 flex items-start gap-2 text-xs text-rose-100"
+              data-testid="tower-reward-event-debuffs"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-rose-200">
+                  Penalidade de Evento ativa (fora de batalha)
+                </div>
+                <div className="text-[11px] text-rose-100/90">
+                  {activeEventDebuffs.map((d) => d.label).join(' · ')}
+                </div>
+              </div>
+            </div>
+          )}
+
           {notice && (
             <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1065,7 +1093,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-200 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>
-                    Recrutamento bloqueado por {mods?.recruitBlockedBy || 'Augment de Risco'}.
+                    Recrutamento bloqueado: {recruitBlockedBy || 'Penalidade ativa nesta parada'}.
                   </span>
                 </div>
               ) : hasPendingRecruitment ? (

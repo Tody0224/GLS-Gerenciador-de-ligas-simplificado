@@ -340,6 +340,7 @@ export interface TowerRewardStepsState {
     abilities: number;
     mega: number;
   };
+  freeTabs: Record<PvETowerRewardStep, boolean>;
   resolvedCount: number;
   totalSteps: number;
   combatUnlocked: boolean;
@@ -356,14 +357,25 @@ export function computeTowerRewardStepsState(
 ): TowerRewardStepsState {
   const shop = run.shop;
   const coins = run.coins ?? 0;
-  const isRecruitBlocked = Boolean(run.augmentModifiers?.recruitBlocked);
+  const isRecruitBlocked = Boolean(
+    run.augmentModifiers?.recruitBlocked || run.shop?.recruitBlocked
+  );
   const hasPendingRecruitment = (run.pendingChoices?.length ?? 0) > 0 && !isRecruitBlocked;
   const hasPendingBranch = (run.pendingBranchEvolutions?.length ?? 0) > 0;
+  const hasPendingSignatureMove = (run.pendingSignatureMoves?.length ?? 0) > 0;
 
   const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
-  const itemPurchasedThisFloor = Boolean(shop?.itemPurchasedThisFloor);
-  const movePurchasedThisFloor = Boolean(shop?.movePurchasedThisFloor);
-  const abilityPurchasedThisFloor = Boolean(shop?.abilityPurchasedThisFloor);
+  const itemUsed = shop?.itemPurchasesUsed ?? (shop?.itemPurchasedThisFloor ? 3 : 0);
+  const itemMax = shop?.maxItemPurchasesPerFloor ?? 3;
+  const itemPurchasedThisFloor = Boolean(shop?.itemPurchasedThisFloor || itemUsed >= itemMax);
+  const moveUsed = shop?.movePurchasesUsed ?? (shop?.movePurchasedThisFloor ? 3 : 0);
+  const moveMax = shop?.maxMovePurchasesPerFloor ?? 3;
+  const movePurchasedThisFloor = Boolean(shop?.movePurchasedThisFloor || moveUsed >= moveMax);
+  const abilityUsed = shop?.abilityPurchasesUsed ?? (shop?.abilityPurchasedThisFloor ? 3 : 0);
+  const abilityMax = shop?.maxAbilityPurchasesPerFloor ?? 3;
+  const abilityPurchasedThisFloor = Boolean(
+    shop?.abilityPurchasedThisFloor || abilityUsed >= abilityMax
+  );
 
   const chosenDivision: PvEShopDivision | null =
     run.chosenShopDivision ?? shop?.chosenDivision ?? null;
@@ -384,6 +396,46 @@ export function computeTowerRewardStepsState(
     moves: isFreeFor('moves') ? 0 : moveCost,
     abilities: isFreeFor('abilities') ? 0 : abilityCost,
     mega: megaCost,
+  };
+
+  const inventory = run.itemInventory || [];
+  const maxInv = run.maxInventorySlots ?? 6;
+  const hasBagSpace = inventory.length < maxInv;
+  const eligibleMegaEntries = megaEvent
+    ? (megaEvent.items || []).filter((stone) => {
+        if (stone.purchased) return false;
+        const hasMatchingMember = (stone.matchingPartyIndices || []).some((idx) =>
+          Boolean(run.party[idx])
+        );
+        const alreadyEquippedSomewhere = run.party.some((m) => m.item === stone.name);
+        return (hasMatchingMember && !alreadyEquippedSomewhere) || hasBagSpace;
+      })
+    : [];
+  const getMegaEntryCost = (stone: NonNullable<typeof megaEvent>['items'][number]) => {
+    const isSignature = Boolean(stone.isSignatureItem);
+    const isRegular = Boolean(stone.isRegularShopItem);
+    return (
+      stone.cost ??
+      (isSignature
+        ? (megaEvent?.signatureCost ?? 95)
+        : isRegular
+          ? (megaEvent?.itemCost ?? itemCost)
+          : megaCost)
+    );
+  };
+  const hasFreeMegaEntry = Boolean(
+    !isItemShopBlocked &&
+      !itemPurchasedThisFloor &&
+      megaEvent &&
+      eligibleMegaEntries.some((stone) => getMegaEntryCost(stone) === 0)
+  );
+
+  const freeTabs: Record<PvETowerRewardStep, boolean> = {
+    time: hasPendingSignatureMove,
+    loja: hasFreeMegaEntry,
+    moves: !movePurchasedThisFloor && effectiveCosts.moves === 0,
+    abilities: !abilityPurchasedThisFloor && effectiveCosts.abilities === 0,
+    items: !isItemShopBlocked && !itemPurchasedThisFloor && effectiveCosts.items === 0,
   };
 
   const doneSet = new Set<PvETowerRewardStep>(run.rewardStepsDone || []);
@@ -426,39 +478,14 @@ export function computeTowerRewardStepsState(
   } else if (!megaEvent) {
     statuses.loja = 'skipped';
     skipReasons.loja = 'closed';
+  } else if (eligibleMegaEntries.length === 0) {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'unavailable';
   } else {
-    const inventory = run.itemInventory || [];
-    const maxInv = run.maxInventorySlots ?? 6;
-    const hasBagSpace = inventory.length < maxInv;
-    const eligibleEntries = (megaEvent.items || []).filter((stone) => {
-      if (stone.purchased) return false;
-      const hasMatchingMember = (stone.matchingPartyIndices || []).some((idx) =>
-        Boolean(run.party[idx])
-      );
-      const alreadyEquippedSomewhere = run.party.some((m) => m.item === stone.name);
-      return (hasMatchingMember && !alreadyEquippedSomewhere) || hasBagSpace;
-    });
-
-    if (eligibleEntries.length === 0) {
+    const canAffordAny = eligibleMegaEntries.some((stone) => coins >= getMegaEntryCost(stone));
+    if (!canAffordAny) {
       statuses.loja = 'skipped';
-      skipReasons.loja = 'unavailable';
-    } else {
-      const canAffordAny = eligibleEntries.some((stone) => {
-        const isSignature = Boolean(stone.isSignatureItem);
-        const isRegular = Boolean(stone.isRegularShopItem);
-        const entryCost =
-          stone.cost ??
-          (isSignature
-            ? (megaEvent.signatureCost ?? 95)
-            : isRegular
-              ? (megaEvent.itemCost ?? itemCost)
-              : megaCost);
-        return coins >= entryCost;
-      });
-      if (!canAffordAny) {
-        statuses.loja = 'skipped';
-        skipReasons.loja = 'no_coins';
-      }
+      skipReasons.loja = 'no_coins';
     }
   }
 
@@ -510,6 +537,7 @@ export function computeTowerRewardStepsState(
     statuses,
     skipReasons,
     effectiveCosts,
+    freeTabs,
     resolvedCount,
     totalSteps,
     combatUnlocked: resolvedCount >= totalSteps,

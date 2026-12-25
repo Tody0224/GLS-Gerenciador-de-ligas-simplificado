@@ -76,6 +76,8 @@ import {
   rollTowerShopItems,
   TOWER_ENEMY_EXTRA_LINES,
   TOWER_EV_KITS,
+  TOWER_EVENT_CATALOG,
+  TOWER_EVENT_DEBUFF_TYPES,
   TOWER_ITEMLESS_SENTINEL,
   TOWER_MEGA_STONES,
   TOWER_SHOP_COSTS,
@@ -3165,10 +3167,11 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(okSelect.ok).toBe(true);
     expect(okSelect.towerRun.selectedLaneIndex).toBe(reachableOption.laneIndex);
 
-    // Testa resolução de Evento (Andar 2) e Oficina (Andar 3) sem batalha
+    // Testa resolução de Evento (Andar 2) em 2 etapas (opções ocultas antes de entrar) e Oficina (Andar 3)
     const eventLane = floor2Options.find((o) => o.nodeKind === 'event');
     expect(eventLane).toBeTruthy();
-    expect(eventLane.eventData?.options?.length).toBeGreaterThanOrEqual(2);
+    expect(eventLane.eventData?.hidden).toBe(true);
+    expect(eventLane.eventData?.options).toEqual([]);
     // Garante acesso ao nó de Evento para testar resolução completa
     const profEv = await storage.getPvEProfile('u-graph');
     profEv.towerRun.routeHistory = [];
@@ -3180,22 +3183,56 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       manager.startSession({ userId: 'u-graph', username: 'GraphTester', mode: 'tower' })
     ).rejects.toThrow(/parada sem batalha/i);
 
-    const safeEventChoice = eventLane.eventData.options.find((o) => o.coinCost === 0);
+    // Tentar enviar eventOptionId direto antes de confirmar entrada deve ser bloqueado
+    await expect(
+      manager.resolveTowerSpecialNode({
+        userId: 'u-graph',
+        laneIndex: eventLane.laneIndex,
+        eventOptionId: 'safe_coins',
+      })
+    ).rejects.toThrow(/entre no evento/i);
+
+    // Etapa 1: Confirmar entrada no Evento revela as 3 cartas com bônus + penalidade fora de batalha
+    const enteredEv = await manager.resolveTowerSpecialNode({
+      userId: 'u-graph',
+      laneIndex: eventLane.laneIndex,
+    });
+    expect(enteredEv.ok).toBe(true);
+    expect(enteredEv.enteredEvent).toBe(true);
+    expect(enteredEv.towerRun.phase).toBe('event_choice');
+    const revealedOpts = enteredEv.towerRun.pendingEvent?.eventData?.options || [];
+    expect(revealedOpts.length).toBe(3);
+    for (const opt of revealedOpts) {
+      expect(opt.buffLabel).toBeTruthy();
+      expect(opt.debuffLabel).toBeTruthy();
+      expect(TOWER_EVENT_DEBUFF_TYPES).toContain(opt.debuffType);
+    }
+
+    // Não pode iniciar batalha enquanto a escolha do evento está pendente
+    await expect(
+      manager.startSession({ userId: 'u-graph', username: 'GraphTester', mode: 'tower' })
+    ).rejects.toThrow(/evento/i);
+
+    // Etapa 2: Confirmar uma das cartas reveladas aplica bônus + debuff fora de batalha
+    const chosenEvOpt = revealedOpts[0];
     const resolvedEv = await manager.resolveTowerSpecialNode({
       userId: 'u-graph',
       laneIndex: eventLane.laneIndex,
-      eventOptionId: safeEventChoice.id,
+      eventOptionId: chosenEvOpt.id,
     });
     expect(resolvedEv.ok).toBe(true);
     expect(resolvedEv.towerRun.phase).toBe('reward_draft');
+    expect(resolvedEv.towerRun.pendingEvent).toBeNull();
     expect(resolvedEv.towerRun.floorsCleared).toBe(2);
     expect(resolvedEv.towerRun.currentFloor).toBe(3);
     expect(resolvedEv.towerRun.lastSpecialNodeNotice).toBeTruthy();
+    expect(resolvedEv.towerRun.activeEventDebuffs?.some((d) => d.type === chosenEvOpt.debuffType)).toBe(true);
 
     // Avança para o Andar 3 e resolve uma Oficina de Campo
     await manager.pickTowerChoice({ userId: 'u-graph', proceed: true });
     const profWs = await storage.getPvEProfile('u-graph');
     profWs.towerRun.routeHistory = [];
+    profWs.towerRun.eventDebuffs = [];
     await storage.savePvEProfile(profWs);
     const floor3Ov = await manager.getOverviewForUser('u-graph', 'GraphTester');
     const workshopLane = floor3Ov.tower.activeRun.enemyOptions.find((o) => o.nodeKind === 'workshop');
@@ -3212,6 +3249,143 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(resolvedWs.towerRun.currentFloor).toBe(4);
     expect(resolvedWs.towerRun.shop?.megaEvent?.active).toBe(true);
     expect(resolvedWs.towerRun.coins).toBeGreaterThan(resolvedEv.towerRun.coins);
+  });
+
+  it('catálogo de Eventos combina bônus + debuff fora de batalha em todas as cartas e servidor aplica cada debuff', async () => {
+    // 1. Auditoria completa do catálogo de eventos
+    expect(TOWER_EVENT_CATALOG.length).toBeGreaterThanOrEqual(4);
+    for (const ev of TOWER_EVENT_CATALOG) {
+      expect(ev.options.length).toBe(3);
+      for (const opt of ev.options) {
+        expect(opt.buffLabel.length).toBeGreaterThan(4);
+        expect(opt.debuffLabel.length).toBeGreaterThan(4);
+        expect(TOWER_EVENT_DEBUFF_TYPES).toContain(opt.debuffType);
+        expect(opt.coinCost).toBe(0);
+      }
+    }
+
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) { return profiles.get(uid) || null; },
+      async getPvEProfilesForUsers(uids) { return uids.map((u) => profiles.get(u)).filter(Boolean); },
+      async savePvEProfile(p) { profiles.set(p.userId, p); },
+      async getPvEDailyEntry() { return null; },
+      async getPvEDailyEntriesForUsers() { return []; },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() { return []; },
+      async getAllUsers() { return []; },
+    };
+    const manager = new PvEManager({ showdownLocalServer: createShowdownLocalServer({}), storage });
+    const started = await manager.startTowerRun({ userId: 'u-evdebuff', format: 'singles' });
+    const picks = started.towerRun.pendingChoices.slice(0, 4).map((c) => c.choiceId);
+    await manager.pickTowerChoice({ userId: 'u-evdebuff', choiceIds: picks });
+
+    // 2. block_extra_route reduz 1 rota conectada no andar alvo (sem nunca zerar)
+    const prof = await storage.getPvEProfile('u-evdebuff');
+    const cycleKey = prof.towerRun.dateKey || prof.towerRun.weekKey;
+    const graph = buildTowerRouteGraph({ seedKey: `daily-tower-${cycleKey}`, totalFloors: 15 });
+    const f1NodeWithTwoNext = graph[0].lanes.find((l) => l.nextLanes.length >= 2);
+    expect(f1NodeWithTwoNext).toBeTruthy();
+    prof.towerRun.currentFloor = 2;
+    prof.towerRun.floorsCleared = 1;
+    prof.towerRun.phase = 'ready';
+    prof.towerRun.routeHistory = [
+      {
+        floor: 1,
+        tier: f1NodeWithTwoNext.tier,
+        laneIndex: f1NodeWithTwoNext.laneIndex,
+        bossName: 'F1',
+        dominantType: 'Fire',
+        coinsEarned: 80,
+        shopDivision: f1NodeWithTwoNext.division,
+      },
+    ];
+    prof.towerRun.eventDebuffs = [];
+    await storage.savePvEProfile(prof);
+    const baseF2Reachable = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.enemyOptions.filter(
+      (o) => o.reachable
+    );
+    expect(baseF2Reachable.length).toBe(f1NodeWithTwoNext.nextLanes.length);
+
+    prof.towerRun.eventDebuffs = [
+      { type: 'block_extra_route', label: 'Bloqueia 1 rota extra no próximo andar', targetFloor: 2, scope: 'next_floor' },
+    ];
+    await storage.savePvEProfile(prof);
+    const blockedF2Reachable = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.enemyOptions.filter(
+      (o) => o.reachable
+    );
+    expect(blockedF2Reachable.length).toBe(baseF2Reachable.length - 1);
+    expect(blockedF2Reachable.length).toBeGreaterThanOrEqual(1);
+
+    // 3. coin_penalty_next reduz estimatedCoins das batalhas em ~35%
+    prof.towerRun.eventDebuffs = [];
+    await storage.savePvEProfile(prof);
+    const baseBattleOpt = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.enemyOptions.find(
+      (o) => !o.isNonBattle
+    );
+    prof.towerRun.eventDebuffs = [
+      { type: 'coin_penalty_next', label: '-35% nas moedas ganhas na próxima batalha', targetFloor: 2, scope: 'next_floor' },
+    ];
+    await storage.savePvEProfile(prof);
+    const taxedBattleOpt = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.enemyOptions.find(
+      (o) => o.laneIndex === baseBattleOpt.laneIndex
+    );
+    expect(taxedBattleOpt.estimatedCoins).toBeLessThan(baseBattleOpt.estimatedCoins);
+    expect(taxedBattleOpt.estimatedCoins).toBe(Math.round(baseBattleOpt.estimatedCoins * 0.65));
+
+    // 4. shop_price_markup (+35%), lock_item_shop, skip_recruit, no_rerolls, limit_shop_one
+    prof.towerRun.phase = 'reward_draft';
+    prof.towerRun.coins = 500;
+    prof.towerRun.chosenShopDivision = 'moves';
+    prof.towerRun.routeFreeRewardClaimed = true;
+    prof.towerRun.eventDebuffs = [];
+    await storage.savePvEProfile(prof);
+    const baseShop = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.shop;
+
+    prof.towerRun.eventDebuffs = [
+      { type: 'shop_price_markup', label: '+35% nos preços das lojas nesta parada', targetFloor: 2, scope: 'shop_stop' },
+    ];
+    await storage.savePvEProfile(prof);
+    const inflatedShop = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun.shop;
+    expect(inflatedShop.costs.itemSwap).toBe(Math.round(baseShop.costs.itemSwap * 1.35));
+    expect(inflatedShop.costs.moveSwap).toBe(Math.round(baseShop.costs.moveSwap * 1.35));
+
+    prof.towerRun.eventDebuffs = [
+      { type: 'lock_item_shop', label: 'Loja de Itens bloqueada nesta parada', targetFloor: 2, scope: 'shop_stop' },
+      { type: 'skip_recruit', label: 'Sem recrutamento de Pokémon nesta parada', targetFloor: 2, scope: 'shop_stop' },
+      { type: 'no_rerolls', label: 'Sem reroll de loja ou recrutamento nesta parada', targetFloor: 2, scope: 'shop_stop' },
+      { type: 'limit_shop_one', label: 'Máximo de 1 compra por divisão nesta loja', targetFloor: 2, scope: 'shop_stop' },
+    ];
+    await storage.savePvEProfile(prof);
+    const restrictedRun = (await manager.getOverviewForUser('u-evdebuff', 'EvTester')).tower.activeRun;
+    expect(restrictedRun.shop.itemShopBlocked).toBe(true);
+    expect(restrictedRun.shop.recruitBlocked).toBe(true);
+    expect(restrictedRun.shop.freeShopRerollsRemaining).toBe(0);
+    expect(restrictedRun.shop.maxMovePurchasesPerFloor).toBe(1);
+    expect(restrictedRun.shop.maxItemPurchasesPerFloor).toBe(1);
+
+    // Comprar 1 golpe funciona, mas a 2ª compra é bloqueada por limit_shop_one
+    const legalMoves = restrictedRun.shop.moveOptionsByPartyIndex[0].filter(
+      (m) => !restrictedRun.party[0].moves.includes(m.name)
+    );
+    expect(legalMoves.length).toBeGreaterThanOrEqual(2);
+    const firstMoveBuy = await manager.buyTowerShop({
+      userId: 'u-evdebuff',
+      kind: 'move',
+      partyIndex: 0,
+      moveSlotIndex: 0,
+      moveName: legalMoves[0].name,
+    });
+    expect(firstMoveBuy.ok).toBe(true);
+    await expect(
+      manager.buyTowerShop({
+        userId: 'u-evdebuff',
+        kind: 'move',
+        partyIndex: 0,
+        moveSlotIndex: 1,
+        moveName: legalMoves[1].name,
+      })
+    ).rejects.toThrow(/limite atingido.*1 golpe/i);
   });
 
   it('skipTowerRewardStep valida etapas, limpa pendências ao pular Time, persiste etapas puladas e reseta ao avançar', async () => {

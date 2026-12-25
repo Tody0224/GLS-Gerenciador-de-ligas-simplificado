@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -7,6 +7,7 @@ import {
   Flame,
   HelpCircle,
   Loader2,
+  Lock,
   Package,
   Sparkles,
   Swords,
@@ -16,6 +17,7 @@ import {
 import {
   PvEEnemyTier,
   PvEShopDivision,
+  PvETowerActiveEventDebuff,
   PvETowerEnemyKeySprite,
   PvETowerEnemyOption,
 } from '../../../domain/models/pve';
@@ -27,12 +29,12 @@ interface TowerEnemyPickerProps {
   totalFloors: number;
   format: 'singles' | 'doubles';
   partySize: number;
-  coins?: number;
   options: PvETowerEnemyOption[];
   selectedLaneIndex?: number | null;
   selectedTier: PvEEnemyTier | null;
   itemShopBlocked?: boolean;
   itemShopBlockedBy?: string | null;
+  activeEventDebuffs?: PvETowerActiveEventDebuff[];
   onSelectRoute?: (selection: { laneIndex: number; tier: PvEEnemyTier }) => void;
   onSelectTier?: (tier: PvEEnemyTier) => void;
   onResolveSpecialNode?: (params: {
@@ -119,12 +121,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   totalFloors,
   format,
   partySize,
-  coins = 0,
   options,
   selectedLaneIndex = null,
   selectedTier,
   itemShopBlocked = false,
   itemShopBlockedBy = null,
+  activeEventDebuffs = [],
   onSelectRoute,
   onSelectTier,
   onResolveSpecialNode,
@@ -132,10 +134,19 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   starting,
   mutatingRun,
 }) => {
-  const [selectedEventOptionId, setSelectedEventOptionId] = useState<string | null>(null);
-
   const isFinalFloor = floor >= totalFloors;
   const isMilestoneFloor = options.some((opt) => opt.isMilestone);
+
+  const floorEventDebuffs = useMemo(
+    () =>
+      activeEventDebuffs.filter(
+        (d) =>
+          d.scope === 'next_floor' ||
+          d.type === 'block_extra_route' ||
+          d.type === 'coin_penalty_next'
+      ),
+    [activeEventDebuffs]
+  );
 
   // Show ONLY reachable connected options (no fake locked gray clutter)
   const reachableOptions = useMemo(
@@ -164,17 +175,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
     return null;
   }, [reachableOptions, selectedLaneIndex, selectedTier]);
 
-  useEffect(() => {
-    if (activeOption?.nodeKind === 'event' && activeOption.eventData?.options?.length) {
-      const affordable = activeOption.eventData.options.find((o) => (o.coinCost || 0) <= coins);
-      setSelectedEventOptionId(
-        affordable?.id || activeOption.eventData.options[0]?.id || null
-      );
-    } else {
-      setSelectedEventOptionId(null);
-    }
-  }, [activeOption?.laneIndex, activeOption?.nodeKind, activeOption?.eventData?.id, coins]);
-
   const sharedBossAugment = reachableOptions.find((opt) => opt.bossAugment)?.bossAugment || null;
   const reachableCount = reachableOptions.length;
   const isSingleBossShowcase = isMilestoneFloor && reachableCount === 1;
@@ -197,12 +197,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
 
   const activeIsWorkshop = activeOption?.nodeKind === 'workshop';
   const activeIsEvent = activeOption?.nodeKind === 'event';
-  const activeEventChoice =
-    activeIsEvent && activeOption?.eventData
-      ? activeOption.eventData.options.find((o) => o.id === selectedEventOptionId) || null
-      : null;
-  const canAffordEventChoice =
-    !activeEventChoice || (activeEventChoice.coinCost || 0) <= coins;
 
   return (
     <section className="gls-panel overflow-hidden flex flex-col">
@@ -240,6 +234,23 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
               : `${reachableCount} ${reachableCount === 1 ? 'opção conectada' : 'opções conectadas'}`}
           </span>
         </div>
+
+        {floorEventDebuffs.length > 0 && (
+          <div
+            className="rounded border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 flex items-start gap-2 text-xs text-rose-100"
+            data-testid="tower-active-debuff-banner"
+          >
+            <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-rose-200">
+                Penalidade de Evento ativa neste andar (fora de batalha)
+              </div>
+              <div className="text-[11px] text-rose-100/90">
+                {floorEventDebuffs.map((d) => d.label).join(' · ')}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div
           className={`grid ${gridColsClass} gap-3`}
@@ -322,7 +333,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
             }
 
             if (isEvent) {
-              const eventData = opt.eventData;
               return (
                 <button
                   key={`lane-${laneIdx}-event`}
@@ -343,8 +353,9 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                         <HelpCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>Evento · Sem Batalha</span>
                       </span>
-                      <span className="text-[10px] font-mono text-pink-200/85">
-                        {eventData?.options?.length || 3} escolhas
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-pink-200/85">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>3 cartas ocultas</span>
                       </span>
                     </div>
 
@@ -353,30 +364,27 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                         className="text-sm font-bold text-[#F0F2F5]"
                         style={{ fontFamily: 'Space Grotesk, sans-serif' }}
                       >
-                        {eventData?.title || 'Evento Misterioso'}
+                        Evento Misterioso
                       </div>
                       <div className="text-[11px] text-[#8793A1]">
-                        {eventData?.subtitle || 'Decisão de risco e recompensa na Torre.'}
+                        As 3 cartas só são reveladas após confirmar a entrada no evento.
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 border-t border-[#1D2430] pt-2.5">
-                      {(eventData?.options || []).map((evOpt) => (
-                        <div
-                          key={evOpt.id}
-                          className="flex items-center justify-between gap-2 text-[11px] text-[#C8D1DC]"
-                        >
-                          <span className="truncate">{evOpt.label}</span>
-                          <span className="font-mono text-[10px] text-pink-200/90 shrink-0">
-                            {evOpt.riskTag}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <ul className="space-y-1.5 border-t border-[#1D2430] pt-2.5 text-[11px] text-[#C8D1DC]">
+                      <li className="flex items-start gap-1.5">
+                        <span className="font-mono font-bold text-emerald-400 shrink-0">+</span>
+                        <span>Cada carta oferece 1 bônus imediato (moedas, itens, loja ou evolução)</span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <span className="font-mono font-bold text-rose-400 shrink-0">−</span>
+                        <span>Cada carta aplica 1 penalidade fora de batalha (mapa, loja ou moedas)</span>
+                      </li>
+                    </ul>
                   </div>
 
                   <div className="pt-2 border-t border-[#1D2430] flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-pink-300/90 font-medium">Risco &amp; Recompensa</span>
+                    <span className="text-pink-300/90 font-medium">Conteúdo oculto</span>
                     {isSelected ? (
                       <span className="inline-flex items-center gap-1 font-semibold text-pink-300">
                         <Check className="w-3.5 h-3.5" />
@@ -514,74 +522,6 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           })}
         </div>
 
-        {/* Interactive Event Choice Panel when an Event node is selected */}
-        {activeIsEvent && activeOption?.eventData && (
-          <div
-            className="rounded border border-pink-400/35 bg-[#120B14] p-3.5 space-y-2.5"
-            data-testid="tower-event-choice-panel"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-pink-200">
-                <HelpCircle className="w-3.5 h-3.5 text-pink-300 shrink-0" />
-                <span>Escolha sua decisão · {activeOption.eventData.title}</span>
-              </div>
-              <span className="font-mono text-[11px] text-amber-300 tabular-nums">
-                Saldo: {coins} moedas
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              {activeOption.eventData.options.map((evOpt) => {
-                const isPicked = selectedEventOptionId === evOpt.id;
-                const affordable = (evOpt.coinCost || 0) <= coins;
-                return (
-                  <button
-                    key={evOpt.id}
-                    type="button"
-                    disabled={!affordable || mutatingRun}
-                    onClick={() => setSelectedEventOptionId(evOpt.id)}
-                    data-testid={`event-option-${evOpt.id}`}
-                    className={`text-left rounded border p-2.5 transition-colors flex flex-col justify-between gap-2 ${
-                      !affordable
-                        ? 'border-[#252E3A] bg-[#0B0E14]/60 opacity-45 cursor-not-allowed'
-                        : isPicked
-                          ? 'border-pink-400 bg-pink-500/18 cursor-pointer'
-                          : 'border-[#28313C] bg-[#0B0E14] hover:border-pink-400/55 cursor-pointer'
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#F0F2F5]">
-                          {evOpt.label}
-                        </span>
-                        {evOpt.coinCost > 0 && (
-                          <span className="font-mono text-[10px] text-rose-300 shrink-0">
-                            -{evOpt.coinCost}
-                          </span>
-                        )}
-                        {evOpt.coinCost === 0 && evOpt.coinReward > 0 && (
-                          <span className="font-mono text-[10px] text-amber-300 shrink-0">
-                            +{evOpt.coinReward}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-[#9EAAB8] leading-snug">{evOpt.detail}</p>
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-pink-200/85">{evOpt.riskTag}</span>
-                      {!affordable ? (
-                        <span className="text-rose-300">Sem moedas</span>
-                      ) : isPicked ? (
-                        <span className="text-pink-300 font-semibold">Marcada</span>
-                      ) : null}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {sharedBossAugment && !activeIsWorkshop && !activeIsEvent && (
           <BossAugmentCallout
             bossAugment={sharedBossAugment}
@@ -597,9 +537,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
               </span>
             ) : activeIsEvent ? (
               <span className="text-pink-200">
-                {activeEventChoice
-                  ? `Decisão marcada: ${activeEventChoice.label}`
-                  : 'Selecione uma opção do evento acima.'}
+                Evento Misterioso · As 3 cartas serão reveladas ao confirmar a entrada
               </span>
             ) : activeOption ? (
               <div>
@@ -641,19 +579,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           ) : activeIsEvent ? (
             <button
               type="button"
-              disabled={
-                starting ||
-                mutatingRun ||
-                !onResolveSpecialNode ||
-                !activeEventChoice ||
-                !canAffordEventChoice
-              }
-              data-testid="resolve-event-btn"
+              disabled={starting || mutatingRun || !onResolveSpecialNode}
+              data-testid="enter-event-btn"
               onClick={() => {
-                if (activeOption && activeEventChoice && onResolveSpecialNode) {
+                if (activeOption && onResolveSpecialNode) {
                   void onResolveSpecialNode({
                     laneIndex: typeof activeOption.laneIndex === 'number' ? activeOption.laneIndex : 0,
-                    eventOptionId: activeEventChoice.id,
                   });
                 }
               }}
@@ -662,12 +593,12 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
               {mutatingRun ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Resolvendo Evento...</span>
+                  <span>Entrando no Evento...</span>
                 </>
               ) : (
                 <>
                   <HelpCircle className="w-4 h-4" />
-                  <span>Confirmar Escolha</span>
+                  <span>Entrar no Evento</span>
                 </>
               )}
             </button>
