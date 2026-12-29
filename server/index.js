@@ -22,6 +22,7 @@ import { propagateTopCutBracket, ShowdownBridge } from './showdownBridge.js';
 import { createShowdownLocalServer } from './showdownLocalServer.js';
 import { kickTournamentParticipant } from './tournamentKick.js';
 import { UserPresenceTracker } from './userPresence.js';
+import { sendJsonWithEtag } from './httpCache.js';
 import { PvEManager } from './pve/pveManager.js';
 import { getTodayDateKey } from './pve/pveCatalog.js';
 import {
@@ -428,6 +429,9 @@ async function initPostgresDatabase() {
     CREATE INDEX IF NOT EXISTS idx_gls_account_sessions_user_id ON gls_account_sessions (user_id);
     CREATE INDEX IF NOT EXISTS idx_gls_friendships_requester ON gls_friendships (requester_id);
     CREATE INDEX IF NOT EXISTS idx_gls_friendships_addressee ON gls_friendships (addressee_id);
+    CREATE INDEX IF NOT EXISTS idx_gls_friendships_requester_status ON gls_friendships (requester_id, status);
+    CREATE INDEX IF NOT EXISTS idx_gls_friendships_addressee_status ON gls_friendships (addressee_id, status);
+    CREATE INDEX IF NOT EXISTS idx_gls_messages_sender ON gls_messages (sender_id);
     CREATE INDEX IF NOT EXISTS idx_gls_messages_conv_created ON gls_messages (conversation_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_gls_messages_recipient_unread ON gls_messages (recipient_id) WHERE read_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_gls_tournaments_updated_at ON gls_tournaments (updated_at DESC);
@@ -842,7 +846,7 @@ app.get('/api/users', async (req, res) => {
       ...u,
       isOnline: onlineSet.has(u.id),
     }));
-    return res.json({ ok: true, users, onlineUserIds });
+    return sendJsonWithEtag(req, res, { ok: true, users, onlineUserIds });
   } catch (err) {
     return handleDbRouteError(err, res, 'Erro interno ao buscar usuários.', 'Erro em GET /api/users:');
   }
@@ -2322,7 +2326,7 @@ app.get('/api/tournaments', async (req, res) => {
       dbCache.set('tournaments:list', rawTournaments, 8_000);
     }
 
-    return res.json({
+    return sendJsonWithEtag(req, res, {
       ok: true,
       tournaments: rawTournaments.map((tournament) => toPublicTournament(tournament, viewerUserId)),
     });
@@ -3185,7 +3189,7 @@ app.get('/api/friendly-battles', async (req, res) => {
     const invites = showdownBridge.listFriendlyBattlesForUser(callerId);
     const friendIds = await getAcceptedFriendIdsForUser(callerId);
     const spectatableBattles = showdownBridge.listSpectatableFriendlyBattles(callerId, friendIds);
-    return res.json({ ok: true, invites, spectatableBattles });
+    return sendJsonWithEtag(req, res, { ok: true, invites, spectatableBattles });
   } catch (err) {
     return handleDbRouteError(err, res, 'Erro ao listar batalhas amistosas.', 'Erro em GET /api/friendly-battles:');
   }
@@ -3818,7 +3822,7 @@ app.get('/api/pve/overview', async (req, res) => {
     const user = await getUserRecordById(userId);
     const overview = await pveManager.getOverviewForUser(userId, user?.username || 'Treinador');
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: true, ...overview });
+    return sendJsonWithEtag(req, res, { ok: true, ...overview });
   } catch (err) {
     console.error('Erro em GET /api/pve/overview:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao carregar dados do modo PvE.' });

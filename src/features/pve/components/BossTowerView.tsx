@@ -1027,42 +1027,19 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           attachedBottom
           accentStyle="rainbow"
           eyebrow={
-            <>
-              <span className="text-[#38C8E8]">
-                ANDAR 01/{activeRun.totalFloors} · {activeRun.formatLabel} · DRAFT INICIAL (
-                {selectedStarterIds.length}/{starterTarget})
-              </span>
-              {activeRun.towerMode === 'augments' && (
-                <>
-                  <span className="text-[#6E7C8C]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="text-amber-300">MODO AUGMENTS</span>
-                </>
-              )}
-              {(activeRun.dateLabel || weekly) && (
-                <>
-                  <span className="text-[#6E7C8C]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span
-                    className={
-                      activeRun.isToday === false ? 'text-amber-300' : 'text-[#8793A1]'
-                    }
-                  >
-                    {activeRun.isToday === false
-                      ? `Save de ${activeRun.dateLabel}`
-                      : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel})`}
-                  </span>
-                </>
-              )}
-            </>
+            <TowerStatusChips
+              currentFloor={1}
+              floorsCleared={0}
+              totalFloors={activeRun.totalFloors}
+              formatLabel={activeRun.formatLabel}
+              isAugments={activeRun.towerMode === 'augments'}
+            />
           }
           title={`Escolha ${starterTarget} de ${poolSize} iniciais`}
           subtitle={
             activeRun.towerMode === 'augments'
-              ? 'Depois escolha seu 1º Augment.'
-              : 'Você começa 4v4 no Andar 1.'
+              ? 'Depois, 1º Augment.'
+              : 'Início no Andar 1.'
           }
           progressPercent={Math.round((selectedStarterIds.length / Math.max(1, starterTarget)) * 100)}
           savesCount={savesCount}
@@ -1279,20 +1256,17 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           attachedBottom
           accentStyle="rainbow"
           eyebrow={
-            <>
-              <span className="text-[#38C8E8]">
-                ANDAR {String(activeRun.currentFloor).padStart(2, '0')}/{activeRun.totalFloors} ·{' '}
-                {activeRun.formatLabel} · MODO AUGMENTS
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
-                <Coins className="w-3.5 h-3.5" />
-                <span>{activeRun.coins ?? 0} moedas</span>
-              </span>
-            </>
+            <TowerStatusChips
+              currentFloor={activeRun.currentFloor}
+              floorsCleared={activeRun.floorsCleared}
+              totalFloors={activeRun.totalFloors}
+              formatLabel={activeRun.formatLabel}
+              coins={activeRun.coins ?? 0}
+              isAugments
+            />
           }
           title={`Escolha de Augment #${draft.pickIndex}/${draft.totalPicks}`}
-          subtitle="Selecione 1 das 3 cartas abaixo ou revise sua equipe e itens antes de seguir."
+          subtitle="Escolha 1 das 3 cartas."
           progressPercent={progressPct}
           savesCount={savesCount}
           maxSaves={maxSaves}

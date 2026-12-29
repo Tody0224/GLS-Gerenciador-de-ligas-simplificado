@@ -17,6 +17,7 @@ GLS é uma SPA full-stack em React 18, TypeScript (`strict`), Tailwind CSS, Zust
 - `src/services/`: `pokeapi/` (cache IndexedDB + herança de golpes), `storage/` (`accountSync.ts`), `auth/`.
 - `server/index.js`: Express (com compressão gzip), rotas HTTP, storage PostgreSQL/JSON e `/showdown-client`.
 - `server/dbCache.js`: `TtlCache` e `DbCircuitBreaker`.
+- `server/httpCache.js`: ETag/304 (`sendJsonWithEtag`, `Cache-Control: private, no-cache`) nas rotas de polling (`/api/users`, `/api/tournaments`, `/api/friendly-battles`, `/api/pve/overview`).
 - `server/showdownBridge.js` & `server/showdownLocalServer.js`: arbitragem WebSocket e simulador local.
 - `server/pve/`: `pveManager.js`, `roguelikeTowerEngine.js`, `roguelikeExtraLinesBatch*.js` (531 linhas no total), `towerAugments.js`, `towerEnemyRoster.js`, `pveEngine.test.js`.
 

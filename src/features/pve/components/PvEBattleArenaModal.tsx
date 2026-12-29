@@ -617,7 +617,7 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                   data-testid="post-battle-choices-loading"
                 >
                   <Loader2 className="w-4 h-4 text-[#38C8E8] animate-spin shrink-0" />
-                  <span>Carregando opções de recrutamento da Torre...</span>
+                  <span>Carregando opções...</span>
                 </div>
               )}
 
@@ -627,13 +627,13 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-semibold uppercase tracking-[0.06em] text-[#38C8E8]">
                       {isPartyFull
-                        ? `Prévia das ${towerChoices.length} opções de reforço (equipe 6/6)`
-                        : `Escolha 1 entre ${towerChoices.length} opções de Pokémon`}
+                        ? `Reforços disponíveis (equipe 6/6)`
+                        : `Escolha 1 de ${towerChoices.length}`}
                     </div>
                     <span className="text-[11px] text-[#8793A1]">
                       {canQuickPickChoice
-                        ? 'Clique para recrutar agora e seguir para a Loja'
-                        : 'Clique abaixo para abrir a tela de troca e Loja'}
+                        ? 'Toque para recrutar'
+                        : 'Toque para trocar'}
                     </span>
                   </div>
 
