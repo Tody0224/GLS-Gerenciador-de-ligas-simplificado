@@ -70,3 +70,8 @@ Configurado em `render.yaml`:
 Defina `DATABASE_URL` (Neon) e opcionalmente `SHOWDOWN_BRIDGE_SECRET` nas variáveis de ambiente do Render e valide `GET /api/health`.
 
 Para convenções de desenvolvimento e guia de economia de contexto para agentes, consulte [AGENTS.md](./AGENTS.md) e [GEMINI.md](./GEMINI.md).
+
+## Documentação adicional
+
+- [Guia Visual da Torre PvE e Arena 2D HD](docs/torre-ui.md)
+- [Otimizações de Performance (API, Banco e Bundle)](docs/performance.md)

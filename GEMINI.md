@@ -6,6 +6,7 @@ Este arquivo otimiza o trabalho de agentes Gemini no GLS, mantendo qualidade má
 
 - **Frontend:** React 18 + TS `strict` + Tailwind + Zustand + TanStack Query (`src/`).
 - **Rotas & Shell:** `src/app/router.tsx`, `src/app/Layout.tsx` (polling 15s em Social/Campeonatos, 25s nas demais abas).
+- **UI da Torre & Arena 2D HD:** `src/features/pve/ui/` (tokens, legenda de símbolos, chips, medalhas), `src/features/battle/` (Arena 2D HD), guias em `docs/torre-ui.md` e `docs/performance.md`.
 - **Módulos:** `src/features/{landing,auth,pokedex,regulations,team-builder,pve,tournaments,social}`.
 - **Regras puras:** `src/domain/` (`authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts`, `calculators/`, `validators/`, `serializers/`).
 - **Backend:** `server/index.js` (Express + PG/JSON fallback), `server/dbCache.js` (TTL cache + circuit breaker), `server/showdownBridge.js`, `server/showdownLocalServer.js`.

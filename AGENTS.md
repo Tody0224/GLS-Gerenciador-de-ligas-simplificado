@@ -12,8 +12,8 @@ GLS é uma SPA full-stack em React 18, TypeScript (`strict`), Tailwind CSS, Zust
 - `src/features/`: `landing`, `auth`, `pokedex`, `regulations`, `team-builder`, `pve`, `tournaments`, `social`.
 - `src/components/`: componentes compartilhados (`gls/`, `pokemon/`, `feedback/`).
 - `src/features/battle/`: Arena 2D HD própria (`NativeBattleArena.tsx`, `BattleScene.tsx`, `BattleControls.tsx`), conectada via `src/services/battle/showdownBattleClient.ts` e `src/domain/battle/`.
-- `src/features/pve/ui/`: peças visuais da Torre (`TowerHudChips.tsx`: chips de HUD e trilha de marcos; use ícone + valor e deixe o texto longo em tooltip).
-- `src/domain/`: modelos, `calculators/towerProgress.ts` (marcos 5/10/15), constantes, validadores, serializadores, `authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts` e calculadoras puras.
+- `src/features/pve/ui/`: sistema visual da Torre (`towerTokens.ts`, `TowerDesignSystem.tsx`, `TowerHudChips.tsx`, `TowerAchievementsStrip.tsx`); veja `docs/torre-ui.md` e `docs/performance.md`.
+- `src/domain/`: modelos, `calculators/towerProgress.ts` (marcos 5/10/15), `calculators/towerAchievements.ts` (títulos/medalhas), constantes, validadores, serializadores, `authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts` e calculadoras puras.
 - `src/store/`: stores Zustand (`useAuthStore`, `useTeamsStore`, `useRegulationsStore`, `useTournamentsStore`, `useSocialStore`, `usePvEStore`, `useFriendlyBattlesStore`, `useToastStore`).
 - `src/services/`: `pokeapi/` (cache IndexedDB + herança de golpes), `storage/` (`accountSync.ts`), `auth/`.
 - `server/index.js`: Express (com compressão gzip), rotas HTTP, storage PostgreSQL/JSON e `/showdown-client`.

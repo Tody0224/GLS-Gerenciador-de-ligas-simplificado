@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { TowerSymbolLegend } from '../ui/TowerDesignSystem';
 import {
   ArrowUp,
   Check,
@@ -1028,32 +1029,8 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
         }
       >
         {/* Node Type Legend Strip */}
-        <div className="px-2.5 py-1.5 border-b border-[#1D2532] bg-[#0A0E15] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[9.5px] shrink-0">
-          {TOWER_DIVISIONS.map((div) => {
-            const theme = NODE_TONE_THEME[div];
-            const Icon = theme.Icon;
-            return (
-              <span
-                key={`key-${div}`}
-                className={`inline-flex items-center gap-1 whitespace-nowrap ${theme.textClass} opacity-90`}
-              >
-                <Icon className="w-2.5 h-2.5 shrink-0" />
-                <span>{theme.shortLabel}</span>
-              </span>
-            );
-          })}
-          <span className="inline-flex items-center gap-1 text-emerald-300 whitespace-nowrap">
-            <Wrench className="w-2.5 h-2.5 shrink-0" />
-            <span>Oficina</span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-pink-300 whitespace-nowrap">
-            <HelpCircle className="w-2.5 h-2.5 shrink-0" />
-            <span>Evento</span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-rose-300 whitespace-nowrap">
-            <Flame className="w-2.5 h-2.5 text-rose-400 shrink-0" />
-            <span>Elite</span>
-          </span>
+        <div className="px-2.5 py-2 border-b border-[#1D2532] bg-[#0A0E15] shrink-0">
+          <TowerSymbolLegend />
         </div>
 
         {mapBody}

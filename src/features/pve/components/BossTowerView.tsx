@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TowerMilestoneTrack, TowerStatusChips } from '../ui/TowerHudChips';
+import { TowerAchievementsStrip } from '../ui/TowerAchievementsStrip';
 import {
   Bookmark,
   Calendar,
@@ -878,7 +879,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           subtitle={
             isEndedRun
               ? 'Confira seu time final ou comece outra subida.'
-              : 'Escolha 4 de 6 iniciais e enfrente 15 andares. Rotas renovam todo dia.'
+              : 'Escolha 4 de 6 iniciais e suba 15 andares.'
           }
           progressPercent={
             isEndedRun && activeRun
@@ -896,6 +897,15 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 </span>
               </div>
             ) : undefined
+          }
+          footer={
+            <TowerAchievementsStrip
+              bestFloor={bestFloor}
+              totalFloors={totalFloors}
+              currentFloorsCleared={activeRun?.floorsCleared ?? 0}
+              coins={activeRun?.coins ?? 0}
+              activeAugmentsCount={activeRun?.activeAugments?.length ?? 0}
+            />
           }
         />
 
