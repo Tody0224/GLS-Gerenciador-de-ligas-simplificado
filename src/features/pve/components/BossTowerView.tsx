@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { TowerStatusChips } from '../ui/TowerHudChips';
+import { TowerMilestoneTrack, TowerStatusChips } from '../ui/TowerHudChips';
 import {
   Bookmark,
   Calendar,
@@ -1469,7 +1469,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const isAugmentsMode = activeRun.towerMode === 'augments';
   const readyPendingBranches = activeRun.pendingBranchEvolutions || [];
   const hasReadyPendingBranch = readyPendingBranches.length > 0;
-  const progressPercent = Math.round((activeRun.floorsCleared / activeRun.totalFloors) * 100);
   const mapNodes = activeRun.mapNodes || [];
   const enemyOptions = activeRun.enemyOptions || [];
   const selectedLaneIndex =
@@ -1570,8 +1569,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   mapNodes.find((n) => n.floor === activeRun.currentFloor)?.sectorName ||
                   '';
                 return sectorName
-                  ? `${sectorName} · ${activeRun.floorsCleared} vitórias nesta run`
-                  : `${activeRun.floorsCleared} vitórias nesta run`;
+                  ? `${sectorName} · ${activeRun.floorsCleared} vitórias`
+                  : `${activeRun.floorsCleared} vitórias`;
               })()}
             </span>
             {(activeRun.dateLabel || weekly) && (
@@ -1583,14 +1582,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   }`}
                 >
                   {activeRun.isToday === false
-                    ? `Save de ${activeRun.dateLabel} · ${activeRun.themeName || ''}`
-                    : `Torre do Dia (${activeRun.dateLabel || weekly?.dateRangeLabel}) · ${activeRun.themeName || weekly?.themeName || ''}`}
+                    ? `Save de ${activeRun.dateLabel}`
+                    : activeRun.themeName || weekly?.themeName || 'Torre do Dia'}
                 </span>
               </>
             )}
           </>
         }
-        progressPercent={progressPercent}
         savesCount={savesCount}
         maxSaves={maxSaves}
         mutatingRun={mutatingRun}
@@ -1601,12 +1599,19 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onAbandonRun={onAbandonRun}
         topRightSlot={topBarRightSlot}
         footer={
-          isAugmentsMode ? (
-            <ActiveAugmentsStrip
-              augments={activeRun.activeAugments || []}
+          <div className="space-y-2.5">
+            <TowerMilestoneTrack
               currentFloor={activeRun.currentFloor}
+              floorsCleared={activeRun.floorsCleared}
+              totalFloors={activeRun.totalFloors}
             />
-          ) : undefined
+            {isAugmentsMode && (
+              <ActiveAugmentsStrip
+                augments={activeRun.activeAugments || []}
+                currentFloor={activeRun.currentFloor}
+              />
+            )}
+          </div>
         }
       />
 
