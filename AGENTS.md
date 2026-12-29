@@ -11,6 +11,7 @@ GLS é uma SPA full-stack em React 18, TypeScript (`strict`), Tailwind CSS, Zust
 - `src/app/`: rotas (`router.tsx`) e shell (`Layout.tsx`, polling adaptativo 15s/25s).
 - `src/features/`: `landing`, `auth`, `pokedex`, `regulations`, `team-builder`, `pve`, `tournaments`, `social`.
 - `src/components/`: componentes compartilhados (`gls/`, `pokemon/`, `feedback/`).
+- `src/features/battle/`: Arena 2D HD própria (`NativeBattleArena.tsx`, `BattleScene.tsx`, `BattleControls.tsx`), conectada via `src/services/battle/showdownBattleClient.ts` e `src/domain/battle/`.
 - `src/features/pve/ui/`: peças visuais da Torre (`TowerHudChips.tsx`: chips de HUD e trilha de marcos; use ícone + valor e deixe o texto longo em tooltip).
 - `src/domain/`: modelos, `calculators/towerProgress.ts` (marcos 5/10/15), constantes, validadores, serializadores, `authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts` e calculadoras puras.
 - `src/store/`: stores Zustand (`useAuthStore`, `useTeamsStore`, `useRegulationsStore`, `useTournamentsStore`, `useSocialStore`, `usePvEStore`, `useFriendlyBattlesStore`, `useToastStore`).
