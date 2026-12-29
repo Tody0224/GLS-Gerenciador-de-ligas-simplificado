@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -518,6 +519,7 @@ function mapPgMessage(row) {
 const app = express();
 const presenceTracker = new UserPresenceTracker();
 app.use(cors());
+app.use(compression({ threshold: 1024 }));
 
 app.get(['/healthz', '/api/health'], (_req, res) => {
   const mem = process.memoryUsage();

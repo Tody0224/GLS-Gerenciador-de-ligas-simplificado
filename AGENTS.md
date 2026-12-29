@@ -11,10 +11,11 @@ GLS é uma SPA full-stack em React 18, TypeScript (`strict`), Tailwind CSS, Zust
 - `src/app/`: rotas (`router.tsx`) e shell (`Layout.tsx`, polling adaptativo 15s/25s).
 - `src/features/`: `landing`, `auth`, `pokedex`, `regulations`, `team-builder`, `pve`, `tournaments`, `social`.
 - `src/components/`: componentes compartilhados (`gls/`, `pokemon/`, `feedback/`).
-- `src/domain/`: modelos, constantes, validadores, serializadores, `authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts` e calculadoras puras.
+- `src/features/pve/ui/`: peças visuais da Torre (`TowerHudChips.tsx`: chips de HUD e trilha de marcos; use ícone + valor e deixe o texto longo em tooltip).
+- `src/domain/`: modelos, `calculators/towerProgress.ts` (marcos 5/10/15), constantes, validadores, serializadores, `authAccess.ts`, `pveRules.ts`, `friendlyBattleRules.ts` e calculadoras puras.
 - `src/store/`: stores Zustand (`useAuthStore`, `useTeamsStore`, `useRegulationsStore`, `useTournamentsStore`, `useSocialStore`, `usePvEStore`, `useFriendlyBattlesStore`, `useToastStore`).
 - `src/services/`: `pokeapi/` (cache IndexedDB + herança de golpes), `storage/` (`accountSync.ts`), `auth/`.
-- `server/index.js`: Express, rotas HTTP, storage PostgreSQL/JSON e `/showdown-client`.
+- `server/index.js`: Express (com compressão gzip), rotas HTTP, storage PostgreSQL/JSON e `/showdown-client`.
 - `server/dbCache.js`: `TtlCache` e `DbCircuitBreaker`.
 - `server/showdownBridge.js` & `server/showdownLocalServer.js`: arbitragem WebSocket e simulador local.
 - `server/pve/`: `pveManager.js`, `roguelikeTowerEngine.js`, `roguelikeExtraLinesBatch*.js` (531 linhas no total), `towerAugments.js`, `towerEnemyRoster.js`, `pveEngine.test.js`.
