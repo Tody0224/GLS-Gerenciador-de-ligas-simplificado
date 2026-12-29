@@ -73,5 +73,5 @@ Para convenções de desenvolvimento e guia de economia de contexto para agentes
 
 ## Documentação adicional
 
-- [Guia Visual da Torre PvE e Arena 2D HD](docs/torre-ui.md)
+- [Guia Visual da Torre PvE](docs/torre-ui.md)
 - [Otimizações de Performance (API, Banco e Bundle)](docs/performance.md)

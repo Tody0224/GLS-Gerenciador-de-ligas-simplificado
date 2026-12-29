@@ -29,7 +29,6 @@ import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GlsGeoLoader } from '../../../components/gls';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TypeBadge } from '../../../components/pokemon/TypeBadge';
-import { NativeBattleArena } from '../../battle/NativeBattleArena';
 
 const DIVISION_LABELS: Record<PvEShopDivision, string> = {
   items: 'Loja de Itens',
@@ -99,9 +98,6 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
   onBattleCompleted,
 }) => {
   const [isLoadingFrame, setIsLoadingFrame] = useState(true);
-  const [useNativeArena, setUseNativeArena] = useState(
-    () => session.mode === 'tower' && Boolean(session.battleRoomId)
-  );
   const [isMuted, setIsMuted] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
@@ -827,29 +823,14 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {session.battleRoomId && (
-              <button
-                type="button"
-                data-testid="pve-arena-view-toggle"
-                onClick={() => setUseNativeArena((prev) => !prev)}
-                title={useNativeArena ? 'Alternar para o visual clássico' : 'Alternar para a Arena 2D HD'}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer text-[#C3CCD6] bg-[#141A23] border border-[#28313C] hover:border-[#38C8E8] hover:text-[#F0F2F5]"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>{useNativeArena ? 'Clássico' : 'Arena 2D HD'}</span>
-              </button>
-            )}
-
-            {!useNativeArena && (
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={isMuted ? 'Ativar áudio da batalha' : 'Silenciar áudio da batalha'}
-                className="p-2 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] transition-colors cursor-pointer"
-              >
-                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={isMuted ? 'Ativar áudio da batalha' : 'Silenciar áudio da batalha'}
+              className="p-2 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] transition-colors cursor-pointer"
+            >
+              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
 
             <button
               type="button"
@@ -873,42 +854,28 @@ export const PvEBattleArenaModal: React.FC<PvEBattleArenaModalProps> = ({
           </div>
         </header>
 
-        {/* Área principal da Arena (2D HD ou visual clássico) */}
+        {/* Área do iframe Pokémon Showdown */}
         <div className="relative flex-1 bg-[#020617] min-h-0">
-          {useNativeArena && session.battleRoomId ? (
-            <NativeBattleArena
-              roomId={session.battleRoomId}
-              playerNick={session.playerAName}
-              floorNumber={session.floorNumber}
-              onBattleEnded={() => {
-                winSeenRef.current = true;
-                winAnimDoneRef.current = true;
-                void pollStatusRef.current?.();
-              }}
-            />
-          ) : (
-            <>
-              {isLoadingFrame && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#080A0E]">
-                  <GlsGeoLoader />
-                  <div className="text-xs font-mono text-[#8793A1]">
-                    Conectando à arena de batalha...
-                  </div>
-                </div>
-              )}
 
-              <iframe
-                ref={iframeRef}
-                key={session.sessionId}
-                src={session.battleUrl}
-                title={`Arena de Batalha PvE - ${session.title}`}
-                className="w-full h-full border-0 block"
-                onLoad={() => {
-                  window.setTimeout(() => setIsLoadingFrame(false), 600);
-                }}
-              />
-            </>
+          {isLoadingFrame && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#080A0E]">
+              <GlsGeoLoader />
+              <div className="text-xs font-mono text-[#8793A1]">
+                Conectando à arena de batalha...
+              </div>
+            </div>
           )}
+
+          <iframe
+            ref={iframeRef}
+            key={session.sessionId}
+            src={session.battleUrl}
+            title={`Arena Pokémon Showdown PvE - ${session.title}`}
+            className="w-full h-full border-0 block"
+            onLoad={() => {
+              window.setTimeout(() => setIsLoadingFrame(false), 600);
+            }}
+          />
 
           {/* Confirmação de desistência ao sair antes do fim */}
           {confirmExitOpen && !resultSummary && (

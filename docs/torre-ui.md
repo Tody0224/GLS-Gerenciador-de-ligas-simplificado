@@ -1,6 +1,6 @@
-# Guia Visual — Torre PvE e Arena 2D HD
+# Guia Visual — Torre PvE
 
-Este guia documenta os padrões visuais aplicados na Torre Roguelike (`src/features/pve/ui/`) e na Arena 2D HD (`src/features/battle/`).
+Este guia documenta os padrões visuais aplicados na Torre Roguelike (`src/features/pve/ui/`).
 
 ## Princípios de interface
 
@@ -28,9 +28,3 @@ A legenda unificada é renderizada por `TowerSymbolLegend` (`src/features/pve/ui
 - **Tokens de raridade (`TOWER_RARITY_TOKENS`):** `common` (Comum), `rare` (Raro / Prata), `epic` (Épico / Ouro) e `legendary` (Prismático), aplicados via `RarityFrame`.
 - **Trilha de marcos (`TowerMilestoneTrack`):** bandeiras nos andares 5, 10 e 15 calculadas em `src/domain/calculators/towerProgress.ts`.
 - **Títulos e medalhas (`TowerAchievementsStrip`):** calculados em `src/domain/calculators/towerAchievements.ts` (Novato → Explorador → Desafiante → Veterano da Torre → Campeão da Torre + 6 medalhas com tooltip).
-
-## Arena 2D HD (`src/features/battle/`)
-
-- **Cenário (`BattleScene.tsx`):** suporta Singles (1v1) e Doubles (2v2), temas de arena por andar (`meadow`, `stadium`, `glacier`, `tower`, `volcano`), sprites animados `ani` com fallback `dex`, barras de PS, status, boosts, clima, terreno e condições de lado.
-- **Controles (`BattleControls.tsx`):** Team Preview, 4 golpes com PP, Mega Evolução, seletor de alvo em Doubles, troca de equipe e desfazer.
-- **Alternância segura:** no modal da Torre (`PvEBattleArenaModal.tsx`), o botão **Arena 2D HD / Clássico** permite alternar de visualização sem perder a partida em andamento.
