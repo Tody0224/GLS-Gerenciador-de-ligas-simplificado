@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TowerStatusChips } from '../ui/TowerHudChips';
 import {
   Bookmark,
   Calendar,
@@ -1471,7 +1472,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const progressPercent = Math.round((activeRun.floorsCleared / activeRun.totalFloors) * 100);
   const mapNodes = activeRun.mapNodes || [];
   const enemyOptions = activeRun.enemyOptions || [];
-  const remainingFloors = Math.max(0, activeRun.totalFloors - activeRun.floorsCleared);
   const selectedLaneIndex =
     typeof activeRun.selectedLaneIndex === 'number' ? activeRun.selectedLaneIndex : null;
   const selectedEnemyOption =
@@ -1552,25 +1552,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         attachedBottom
         accentStyle="rainbow"
         eyebrow={
-          <>
-            <span className="text-[#38C8E8]">
-              ANDAR {String(activeRun.currentFloor).padStart(2, '0')}/{activeRun.totalFloors}
-              {' · '}Faltam {remainingFloors}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#38C8E8]">{activeRun.formatLabel}</span>
-            {isAugmentsMode && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-amber-300">MODO AUGMENTS</span>
-              </>
-            )}
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
-              <Coins className="w-3.5 h-3.5" />
-              <span>{activeRun.coins ?? 0} moedas</span>
-            </span>
-          </>
+          <TowerStatusChips
+            currentFloor={activeRun.currentFloor}
+            floorsCleared={activeRun.floorsCleared}
+            totalFloors={activeRun.totalFloors}
+            formatLabel={activeRun.formatLabel}
+            coins={activeRun.coins ?? 0}
+            isAugments={isAugmentsMode}
+          />
         }
         subtitle={
           <>
