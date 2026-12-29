@@ -65,9 +65,9 @@ let pool = null;
 let pgSchemaInitialized = false;
 let recoveryProbeInFlight = false;
 
-const dbCache = new TtlCache({ maxEntries: 600 });
-const guestPveProfiles = new BoundedMemoryStore(500);
-const guestPveDailyEntries = new BoundedMemoryStore(1000);
+const dbCache = new TtlCache({ maxEntries: 250 });
+const guestPveProfiles = new BoundedMemoryStore(150);
+const guestPveDailyEntries = new BoundedMemoryStore(300);
 
 const dbBreaker = new DbCircuitBreaker({
   hasPostgres: Boolean(DATABASE_URL),
@@ -547,7 +547,7 @@ app.get('/api/system/status', (_req, res) => {
   return res.json({ ok: true, dbAvailable });
 });
 
-const itemSpriteCache = new BoundedMemoryStore(300);
+const itemSpriteCache = new BoundedMemoryStore(80);
 
 app.get('/api/item-sprite/:filename', async (req, res) => {
   const rawName = String(req.params.filename || '').trim().toLowerCase();
@@ -4475,7 +4475,47 @@ const OFFICIAL_SHOWDOWN_SERVER_BOOTSTRAP = `(function(){window.Config=window.Con
 const PRE_APP_BOOTSTRAP_JS = `(function(){window.Config=window.Config||{};${LOCAL_SHOWDOWN_SERVER_EXPR}window.Config.defaultserver=srv;window.Config.server=srv;window.Config.sockjsprefix='/showdown';window.Config.roomsFirstOpenScript=function(){};if(window.Storage){window.Storage.origin=location.protocol+'//'+location.hostname;}})();`;
 
 const SHOWDOWN_ASSET_CACHE = new Map();
-const SHOWDOWN_ASSET_CACHE_MAX_ENTRIES = 140;
+const SHOWDOWN_ASSET_CACHE_MAX_ENTRIES = 60;
+const SHOWDOWN_ASSET_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+const SHOWDOWN_ASSET_CACHE_MAX_FILE_BYTES = 512 * 1024;
+let showdownAssetCacheBytes = 0;
+
+function shouldCacheShowdownAssetInMemory(relPath, byteLength) {
+  if (byteLength > SHOWDOWN_ASSET_CACHE_MAX_FILE_BYTES) return false;
+  if (
+    relPath.startsWith('sprites/') ||
+    relPath.startsWith('audio/') ||
+    relPath.startsWith('fx/')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function setShowdownAssetCache(relPath, entry) {
+  const size = entry?.buf?.byteLength || 0;
+  if (!shouldCacheShowdownAssetInMemory(relPath, size)) return;
+
+  const existing = SHOWDOWN_ASSET_CACHE.get(relPath);
+  if (existing) {
+    showdownAssetCacheBytes = Math.max(0, showdownAssetCacheBytes - (existing.buf?.byteLength || 0));
+    SHOWDOWN_ASSET_CACHE.delete(relPath);
+  }
+
+  while (
+    SHOWDOWN_ASSET_CACHE.size >= SHOWDOWN_ASSET_CACHE_MAX_ENTRIES ||
+    (showdownAssetCacheBytes + size > SHOWDOWN_ASSET_CACHE_MAX_BYTES && SHOWDOWN_ASSET_CACHE.size > 0)
+  ) {
+    const oldestKey = SHOWDOWN_ASSET_CACHE.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = SHOWDOWN_ASSET_CACHE.get(oldestKey);
+    showdownAssetCacheBytes = Math.max(0, showdownAssetCacheBytes - (oldest?.buf?.byteLength || 0));
+    SHOWDOWN_ASSET_CACHE.delete(oldestKey);
+  }
+
+  SHOWDOWN_ASSET_CACHE.set(relPath, entry);
+  showdownAssetCacheBytes += size;
+}
 
 const SHOWDOWN_MIME_BY_EXT = {
   '.js': 'application/javascript; charset=utf-8',
@@ -4536,11 +4576,7 @@ async function fetchShowdownAssetBuffer(relPath) {
       }
 
       const entry = { buf, contentType };
-      if (SHOWDOWN_ASSET_CACHE.size >= SHOWDOWN_ASSET_CACHE_MAX_ENTRIES) {
-        const oldestKey = SHOWDOWN_ASSET_CACHE.keys().next().value;
-        if (oldestKey) SHOWDOWN_ASSET_CACHE.delete(oldestKey);
-      }
-      SHOWDOWN_ASSET_CACHE.set(relPath, entry);
+      setShowdownAssetCache(relPath, entry);
       return entry;
     } catch {
       // Tenta próximo upstream
@@ -4751,6 +4787,57 @@ app.all('/api/*', (_req, res) => {
   return res.status(404).json({ ok: false, error: 'Rota de API não encontrada.' });
 });
 
+const NO_HMR_VITE_CLIENT_JS = `const sheetsMap = new Map();
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => { lastInsertedStyle = undefined; }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement('afterend', style);
+    }
+    lastInsertedStyle = style;
+  } else {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return \`\${pathname}?\${queryToInject}\${search ? '&' + search.slice(1) : ''}\${hash || ''}\`;
+}
+export class ErrorOverlay extends HTMLElement {}
+`;
+
 async function mountFrontendHandlers() {
   const indexPath = path.join(DIST_DIR, 'index.html');
   const shouldUseViteMiddleware =
@@ -4763,12 +4850,17 @@ async function mountFrontendHandlers() {
       const vite = await createViteServer({
         server: {
           middlewareMode: true,
+          ws: false,
           hmr: false,
           allowedHosts: true,
         },
         appType: 'spa',
       });
 
+      app.get('/@vite/client', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+        return res.type('application/javascript; charset=utf-8').send(NO_HMR_VITE_CLIENT_JS);
+      });
       app.use((req, res, next) => {
         const clientDir = resolveShowdownClientDir();
         if (!clientDir) return next();

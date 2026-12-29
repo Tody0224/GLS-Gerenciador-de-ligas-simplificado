@@ -9,7 +9,7 @@
     "dev:client": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",
-    "start": "node server/index.js",
+    "start": "node --max-old-space-size=300 server/index.js",
     "preview": "vite preview"
   },
   "dependencies": {

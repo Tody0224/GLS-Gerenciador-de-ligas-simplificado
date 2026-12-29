@@ -205,9 +205,32 @@ export class ShowdownLocalServer {
     this.pendingAccepts = new Map();
     this.rooms = new Map();
 
-    this.cleanupTimer = setInterval(() => this.cleanupStaleState(), 60 * 1000);
+    this.cleanupTimer = setInterval(() => this.cleanupStaleState(), 30 * 1000);
     if (typeof this.cleanupTimer.unref === 'function') {
       this.cleanupTimer.unref();
+    }
+  }
+
+  releaseRoomStream(room) {
+    if (!room) return;
+    if (room.pve?.pendingAiTimer) {
+      clearTimeout(room.pve.pendingAiTimer);
+      room.pve.pendingAiTimer = null;
+    }
+    if (room.stream) {
+      const streamRef = room.stream;
+      room.stream = null;
+      try {
+        if (typeof streamRef.destroy === 'function') {
+          streamRef.destroy();
+        }
+      } catch (_) {}
+    }
+    if (room.ended) {
+      room.lastRequest = { p1: null, p2: null };
+      if (room.pve) {
+        room.pve.aiAgent = null;
+      }
     }
   }
 
@@ -799,7 +822,9 @@ export class ShowdownLocalServer {
     }
 
     try {
-      void Promise.resolve(room.stream.write(`>forcelose ${side}`)).catch(() => {});
+      if (room.stream) {
+        void Promise.resolve(room.stream.write(`>forcelose ${side}`)).catch(() => {});
+      }
     } catch (_) {}
 
     if (room.pve?.onBattleEnd && !room.pve.endNotified) {
@@ -828,6 +853,7 @@ export class ShowdownLocalServer {
       ).catch(() => {});
     }
 
+    this.releaseRoomStream(room);
     return true;
   }
 
@@ -849,7 +875,7 @@ export class ShowdownLocalServer {
 
     const executeDecision = () => {
       room.pve.pendingAiTimer = null;
-      if (room.ended) return;
+      if (room.ended || !room.stream || !room.pve?.aiAgent) return;
       let choice = 'default';
       try {
         const computed = room.pve.aiAgent.chooseAction(parsedRequest);
@@ -861,7 +887,9 @@ export class ShowdownLocalServer {
         choice = 'default';
       }
       try {
-        void Promise.resolve(room.stream.write(`>p2 ${choice}`)).catch(() => {});
+        if (room.stream) {
+          void Promise.resolve(room.stream.write(`>p2 ${choice}`)).catch(() => {});
+        }
       } catch {
         // Ignora escrita após encerramento do stream
       }
@@ -933,7 +961,7 @@ export class ShowdownLocalServer {
             if (side === 'p2' && room.pve?.aiAgent && !room.ended) {
               if (parsedRequest && !parsedRequest.wait) {
                 this.schedulePvEAiDecision(room, parsedRequest);
-              } else if (payload.startsWith('|error|[Invalid choice]')) {
+              } else if (payload.startsWith('|error|[Invalid choice]') && room.stream) {
                 try {
                   void Promise.resolve(room.stream.write('>p2 default')).catch(() => {});
                 } catch {
@@ -1061,11 +1089,8 @@ export class ShowdownLocalServer {
         console.error(`[ShowdownLocalServer] Erro no stream da sala ${room.roomId}:`, err);
       } finally {
         room.ended = true;
-        if (room.pve?.pendingAiTimer) {
-          clearTimeout(room.pve.pendingAiTimer);
-          room.pve.pendingAiTimer = null;
-        }
         if (!room.endedAt) room.endedAt = Date.now();
+        this.releaseRoomStream(room);
       }
     })();
   }
@@ -1191,23 +1216,23 @@ export class ShowdownLocalServer {
           this.forfeitBattleRoom(room.roomId, side);
           return;
         }
-        void room.stream.write(`>${side} ${cleanArg}`);
+        if (room.stream) void room.stream.write(`>${side} ${cleanArg}`);
         return;
       }
       if (cmd === 'team' && cleanArg) {
-        void room.stream.write(`>${side} team ${cleanArg}`);
+        if (room.stream) void room.stream.write(`>${side} team ${cleanArg}`);
         return;
       }
       if (cmd === 'move' && cleanArg) {
-        void room.stream.write(`>${side} move ${cleanArg}`);
+        if (room.stream) void room.stream.write(`>${side} move ${cleanArg}`);
         return;
       }
       if (cmd === 'switch' && cleanArg) {
-        void room.stream.write(`>${side} switch ${cleanArg}`);
+        if (room.stream) void room.stream.write(`>${side} switch ${cleanArg}`);
         return;
       }
       if (cmd === 'shift' || cmd === 'pass' || cmd === 'default' || cmd === 'undo') {
-        void room.stream.write(`>${side} ${cmd}`);
+        if (room.stream) void room.stream.write(`>${side} ${cmd}`);
         return;
       }
       if (
@@ -1242,9 +1267,18 @@ export class ShowdownLocalServer {
       if (now - acc.createdAt > 60 * 1000) this.pendingAccepts.delete(k);
     }
     for (const [roomId, room] of this.rooms.entries()) {
-      if (room.ended && room.endedAt && now - room.endedAt > 30 * 60 * 1000) {
+      const endedAge = room.ended && room.endedAt ? now - room.endedAt : 0;
+      if (room.ended && ((room.clients.size === 0 && endedAge > 2 * 60 * 1000) || endedAge > 10 * 60 * 1000)) {
+        this.releaseRoomStream(room);
+        room.rawUpdateChunks = [];
+        room.publicLogs = [];
         this.rooms.delete(roomId);
-      } else if (!room.ended && room.clients.size === 0 && now - room.createdAt > 60 * 60 * 1000) {
+      } else if (!room.ended && room.clients.size === 0 && now - room.createdAt > 15 * 60 * 1000) {
+        room.ended = true;
+        room.endedAt = now;
+        this.releaseRoomStream(room);
+        room.rawUpdateChunks = [];
+        room.publicLogs = [];
         this.rooms.delete(roomId);
       }
     }

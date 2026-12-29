@@ -145,7 +145,7 @@ export class PvEManager {
     this.sessions = new Map();
     this.roomToSessionId = new Map();
 
-    this._cleanupTimer = setInterval(() => this.cleanupExpiredSessions(), 5 * 60 * 1000);
+    this._cleanupTimer = setInterval(() => this.cleanupExpiredSessions(), 2 * 60 * 1000);
     if (typeof this._cleanupTimer.unref === 'function') {
       this._cleanupTimer.unref();
     }
@@ -153,9 +153,12 @@ export class PvEManager {
 
   cleanupExpiredSessions() {
     const now = Date.now();
+    const completedTtlMs = 5 * 60 * 1000;
     for (const [sessionId, session] of this.sessions.entries()) {
+      const isCompleted = session.status !== 'active' || Boolean(session.completedAt);
       const age = now - (session.completedAt || session.createdAt);
-      if (age > PVE_SESSION_TTL_MS) {
+      const ttl = isCompleted ? completedTtlMs : PVE_SESSION_TTL_MS;
+      if (age > ttl) {
         if (session.battleRoomId) {
           this.roomToSessionId.delete(session.battleRoomId);
           if (session.status === 'active') {
