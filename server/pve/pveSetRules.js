@@ -776,7 +776,12 @@ export function auditPvESetCoherence({ species, format = 'singles', item = '', a
   if (moveObjs.some((m) => m.flags?.recharge)) {
     issues.push('Golpe com turno de recarga');
   }
-  if (moveIds.has('auroraveil') && !['Snow Warning', 'Hail'].includes(ability) && !moveIds.has('snowscape')) {
+  if (
+    moveIds.has('auroraveil') &&
+    !['Snow Warning', 'Hail'].includes(ability) &&
+    !['Snow Warning', 'Hail'].includes(effectiveAbility) &&
+    !moveIds.has('snowscape')
+  ) {
     issues.push('Aurora Veil sem neve');
   }
   if (moveIds.has('steelroller')) issues.push('Steel Roller sem terreno garantido');

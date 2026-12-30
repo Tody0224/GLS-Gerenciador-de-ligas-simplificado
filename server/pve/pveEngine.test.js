@@ -30,6 +30,7 @@ import {
 } from './towerAugments.js';
 import {
   auditPvESetCoherence,
+  enforceFormatProtectAndSupportMoves,
   getMegaFormInfoForItem,
   isBadAutoMoveForSpecies,
   isMegaStoneItem,
@@ -63,6 +64,7 @@ import {
   getCuratedShopMovesForMember,
   getEvolutionLine,
   getEvolutionStageRequirement,
+  getLearnsetMoveIdsForSpecies,
   getPlayerLineMinFloor,
   getSignatureMovesForFinalSpecies,
   getSpeciesDexKey,
@@ -5362,6 +5364,116 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
 
     // Preserva aleatoriedade real entre as espécies responsáveis por controle de velocidade
     expect(speedControlProviders.size).toBeGreaterThanOrEqual(15);
+  });
+
+  it('todas as 96 Mega Evoluções possuem overrides legais, coerentes e atualizados para Singles e Doubles (Champions/VGC/NatDex)', () => {
+    const allMegas = Dex.species
+      .all()
+      .filter((s) => s.isMega && s.requiredItem && !s.isNonstandard?.includes?.('CAP') && s.num > 0);
+    expect(allMegas.length).toBeGreaterThanOrEqual(96);
+
+    const utilityPhysical = new Set([
+      'fakeout', 'rapidspin', 'uturn', 'flipturn', 'knockoff', 'nuzzle', 'feint',
+      'iceshard', 'suckerpunch', 'firstimpression', 'bulletpunch', 'aquajet',
+      'shadowsneak', 'machpunch', 'extremespeed', 'accelerock', 'quickattack',
+      'vacuumwave', 'foulplay', 'bodypress', 'superfang', 'endeavor', 'mortalspin',
+    ]);
+    const utilitySpecial = new Set([
+      'voltswitch', 'icywind', 'snarl', 'clearsmog', 'strugglebug', 'electroweb',
+      'acidspray', 'finalgambit', 'nightshade', 'seismictoss', 'mirrorcoat', 'counter',
+    ]);
+
+    for (const sp of allMegas) {
+      const ov = MEGA_BUILD_OVERRIDES[sp.name];
+      expect(ov, `Override ausente para ${sp.name}`).toBeTruthy();
+
+      const baseName = typeof sp.changesFrom === 'string' ? sp.changesFrom : sp.baseSpecies;
+      const baseSp = Dex.species.get(baseName);
+      const baseAbilities = Object.values(baseSp.abilities || {});
+      const baseAbility =
+        baseAbilities.find(
+          (a) => !['Healer', 'Commander', 'Plus', 'Minus', 'Friend Guard', 'Telepathy'].includes(a)
+        ) ||
+        baseAbilities[0] ||
+        '';
+      const learnset = getLearnsetMoveIdsForSpecies(baseName);
+      const legalMoveIds = [...learnset];
+
+      for (const fmt of ['singles', 'doubles']) {
+        const cfg = ov[fmt];
+        expect(cfg?.moves?.length, `${sp.name} (${fmt}) deve ter 4 golpes`).toBe(4);
+        const natObj = Dex.natures.get(cfg.nature);
+        expect(natObj.exists, `Natureza inválida em ${sp.name} (${fmt}): ${cfg.nature}`).toBe(true);
+
+        for (const mv of cfg.moves) {
+          const mObj = Dex.moves.get(mv);
+          expect(mObj.exists, `Golpe inexistente em ${sp.name} (${fmt}): ${mv}`).toBe(true);
+          expect(
+            learnset.has(mObj.id),
+            `Golpe ilegal em ${sp.name} (${fmt}) para ${baseName}: ${mv}`
+          ).toBe(true);
+          if (fmt === 'doubles') {
+            expect(
+              mObj.target === 'allAdjacent',
+              `Golpe que acerta aliado em Doubles para ${sp.name}: ${mv}`
+            ).toBe(false);
+          }
+          if (natObj.minus === 'atk' && mObj.category === 'Physical') {
+            expect(
+              utilityPhysical.has(mObj.id),
+              `${sp.name} (${fmt}) usa ${mv} físico com natureza -Atk (${cfg.nature})`
+            ).toBe(true);
+          }
+          if (natObj.minus === 'spa' && mObj.category === 'Special') {
+            expect(
+              utilitySpecial.has(mObj.id),
+              `${sp.name} (${fmt}) usa ${mv} especial com natureza -SpA (${cfg.nature})`
+            ).toBe(true);
+          }
+        }
+
+        for (const forbidProtect of [false, true]) {
+          const finalMoves = enforceFormatProtectAndSupportMoves({
+            species: baseName,
+            role: ov.role || 'physical',
+            format: fmt,
+            item: sp.requiredItem,
+            ability: baseAbility,
+            nature: cfg.nature,
+            evs: cfg.evs,
+            moves: cfg.moves,
+            legalMoveIds,
+            forbidProtect,
+          });
+          expect(finalMoves.length).toBe(4);
+          const issues = auditPvESetCoherence({
+            species: baseName,
+            item: sp.requiredItem,
+            ability: baseAbility,
+            nature: cfg.nature,
+            moves: finalMoves,
+            format: fmt,
+          });
+          expect(issues, `${sp.name} (${fmt}, forbidProtect=${forbidProtect}): ${issues.join('; ')}`).toEqual([]);
+        }
+      }
+    }
+
+    // Amostra de builds atualizadas para o meta Champions/VGC 2026
+    expect(MEGA_BUILD_OVERRIDES['Golurk-Mega'].singles.moves).not.toContain('Dynamic Punch');
+    expect(MEGA_BUILD_OVERRIDES['Golurk-Mega'].singles.moves).toContain('Headlong Rush');
+    expect(MEGA_BUILD_OVERRIDES['Froslass-Mega'].doubles.moves).toContain('Aurora Veil');
+    expect(MEGA_BUILD_OVERRIDES['Zeraora-Mega'].singles.moves).toContain('Plasma Fists');
+    expect(MEGA_BUILD_OVERRIDES['Zeraora-Mega'].doubles.moves).toContain('Plasma Fists');
+    expect(MEGA_BUILD_OVERRIDES['Chimecho-Mega'].singles.moves).toContain('Boomburst');
+    expect(MEGA_BUILD_OVERRIDES['Chimecho-Mega'].singles.moves).toContain('Flash Cannon');
+    expect(MEGA_BUILD_OVERRIDES['Clefable-Mega'].singles.moves).toContain('Air Slash');
+    expect(MEGA_BUILD_OVERRIDES['Staraptor-Mega'].singles.moves).toContain('Close Combat');
+    expect(MEGA_BUILD_OVERRIDES['Staraptor-Mega'].singles.moves).not.toContain('Double-Edge');
+    expect(MEGA_BUILD_OVERRIDES['Scovillain-Mega'].doubles.moves).toContain('Rage Powder');
+    expect(MEGA_BUILD_OVERRIDES['Diancie-Mega'].doubles.nature).toBe('Naive');
+    expect(MEGA_BUILD_OVERRIDES['Glalie-Mega'].singles.nature).toBe('Naive');
+    expect(MEGA_BUILD_OVERRIDES['Zygarde-Mega'].singles.moves).toContain('Core Enforcer');
   });
 });
 

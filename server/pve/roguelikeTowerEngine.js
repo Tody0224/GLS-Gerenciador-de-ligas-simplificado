@@ -37,6 +37,7 @@ import {
 } from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
+const CHAMPIONS_DEX = typeof Dex.mod === 'function' ? Dex.mod('champions') : null;
 
 // ======================================================
 // MOTOR ROGUELIKE DA TORRE DE CHEFES (BASE -> EVOLUÇÕES)
@@ -109,14 +110,23 @@ export function getLearnsetMoveIdsForSpecies(speciesName) {
   };
   walkChain(sp);
 
-  // Base National Dex: coleta golpes de todas as gerações em toda a cadeia evolutiva
-  // (mesma filosofia da National Dex do site, incluindo herança de pré-evoluções).
+  // Base National Dex + Champions: coleta golpes de todas as gerações em toda a cadeia evolutiva
+  // (incluindo herança de pré-evoluções e golpes oficiais de Pokémon Champions / Legends: Z-A).
   const collected = new Set();
   for (const curr of chain) {
     const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
     if (ls) {
       for (const moveId of Object.keys(ls)) {
         if (moveId === 'terablast') continue;
+        const mv = Dex.moves.get(moveId);
+        if (!isAllowedNatDexMove(mv)) continue;
+        collected.add(moveId);
+      }
+    }
+    const champLs = CHAMPIONS_DEX?.data?.Learnsets?.[curr.id]?.learnset;
+    if (champLs) {
+      for (const moveId of Object.keys(champLs)) {
+        if (moveId === 'terablast' || collected.has(moveId)) continue;
         const mv = Dex.moves.get(moveId);
         if (!isAllowedNatDexMove(mv)) continue;
         collected.add(moveId);
@@ -5912,6 +5922,73 @@ function getLineFinalBst(line) {
  * - Andares 7–15: 6 Pokémon 100% ESTÁGIO FINAL (zero Pokémon não evoluídos),
  *   escalando BST médio e variedade de movesets competitivos até o topo (Andar 15).
  */
+/**
+ * Detecta se a equipe do jogador é efetivamente mono-tipo (mesmo tipo presente
+ * em pelo menos 4 membros ou em 2/3+ do time).
+ */
+export function detectTeamMonoType(party, format = 'singles') {
+  if (!Array.isArray(party) || party.length < 3) return null;
+  const counts = new Map();
+  let validMembers = 0;
+
+  for (const member of party) {
+    if (!member) continue;
+    let speciesName = member.species || '';
+    if (!speciesName && member.lineId) {
+      const line = getEvolutionLine(member.lineId);
+      if (line) {
+        const stage = resolveStageFromLine(line, Number(member.stageIndex) || 0, member.branchId);
+        speciesName = stage?.species || '';
+      }
+    }
+    if (!speciesName) continue;
+
+    let sp = Dex.species.get(speciesName);
+    if (member.customItem && member.customItem !== TOWER_ITEMLESS_SENTINEL) {
+      const megaSp = getMegaFormInfoForItem(speciesName, member.customItem);
+      if (megaSp?.exists) sp = megaSp;
+    }
+    if (!sp?.exists || !Array.isArray(sp.types)) continue;
+    validMembers += 1;
+    const seen = new Set();
+    for (const t of sp.types) {
+      if (seen.has(t)) continue;
+      seen.add(t);
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+  }
+
+  if (validMembers < 3) return null;
+  const threshold = Math.max(3, Math.min(validMembers, Math.ceil(validMembers * 0.67)));
+  let bestType = null;
+  let bestCount = 0;
+  for (const [typeName, count] of counts.entries()) {
+    if (count >= threshold && count > bestCount) {
+      bestType = typeName;
+      bestCount = count;
+    }
+  }
+  void format;
+  return bestType;
+}
+
+/**
+ * Retorna true quando dois tipos mono-tipo são incompatíveis para confronto na Torre:
+ * - Mesmo tipo (espelho: ex. Grama vs Grama)
+ * - Desvantagem/vantagem direta de 2x em qualquer direção (ex. Grama vs Fogo ou Fogo vs Grama)
+ */
+export function areMonoTypesIncompatible(typeA, typeB) {
+  if (!typeA || !typeB) return false;
+  if (typeA === typeB) return true;
+  const defA = Dex.types.get(typeA);
+  const defB = Dex.types.get(typeB);
+  if (!defA?.exists || !defB?.exists) return false;
+  // damageTaken[attackingType] === 1 significa super efetivo (2x)
+  const bHitsASuper = defA.damageTaken?.[typeB] === 1;
+  const aHitsBSuper = defB.damageTaken?.[typeA] === 1;
+  return Boolean(bHitsASuper || aHitsBSuper);
+}
+
 export function buildRoguelikeBossForFloor({
   floorNumber = 1,
   format = 'singles',
@@ -5923,6 +6000,7 @@ export function buildRoguelikeBossForFloor({
   tier = 'normal',
   laneIndex = null,
   allowMega = undefined,
+  playerParty = null,
 }) {
   const effectiveTier =
     tier === 'milestone'
@@ -6036,6 +6114,13 @@ export function buildRoguelikeBossForFloor({
   const fullEnemyPool =
     floorNumber < 10 ? rawPool.filter((l) => l.stages.length >= 2) : rawPool;
 
+  const playerMonoType = detectTeamMonoType(playerParty, format);
+  const isLineIncompatibleWithPlayerMono = (line) => {
+    if (!playerMonoType) return false;
+    const types = getLineFinalTypes(line);
+    return types.some((t) => areMonoTypesIncompatible(t, playerMonoType));
+  };
+
   for (let i = 0; i < teamSize; i++) {
     const desiredRole = roleOrder[i % roleOrder.length];
     // Reserva vagas preferenciais para o elenco exclusivo de inimigos apenas a partir do Andar 10
@@ -6071,6 +6156,16 @@ export function buildRoguelikeBossForFloor({
       const threeStageCandidates = candidates.filter((l) => l.stages.length >= 3);
       if (threeStageCandidates.length >= 2) {
         tierFilteredCandidates = threeStageCandidates;
+      }
+    }
+
+    // Proteção mono-tipo: evita espelho ou hard-counter contra equipe mono-tipo do jogador
+    if (playerMonoType) {
+      const monoSafeCandidates = tierFilteredCandidates.filter(
+        (l) => !isLineIncompatibleWithPlayerMono(l)
+      );
+      if (monoSafeCandidates.length > 0) {
+        tierFilteredCandidates = monoSafeCandidates;
       }
     }
 
@@ -6156,7 +6251,7 @@ export function buildRoguelikeBossForFloor({
 
     let candidate = findFinalMegaCandidate(pickedMembers);
     if (!candidate) {
-      const megaLines = fullEnemyPool.filter((l) => {
+      const rawMegaLines = fullEnemyPool.filter((l) => {
         if (usedLineIds.has(l.lineId) || usedDexKeys.has(getLineDexKey(l))) return false;
         const maxIdx = l.stages.length - 1;
         const branches = getStageBranches(l, maxIdx);
@@ -6165,6 +6260,10 @@ export function buildRoguelikeBossForFloor({
         }
         return Boolean(findBossMegaStoneForSpecies(l.stages[maxIdx]?.species));
       });
+      const safeMegaLines = playerMonoType
+        ? rawMegaLines.filter((l) => !isLineIncompatibleWithPlayerMono(l))
+        : rawMegaLines;
+      const megaLines = safeMegaLines.length > 0 ? safeMegaLines : rawMegaLines;
       if (megaLines.length > 0) {
         const pickedMegaLine = megaLines[Math.floor(rng() * megaLines.length)];
         const maxIdx = pickedMegaLine.stages.length - 1;

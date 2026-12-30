@@ -29,13 +29,13 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Staraptor-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'U-turn', 'Double-Edge'] },
-    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'U-turn', 'Tailwind'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'Roost', 'U-turn'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Brave Bird', 'Tailwind', 'Roost'] },
   },
   'Gallade-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Sacred Sword', 'Psycho Cut', 'Knock Off', 'Swords Dance'] },
-    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Sacred Sword', 'Psycho Cut', 'Wide Guard', 'Knock Off'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Zen Headbutt', 'Knock Off', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Close Combat', 'Zen Headbutt', 'Wide Guard', 'Knock Off'] },
   },
   'Gardevoir-Mega': {
     role: 'special',
@@ -54,13 +54,13 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Slowbro-Mega': {
     role: 'bulky',
-    singles: { evs: '252 HP / 252 Def / 4 SpA', nature: 'Bold', moves: ['Scald', 'Psychic Noise', 'Calm Mind', 'Slack Off'] },
+    singles: { evs: '252 HP / 252 Def / 4 SpA', nature: 'Bold', moves: ['Scald', 'Body Press', 'Iron Defense', 'Slack Off'] },
     doubles: { evs: '252 HP / 4 Def / 252 SpA', nature: 'Quiet', moves: ['Scald', 'Psychic', 'Flamethrower', 'Trick Room'] },
   },
   'Raichu-Mega-X': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Wild Charge', 'Play Rough', 'Trailblaze', 'Knock Off'] },
-    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Fake Out', 'Wild Charge', 'Play Rough', 'Knock Off'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Volt Tackle', 'Drain Punch', 'Play Rough', 'Knock Off'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Fake Out', 'Volt Tackle', 'Drain Punch', 'Play Rough'] },
   },
   'Raichu-Mega-Y': {
     role: 'special',
@@ -74,13 +74,13 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Clefable-Mega': {
     role: 'bulky',
-    singles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Flamethrower', 'Calm Mind', 'Moonlight'] },
-    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Flamethrower', 'Follow Me', 'Moonlight'] },
+    singles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Air Slash', 'Calm Mind', 'Moonlight'] },
+    doubles: { evs: '252 HP / 252 SpA / 4 SpD', nature: 'Modest', moves: ['Moonblast', 'Air Slash', 'Follow Me', 'Moonlight'] },
   },
   'Garchomp-Mega': {
     role: 'physical',
     singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Earthquake', 'Scale Shot', 'Fire Fang', 'Swords Dance'] },
-    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Stomping Tantrum', 'Dragon Claw', 'Rock Slide', 'Swords Dance'] },
   },
   'Garchomp-Mega-Z': {
     role: 'special',
@@ -109,7 +109,7 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Excadrill-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Earthquake', 'Iron Head', 'Rock Slide', 'Swords Dance'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['High Horsepower', 'Iron Head', 'Rapid Spin', 'Swords Dance'] },
     doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['High Horsepower', 'Iron Head', 'Rock Slide', 'Swords Dance'] },
   },
   'Blaziken-Mega': {
@@ -119,8 +119,8 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Feraligatr-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Liquidation', 'Body Slam', 'Ice Punch', 'Dragon Dance'] },
-    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'Body Slam', 'Ice Punch', 'Dragon Dance'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Liquidation', 'Double-Edge', 'Aqua Jet', 'Dragon Dance'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'Double-Edge', 'Ice Punch', 'Dragon Dance'] },
   },
   'Hawlucha-Mega': {
     role: 'physical',
@@ -129,8 +129,8 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Greninja-Mega': {
     role: 'special',
-    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Hydro Pump', 'Dark Pulse', 'Ice Beam', 'Sludge Wave'] },
-    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Surf', 'Dark Pulse', 'Ice Beam', 'Taunt'] },
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Hydro Pump', 'Dark Pulse', 'Ice Beam', 'Flip Turn'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Scald', 'Dark Pulse', 'Ice Beam', 'Taunt'] },
   },
   'Charizard-Mega-X': {
     role: 'physical',
@@ -139,8 +139,8 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Charizard-Mega-Y': {
     role: 'special',
-    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Fire Blast', 'Solar Beam', 'Scorching Sands', 'Focus Blast'] },
-    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Heat Wave', 'Solar Beam', 'Scorching Sands', 'Will-O-Wisp'] },
+    singles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Fire Blast', 'Solar Beam', 'Air Slash', 'Roost'] },
+    doubles: { evs: '252 SpA / 4 SpD / 252 Spe', nature: 'Timid', moves: ['Heat Wave', 'Solar Beam', 'Air Slash', 'Scorching Sands'] },
   },
   'Venusaur-Mega': {
     role: 'bulky',
@@ -164,13 +164,13 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Skarmory-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Swords Dance', 'Roost'] },
-    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Tailwind', 'Swords Dance'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Drill Run', 'Swords Dance'] },
+    doubles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Jolly', moves: ['Brave Bird', 'Iron Head', 'Tailwind', 'Drill Run'] },
   },
   'Swampert-Mega': {
     role: 'physical',
-    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Liquidation', 'Earthquake', 'Ice Punch', 'Flip Turn'] },
-    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'Earthquake', 'Ice Punch', 'Rain Dance'] },
+    singles: { evs: '252 Atk / 4 SpD / 252 Spe', nature: 'Adamant', moves: ['Wave Crash', 'Earthquake', 'Ice Punch', 'Flip Turn'] },
+    doubles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Liquidation', 'High Horsepower', 'Wide Guard', 'Rain Dance'] },
   },
   'Chesnaught-Mega': {
     role: 'bulky',
@@ -179,7 +179,7 @@ export const MEGA_BUILD_OVERRIDES = {
   },
   'Scrafty-Mega': {
     role: 'bulky',
-    singles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Drain Punch', 'Knock Off', 'Iron Head', 'Bulk Up'] },
+    singles: { evs: '252 HP / 252 Atk / 4 SpD', nature: 'Adamant', moves: ['Drain Punch', 'Knock Off', 'Iron Head', 'Dragon Dance'] },
     doubles: { evs: '252 HP / 4 Atk / 252 SpD', nature: 'Careful', moves: ['Fake Out', 'Drain Punch', 'Knock Off', 'Snarl'] },
   },
   ...EXTRA_MEGA_BUILD_OVERRIDES,

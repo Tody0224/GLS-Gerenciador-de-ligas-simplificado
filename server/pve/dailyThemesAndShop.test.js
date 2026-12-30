@@ -411,7 +411,7 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
       { lineId: 'chikorita', stageIndex: 2, setIndex: 0, customItem: 'Meganiumite', forbidProtect: true },
       'doubles'
     );
-    expect(meganiumMegaBossDoubles.moves).toEqual(['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis']);
+    expect(meganiumMegaBossDoubles.moves).toEqual(['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Earth Power']);
 
     // Valida no Showdown TeamValidator (gen9customgame / gen9doublescustomgame)
     const valSingles = new TeamValidator('gen9customgame').validateTeam([
@@ -464,7 +464,7 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     );
     expect(starmieMegaSingles.nature).toBe('Jolly');
     expect(starmieMegaSingles.evs).toContain('252 Atk');
-    expect(starmieMegaSingles.moves).toEqual(['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin']);
+    expect(starmieMegaSingles.moves).toEqual(['Liquidation', 'Zen Headbutt', 'Flip Turn', 'Bulk Up']);
 
     const starmieMegaDoubles = getBuildForMember(
       { lineId: 'staryu', stageIndex: 1, setIndex: 0, customItem: 'Starminite', battlesWon: 4 },
@@ -472,7 +472,7 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     );
     expect(starmieMegaDoubles.nature).toBe('Jolly');
     expect(starmieMegaDoubles.evs).toContain('252 Atk');
-    expect(starmieMegaDoubles.moves).toEqual(['Waterfall', 'Psycho Cut', 'Flip Turn', 'Protect']);
+    expect(starmieMegaDoubles.moves).toEqual(['Liquidation', 'Zen Headbutt', 'Protect', 'Aqua Jet']);
 
     // Retirar a Mega Pedra restaura o build da forma normal; customMoves/customNature explícitos são preservados
     const starmieRestored = getBuildForMember(

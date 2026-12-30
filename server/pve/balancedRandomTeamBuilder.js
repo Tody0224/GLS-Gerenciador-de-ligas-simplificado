@@ -2086,6 +2086,116 @@ function getRoleQuotaForFormat(format) {
   return ['physical', 'special', 'bulky', 'support', 'physical', 'special'];
 }
 
+const WEATHER_DEPENDENT_ABILITIES = {
+  Chlorophyll: 'sun',
+  'Solar Power': 'sun',
+  'Leaf Guard': 'sun',
+  'Flower Gift': 'sun',
+  'Swift Swim': 'rain',
+  'Rain Dish': 'rain',
+  Hydration: 'rain',
+  'Sand Rush': 'sand',
+  'Sand Force': 'sand',
+  'Sand Veil': 'sand',
+  'Slush Rush': 'snow',
+  'Snow Cloak': 'snow',
+  'Ice Body': 'snow',
+};
+
+const WEATHER_SETTER_ABILITIES = {
+  Drought: 'sun',
+  'Orichalcum Pulse': 'sun',
+  Drizzle: 'rain',
+  'Primordial Sea': 'rain',
+  'Sand Stream': 'sand',
+  'Sand Spit': 'sand',
+  'Snow Warning': 'snow',
+};
+
+const DOUBLES_SPEED_CONTROL_MOVE_IDS = new Set([
+  'fakeout',
+  'tailwind',
+  'trickroom',
+  'icywind',
+  'electroweb',
+  'thunderwave',
+  'nuzzle',
+  'glare',
+  'scaryface',
+  'bulldoze',
+  'stringshot',
+  'rocktomb',
+  'mudshot',
+  'lowsweep',
+  'cottonspore',
+]);
+
+const DOUBLES_ONLY_ABILITIES_FOR_COHERENCE = new Set([
+  'Friend Guard',
+  'Telepathy',
+  'Healer',
+  'Symbiosis',
+  'Battery',
+  'Power Spot',
+  'Hospitality',
+  'Commander',
+  'Plus',
+  'Minus',
+  'Costar',
+]);
+
+function getEffectiveMegaAbility(megaFormSpecies) {
+  const sp = Dex.species.get(megaFormSpecies || '');
+  return sp?.exists ? sp.abilities?.['0'] || '' : '';
+}
+
+function getSafeMegaOptionsForEntry(entry, activeWeathers) {
+  const options = getMegaStoneOptionsForSpecies(entry.species);
+  return options.filter((opt) => {
+    const megaAb = getEffectiveMegaAbility(opt.megaFormSpecies);
+    const needed = WEATHER_DEPENDENT_ABILITIES[megaAb];
+    return !needed || activeWeathers.has(needed);
+  });
+}
+
+function getNonWeatherFallbackAbility(speciesName, format) {
+  const sp = Dex.species.get(speciesName || '');
+  if (!sp?.exists) return '';
+  const allAbs = Object.values(sp.abilities || {}).filter(Boolean);
+  const nonWeather = allAbs.filter((ab) => {
+    if (WEATHER_DEPENDENT_ABILITIES[ab]) return false;
+    if (format === 'singles' && DOUBLES_ONLY_ABILITIES_FOR_COHERENCE.has(ab)) return false;
+    return true;
+  });
+  return nonWeather[0] || '';
+}
+
+function hasSpeedControlInMoves(moves, allowTrickRoom = true) {
+  return (Array.isArray(moves) ? moves : []).some((mv) => {
+    const id = Dex.toID(mv);
+    if (!allowTrickRoom && id === 'trickroom') return false;
+    return DOUBLES_SPEED_CONTROL_MOVE_IDS.has(id);
+  });
+}
+
+function entryHasDoublesSpeedControlVariant(entry, allowTrickRoom = true) {
+  const variants = getMovesetVariantsForPoolEntry(entry, 'doubles');
+  return variants.some((v) => hasSpeedControlInMoves(v.moves, allowTrickRoom));
+}
+
+function entryCanAvoidOrphanWeather(entry, format, activeWeathers) {
+  const variants = getMovesetVariantsForPoolEntry(entry, format);
+  if (
+    variants.some((v) => {
+      const needed = WEATHER_DEPENDENT_ABILITIES[v.ability];
+      return !needed || activeWeathers.has(needed);
+    })
+  ) {
+    return true;
+  }
+  return Boolean(getNonWeatherFallbackAbility(entry.species, format));
+}
+
 function pickBalancedSingleTeam({
   pool,
   format,
@@ -2098,8 +2208,10 @@ function pickBalancedSingleTeam({
   const roleQuota = getRoleQuotaForFormat(format);
   const picked = [];
   const typeCounts = new Map();
+  const activeWeathers = new Set();
   let currentPower = 0;
   let hasMegaCandidate = false;
+  let hasDoublesSpeedControl = false;
 
   for (let slotIdx = 0; slotIdx < roleQuota.length; slotIdx++) {
     const desiredRole = roleQuota[slotIdx];
@@ -2107,11 +2219,37 @@ function pickBalancedSingleTeam({
     const idealSlotPower = (targetPowerSum - currentPower) / remainingSlots;
 
     const availableAll = pool.filter((p) => !excludedSpecies.has(getBaseSpeciesKey(p.species)));
+    const weatherSafeAll = availableAll.filter((p) =>
+      entryCanAvoidOrphanWeather(p, format, activeWeathers)
+    );
+    const baseAvailable = weatherSafeAll.length > 0 ? weatherSafeAll : availableAll;
+
     const needsMegaNow = guaranteeMega && !hasMegaCandidate && remainingSlots === 1;
-    const megaAvailable = needsMegaNow
-      ? availableAll.filter((p) => getMegaStoneOptionsForSpecies(p.species).length > 0)
-      : [];
-    const available = megaAvailable.length > 0 ? megaAvailable : availableAll;
+    const needsSpeedControlNow =
+      format === 'doubles' &&
+      !hasDoublesSpeedControl &&
+      (remainingSlots === 1 || (remainingSlots === 2 && guaranteeMega && !hasMegaCandidate));
+
+    let available = baseAvailable;
+    if (needsMegaNow && needsSpeedControlNow) {
+      const both = baseAvailable.filter(
+        (p) =>
+          getSafeMegaOptionsForEntry(p, activeWeathers).length > 0 &&
+          entryHasDoublesSpeedControlVariant(p, false)
+      );
+      if (both.length > 0) available = both;
+    }
+    if (available === baseAvailable && needsMegaNow) {
+      const megaAvailable = baseAvailable.filter(
+        (p) => getSafeMegaOptionsForEntry(p, activeWeathers).length > 0
+      );
+      if (megaAvailable.length > 0) available = megaAvailable;
+    } else if (available === baseAvailable && needsSpeedControlNow) {
+      const speedCtrlAvailable = baseAvailable.filter((p) =>
+        entryHasDoublesSpeedControlVariant(p, false)
+      );
+      if (speedCtrlAvailable.length > 0) available = speedCtrlAvailable;
+    }
 
     const roleMatches = available.filter((p) => p.role === desiredRole);
     const candidates = roleMatches.length > 0 ? roleMatches : available;
@@ -2139,8 +2277,15 @@ function pickBalancedSingleTeam({
     if (!bestCandidate) break;
 
     picked.push(bestCandidate);
-    if (getMegaStoneOptionsForSpecies(bestCandidate.species).length > 0) {
+    const candBaseBuild = format === 'doubles' ? bestCandidate.doubles : bestCandidate.singles;
+    if (WEATHER_SETTER_ABILITIES[candBaseBuild?.ability]) {
+      activeWeathers.add(WEATHER_SETTER_ABILITIES[candBaseBuild.ability]);
+    }
+    if (getSafeMegaOptionsForEntry(bestCandidate, activeWeathers).length > 0) {
       hasMegaCandidate = true;
+    }
+    if (format === 'doubles' && entryHasDoublesSpeedControlVariant(bestCandidate, false)) {
+      hasDoublesSpeedControl = true;
     }
     excludedSpecies.add(getBaseSpeciesKey(bestCandidate.species));
     currentPower += bestCandidate.power;
@@ -2149,45 +2294,254 @@ function pickBalancedSingleTeam({
     }
   }
 
+  // Primeiro escolhe os builds iniciais por variante aleatória
   const chosenRawBuilds = picked.map((entry) => {
     const variants = getMovesetVariantsForPoolEntry(entry, format);
-    return variants[Math.floor(rng() * variants.length)] || variants[0];
+    return { ...(variants[Math.floor(rng() * variants.length)] || variants[0]) };
   });
 
-  // Garante exatamente 1 Mega Pedra compatível no time quando guaranteeMega estiver ativo
+  // Coleta climas presentes via habilidades base
+  const teamWeathers = new Set();
+  for (const b of chosenRawBuilds) {
+    if (WEATHER_SETTER_ABILITIES[b?.ability]) {
+      teamWeathers.add(WEATHER_SETTER_ABILITIES[b.ability]);
+    }
+  }
+
+  // Garante exatamente 1 Mega Pedra compatível e coerente com o clima do time
   let megaHolderIdx = -1;
   let megaOption = null;
   if (guaranteeMega) {
-    const eligibleIndices = picked
-      .map((entry, idx) => (getMegaStoneOptionsForSpecies(entry.species).length > 0 ? idx : -1))
-      .filter((idx) => idx >= 0);
-    if (eligibleIndices.length > 0) {
-      megaHolderIdx = eligibleIndices[Math.floor(rng() * eligibleIndices.length)];
-      megaOption = pickBestMegaOptionForSpecies(picked[megaHolderIdx], rng);
+    const eligibleSafe = [];
+    for (let idx = 0; idx < picked.length; idx++) {
+      const safeOpts = getSafeMegaOptionsForEntry(picked[idx], teamWeathers);
+      if (safeOpts.length > 0) {
+        eligibleSafe.push({ idx, options: safeOpts });
+      }
+    }
+    if (eligibleSafe.length > 0) {
+      const chosen = eligibleSafe[Math.floor(rng() * eligibleSafe.length)];
+      megaHolderIdx = chosen.idx;
+      megaOption = chosen.options[Math.floor(rng() * chosen.options.length)] || chosen.options[0];
+    } else {
+      const eligibleFallback = picked
+        .map((entry, idx) => (getMegaStoneOptionsForSpecies(entry.species).length > 0 ? idx : -1))
+        .filter((idx) => idx >= 0);
+      if (eligibleFallback.length > 0) {
+        megaHolderIdx = eligibleFallback[Math.floor(rng() * eligibleFallback.length)];
+        megaOption = pickBestMegaOptionForSpecies(picked[megaHolderIdx], rng);
+      }
     }
   }
   const megaStoneName = megaOption?.stoneName || null;
+
+  // Inclui eventual setter climático da própria forma Mega escolhida (ex.: Charizard-Mega-Y, Tyranitar-Mega, Abomasnow-Mega, Froslass-Mega)
+  if (megaOption?.megaFormSpecies) {
+    const megaAb = getEffectiveMegaAbility(megaOption.megaFormSpecies);
+    if (WEATHER_SETTER_ABILITIES[megaAb]) {
+      teamWeathers.add(WEATHER_SETTER_ABILITIES[megaAb]);
+    }
+  }
+
+  // 1) Coerência de clima: remove habilidades dependentes de clima sem setter correspondente
+  for (let idx = 0; idx < picked.length; idx++) {
+    if (idx === megaHolderIdx) continue;
+    const entry = picked[idx];
+    const build = chosenRawBuilds[idx];
+    const needed = WEATHER_DEPENDENT_ABILITIES[build.ability];
+    if (needed && !teamWeathers.has(needed)) {
+      const fallbackAb = getNonWeatherFallbackAbility(entry.species, format);
+      if (fallbackAb) {
+        chosenRawBuilds[idx] = { ...build, ability: fallbackAb };
+      }
+    }
+  }
+
+  // Prepara builds efetivos (com override da forma Mega no portador da Mega Pedra)
+  const effectiveBuilds = picked.map((entry, idx) => {
+    const isMegaHolder = idx === megaHolderIdx && Boolean(megaOption);
+    const megaOverride = isMegaHolder
+      ? getMegaBuildOverrideForForm(megaOption.megaFormSpecies, format)
+      : null;
+    const baseRawBuild = chosenRawBuilds[idx];
+    return megaOverride
+      ? {
+          ...baseRawBuild,
+          evs: megaOverride.evs,
+          nature: megaOverride.nature,
+          moves: [...megaOverride.moves],
+          _role: megaOverride.role || entry.role || 'physical',
+        }
+      : {
+          ...baseRawBuild,
+          moves: [...baseRawBuild.moves],
+          _role: entry.role || 'physical',
+        };
+  });
+
+  // 2) Coerência de Trick Room: impede Trick Room em times rápidos demais ou sem lentos suficientes
+  let fastCount = 0;
+  let slowCount = 0;
+  for (let idx = 0; idx < picked.length; idx++) {
+    const isMegaHolder = idx === megaHolderIdx && Boolean(megaOption);
+    const effSp = Dex.species.get(
+      isMegaHolder ? megaOption.megaFormSpecies : picked[idx].species
+    );
+    const baseSpe = Number(effSp?.baseStats?.spe || 80);
+    if (baseSpe >= 85) fastCount += 1;
+    if (baseSpe <= 75) slowCount += 1;
+  }
+  const allowTrickRoomOnTeam = fastCount <= 3 && slowCount >= 2;
+
+  if (!allowTrickRoomOnTeam) {
+    for (let idx = 0; idx < picked.length; idx++) {
+      const build = effectiveBuilds[idx];
+      if (!build.moves.some((mv) => Dex.toID(mv) === 'trickroom')) continue;
+      const entry = picked[idx];
+      const isMegaHolder = idx === megaHolderIdx && Boolean(megaOption);
+      if (!isMegaHolder) {
+        const nonTrVariant = getMovesetVariantsForPoolEntry(entry, format).find(
+          (v) => !v.moves.some((mv) => Dex.toID(mv) === 'trickroom')
+        );
+        if (nonTrVariant) {
+          const safeAb =
+            WEATHER_DEPENDENT_ABILITIES[nonTrVariant.ability] &&
+            !teamWeathers.has(WEATHER_DEPENDENT_ABILITIES[nonTrVariant.ability])
+              ? getNonWeatherFallbackAbility(entry.species, format) || nonTrVariant.ability
+              : nonTrVariant.ability;
+          effectiveBuilds[idx] = {
+            ...nonTrVariant,
+            ability: safeAb,
+            moves: [...nonTrVariant.moves],
+            _role: entry.role || 'physical',
+          };
+          continue;
+        }
+      }
+      // Fallback cirúrgico: troca Trick Room por golpe legal e coerente do learnset
+      const legal = getLearnsetMoveIdsForSpecies(entry.species);
+      const usedMoveIds = new Set(build.moves.map((m) => Dex.toID(m)));
+      const fallbackPool =
+        format === 'doubles'
+          ? [
+              'Icy Wind',
+              'Tailwind',
+              'Thunder Wave',
+              'Helping Hand',
+              'Taunt',
+              'Encore',
+              'Dazzling Gleam',
+              'Psychic',
+              'Shadow Ball',
+              'Recover',
+              'Moonlight',
+              'Protect',
+            ]
+          : [
+              'Psychic',
+              'Shadow Ball',
+              'Dazzling Gleam',
+              'Focus Blast',
+              'Recover',
+              'Calm Mind',
+              'Taunt',
+              'Thunder Wave',
+              'Will-O-Wisp',
+              'Knock Off',
+            ];
+      const replacement = fallbackPool.find(
+        (mv) => legal.has(Dex.toID(mv)) && !usedMoveIds.has(Dex.toID(mv))
+      );
+      if (replacement) {
+        effectiveBuilds[idx] = {
+          ...build,
+          moves: build.moves.map((mv) => (Dex.toID(mv) === 'trickroom' ? replacement : mv)),
+        };
+      }
+    }
+  }
+
+  // 3) Controle de velocidade garantido em Doubles (mantendo aleatoriedade entre espécies)
+  if (
+    format === 'doubles' &&
+    !effectiveBuilds.some((b) => hasSpeedControlInMoves(b.moves, allowTrickRoomOnTeam))
+  ) {
+    let injected = false;
+    const candidateIndices = shuffleWithRng(
+      picked.map((_, i) => i),
+      rng
+    );
+    // Primeiro tenta ativar uma variante natural de controle de velocidade de algum membro
+    for (const idx of candidateIndices) {
+      if (idx === megaHolderIdx) continue;
+      const entry = picked[idx];
+      const speedVar = getMovesetVariantsForPoolEntry(entry, 'doubles').find((v) =>
+        hasSpeedControlInMoves(v.moves, allowTrickRoomOnTeam)
+      );
+      if (speedVar) {
+        const safeAb =
+          WEATHER_DEPENDENT_ABILITIES[speedVar.ability] &&
+          !teamWeathers.has(WEATHER_DEPENDENT_ABILITIES[speedVar.ability])
+            ? getNonWeatherFallbackAbility(entry.species, format) || speedVar.ability
+            : speedVar.ability;
+        effectiveBuilds[idx] = {
+          ...speedVar,
+          ability: safeAb,
+          moves: [...speedVar.moves],
+          _role: entry.role || 'physical',
+        };
+        injected = true;
+        break;
+      }
+    }
+    // Fallback: injeta golpe legal de controle de velocidade em um membro aleatório compatível
+    if (!injected) {
+      const speedCtrlMoves = [
+        'Icy Wind',
+        'Tailwind',
+        'Fake Out',
+        'Electroweb',
+        'Thunder Wave',
+        'Nuzzle',
+        'Glare',
+        'Scary Face',
+        'Rock Tomb',
+        'Low Sweep',
+        'Mud Shot',
+      ];
+      for (const idx of candidateIndices) {
+        const entry = picked[idx];
+        const build = effectiveBuilds[idx];
+        const legal = getLearnsetMoveIdsForSpecies(entry.species);
+        const usedIds = new Set(build.moves.map((m) => Dex.toID(m)));
+        const mvChoice = speedCtrlMoves.find((mv) => {
+          const id = Dex.toID(mv);
+          if (!legal.has(id) || usedIds.has(id)) return false;
+          // Não coloca golpe de Status se item travado for Assault Vest (ainda será escolhido depois, mas evita conflito)
+          return true;
+        });
+        if (mvChoice) {
+          const nextMoves = [...build.moves];
+          const replacePos = nextMoves.findIndex((m) => Dex.toID(m) !== 'protect');
+          nextMoves[replacePos >= 0 ? Math.min(nextMoves.length - 1, Math.max(2, replacePos)) : 3] =
+            mvChoice;
+          effectiveBuilds[idx] = { ...build, moves: nextMoves };
+          injected = true;
+          break;
+        }
+      }
+    }
+  }
 
   const usedItems = new Set();
   if (megaStoneName) {
     usedItems.add(Dex.toID(megaStoneName));
   }
 
-  const blocks = picked.map((entry, idx) => {
+  const finalizedMembers = picked.map((entry, idx) => {
     const isMegaHolder = idx === megaHolderIdx && Boolean(megaOption);
-    const megaOverride = isMegaHolder
-      ? getMegaBuildOverrideForForm(megaOption.megaFormSpecies, format)
-      : null;
-    const baseRawBuild = chosenRawBuilds[idx];
-    const effectiveBuild = megaOverride
-      ? {
-          ...baseRawBuild,
-          evs: megaOverride.evs,
-          nature: megaOverride.nature,
-          moves: megaOverride.moves,
-        }
-      : baseRawBuild;
-    const effectiveRole = megaOverride?.role || entry.role || 'physical';
+    const effectiveBuild = effectiveBuilds[idx];
+    const effectiveRole = effectiveBuild._role || entry.role || 'physical';
     const chosenItem = isMegaHolder
       ? megaStoneName
       : pickUniqueItemForBuild(entry, effectiveBuild, usedItems);
@@ -2206,8 +2560,65 @@ function pickBalancedSingleTeam({
         forbidProtect,
       }),
     };
-    return formatEntryToPokePasteBlock(entry, format, chosenItem, chosenBuild);
+    return { entry, chosenItem, chosenBuild };
   });
+
+  // Garantia final pós-Protect: nenhum time de Doubles sai sem controle de velocidade
+  if (
+    format === 'doubles' &&
+    !finalizedMembers.some((m) => hasSpeedControlInMoves(m.chosenBuild.moves, allowTrickRoomOnTeam))
+  ) {
+    const speedCtrlMoves = [
+      'Icy Wind',
+      'Fake Out',
+      'Electroweb',
+      'Tailwind',
+      'Thunder Wave',
+      'Nuzzle',
+      'Glare',
+      'Rock Tomb',
+      'Low Sweep',
+      'Mud Shot',
+      'Scary Face',
+    ];
+    const order = shuffleWithRng(
+      finalizedMembers.map((_, i) => i),
+      rng
+    );
+    for (const idx of order) {
+      const { entry, chosenItem, chosenBuild } = finalizedMembers[idx];
+      const legal = getLearnsetMoveIdsForSpecies(entry.species);
+      const usedIds = new Set(chosenBuild.moves.map((m) => Dex.toID(m)));
+      const isAssaultVest = Dex.toID(chosenItem) === 'assaultvest';
+      const mvChoice = speedCtrlMoves.find((mv) => {
+        const mvObj = Dex.moves.get(mv);
+        if (!mvObj?.exists || !legal.has(mvObj.id) || usedIds.has(mvObj.id)) return false;
+        if (isAssaultVest && mvObj.category === 'Status') return false;
+        return true;
+      });
+      if (mvChoice) {
+        const nextMoves = [...chosenBuild.moves];
+        let replacePos = -1;
+        for (let i = nextMoves.length - 1; i >= 0; i--) {
+          if (Dex.toID(nextMoves[i]) !== 'protect') {
+            replacePos = i;
+            break;
+          }
+        }
+        nextMoves[replacePos >= 0 ? replacePos : 2] = mvChoice;
+        finalizedMembers[idx] = {
+          entry,
+          chosenItem,
+          chosenBuild: { ...chosenBuild, moves: nextMoves },
+        };
+        break;
+      }
+    }
+  }
+
+  const blocks = finalizedMembers.map(({ entry, chosenItem, chosenBuild }) =>
+    formatEntryToPokePasteBlock(entry, format, chosenItem, chosenBuild)
+  );
 
   return {
     entries: picked,

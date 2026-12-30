@@ -55,8 +55,8 @@ function makeEntry({
 export const EXTRA_MEGA_BUILD_OVERRIDES = {
   'Abomasnow-Mega': {
     role: 'bulky',
-    singles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Blizzard', 'Giga Drain', 'Earth Power', 'Ice Shard'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Blizzard', 'Energy Ball', 'Earth Power', 'Ice Shard'] },
+    singles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Blizzard', 'Giga Drain', 'Earth Power', 'Aurora Veil'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Blizzard', 'Energy Ball', 'Aurora Veil', 'Ice Shard'] },
   },
   'Absol-Mega': {
     role: 'physical',
@@ -66,16 +66,16 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   'Absol-Mega-Z': {
     role: 'physical',
     singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Knock Off', 'Shadow Claw', 'Close Combat', 'Swords Dance'] },
-    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Knock Off', 'Shadow Claw', 'Sucker Punch', 'Close Combat'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Knock Off', 'Shadow Claw', 'Shadow Sneak', 'Close Combat'] },
   },
   'Aerodactyl-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Stone Edge', 'Dual Wingbeat', 'Earthquake', 'Stealth Rock'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Stone Edge', 'Dual Wingbeat', 'Earthquake', 'Dragon Dance'] },
     doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Rock Slide', 'Dual Wingbeat', 'Iron Head', 'Tailwind'] },
   },
   'Aggron-Mega': {
     role: 'bulky',
-    singles: { evs: EV_DEF, nature: 'Impish', moves: ['Heavy Slam', 'Body Press', 'Earthquake', 'Stealth Rock'] },
+    singles: { evs: EV_DEF, nature: 'Impish', moves: ['Heavy Slam', 'Body Press', 'Iron Defense', 'Stealth Rock'] },
     doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Heavy Slam', 'Body Press', 'Rock Slide', 'Thunder Wave'] },
   },
   'Alakazam-Mega': {
@@ -85,7 +85,7 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Altaria-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Body Slam', 'Earthquake', 'Dragon Dance', 'Roost'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Double-Edge', 'Earthquake', 'Dragon Dance', 'Roost'] },
     doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Hyper Voice', 'Draco Meteor', 'Flamethrower', 'Tailwind'] },
   },
   'Ampharos-Mega': {
@@ -100,13 +100,13 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Banette-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Shadow Sneak', 'Knock Off', 'Will-O-Wisp'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Shadow Sneak', 'Will-O-Wisp', 'Taunt'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Shadow Sneak', 'Will-O-Wisp', 'Encore'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Shadow Sneak', 'Will-O-Wisp', 'Encore'] },
   },
   'Barbaracle-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Shell Smash', 'Liquidation', 'Stone Edge', 'Cross Chop'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Rock Slide', 'Liquidation', 'Cross Chop', 'Razor Shell'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Shell Smash', 'Close Combat', 'Liquidation', 'Stone Edge'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Close Combat', 'Liquidation', 'Rock Slide', 'Shell Smash'] },
   },
   'Beedrill-Mega': {
     role: 'physical',
@@ -115,8 +115,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Blastoise-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Shell Smash', 'Surf', 'Dark Pulse', 'Aura Sphere'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Fake Out', 'Water Pulse', 'Dark Pulse', 'Aura Sphere'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Shell Smash', 'Water Pulse', 'Dark Pulse', 'Aura Sphere'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Fake Out', 'Water Spout', 'Dark Pulse', 'Aura Sphere'] },
   },
   'Camerupt-Mega': {
     role: 'special',
@@ -125,13 +125,13 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Chimecho-Mega': {
     role: 'bulky',
-    singles: { evs: EV_DEF, nature: 'Bold', moves: ['Psychic', 'Dazzling Gleam', 'Calm Mind', 'Recover'] },
-    doubles: { evs: EV_DEF, nature: 'Bold', moves: ['Psychic', 'Dazzling Gleam', 'Helping Hand', 'Recover'] },
+    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Psychic', 'Flash Cannon', 'Boomburst', 'Recover'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Psychic', 'Flash Cannon', 'Dazzling Gleam', 'Recover'] },
   },
   'Crabominable-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Ice Hammer', 'Close Combat', 'Drain Punch', 'Earthquake'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Brave', moves: ['Ice Hammer', 'Close Combat', 'Drain Punch', 'Rock Slide'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Ice Hammer', 'Drain Punch', 'Mach Punch', 'Bulk Up'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Brave', moves: ['Ice Hammer', 'Close Combat', 'Mach Punch', 'Wide Guard'] },
   },
   'Darkrai-Mega': {
     role: 'special',
@@ -141,17 +141,17 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   'Diancie-Mega': {
     role: 'special',
     singles: { evs: EV_SPEC_FAST, nature: 'Naive', moves: ['Diamond Storm', 'Moonblast', 'Earth Power', 'Stealth Rock'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Diamond Storm', 'Moonblast', 'Earth Power', 'Encore'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Naive', moves: ['Diamond Storm', 'Dazzling Gleam', 'Earth Power', 'Encore'] },
   },
   'Drampa-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Hyper Voice', 'Draco Meteor', 'Flamethrower', 'Roost'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Hyper Voice', 'Dragon Pulse', 'Heat Wave', 'Thunderbolt'] },
+    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Hyper Voice', 'Draco Meteor', 'Earth Power', 'Roost'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Quiet', moves: ['Hyper Voice', 'Dragon Pulse', 'Heat Wave', 'Earth Power'] },
   },
   'Eelektross-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Wild Charge', 'Drain Punch', 'Knock Off', 'U-turn'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Wild Charge', 'Drain Punch', 'Knock Off', 'Coil'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Supercell Slam', 'Drain Punch', 'Knock Off', 'Coil'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Wild Charge', 'Drain Punch', 'Knock Off', 'Psychic Fangs'] },
   },
   'Emboar-Mega': {
     role: 'physical',
@@ -165,33 +165,33 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Floette-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Moonblast', 'Energy Ball', 'Psychic', 'Calm Mind'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Light of Ruin', 'Moonblast', 'Psychic', 'Calm Mind'] },
     doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Moonblast', 'Dazzling Gleam', 'Psychic', 'Pollen Puff'] },
   },
   'Froslass-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Blizzard', 'Shadow Ball', 'Spikes', 'Taunt'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Blizzard', 'Shadow Ball', 'Icy Wind', 'Will-O-Wisp'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Blizzard', 'Shadow Ball', 'Nasty Plot', 'Aurora Veil'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Blizzard', 'Shadow Ball', 'Icy Wind', 'Aurora Veil'] },
   },
   'Glalie-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Body Slam', 'Freeze-Dry', 'Earthquake', 'Spikes'] },
-    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Body Slam', 'Freeze-Dry', 'Earthquake', 'Icy Wind'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Naive', moves: ['Double-Edge', 'Freeze-Dry', 'Earthquake', 'Spikes'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Naive', moves: ['Double-Edge', 'Freeze-Dry', 'Icy Wind', 'Ice Shard'] },
   },
   'Golisopod-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Iron Head', 'Liquidation', 'Close Combat'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Iron Head', 'Leech Life', 'Close Combat'] },
     doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Iron Head', 'Liquidation', 'Wide Guard'] },
   },
   'Golurk-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Earthquake', 'Dynamic Punch', 'Ice Punch'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'High Horsepower', 'Dynamic Punch', 'Ice Punch'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'Headlong Rush', 'Close Combat', 'Ice Punch'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Poltergeist', 'High Horsepower', 'Close Combat', 'Ice Punch'] },
   },
   'Gyarados-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Crunch', 'Earthquake', 'Dragon Dance'] },
-    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Crunch', 'Ice Fang', 'Dragon Dance'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Crunch', 'Power Whip', 'Dragon Dance'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Crunch', 'Power Whip', 'Dragon Dance'] },
   },
   'Heatran-Mega': {
     role: 'special',
@@ -200,8 +200,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Houndoom-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Fire Blast', 'Dark Pulse', 'Sludge Bomb', 'Nasty Plot'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Heat Wave', 'Dark Pulse', 'Snarl', 'Will-O-Wisp'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Fire Blast', 'Dark Pulse', 'Scorching Sands', 'Nasty Plot'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Heat Wave', 'Dark Pulse', 'Scorching Sands', 'Snarl'] },
   },
   'Kangaskhan-Mega': {
     role: 'physical',
@@ -211,7 +211,7 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   'Latias-Mega': {
     role: 'special',
     singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Mist Ball', 'Draco Meteor', 'Calm Mind', 'Recover'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Mist Ball', 'Icy Wind', 'Tailwind', 'Recover'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Mist Ball', 'Dragon Pulse', 'Tailwind', 'Recover'] },
   },
   'Latios-Mega': {
     role: 'special',
@@ -235,8 +235,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Malamar-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Careful', moves: ['Superpower', 'Knock Off', 'Psycho Cut', 'Night Slash'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Superpower', 'Knock Off', 'Trick Room', 'Rock Slide'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Careful', moves: ['Superpower', 'Knock Off', 'Zen Headbutt', 'Night Slash'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Superpower', 'Knock Off', 'Zen Headbutt', 'Trick Room'] },
   },
   'Manectric-Mega': {
     role: 'special',
@@ -256,7 +256,7 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   'Meganium-Mega': {
     role: 'special',
     singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Earth Power'] },
   },
   'Meowstic-M-Mega': {
     role: 'special',
@@ -290,8 +290,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Pyroar-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Fire Blast', 'Hyper Voice', 'Dark Pulse', 'Will-O-Wisp'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Heat Wave', 'Hyper Voice', 'Snarl', 'Will-O-Wisp'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Fire Blast', 'Hyper Voice', 'Scorching Sands', 'Will-O-Wisp'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Heat Wave', 'Hyper Voice', 'Scorching Sands', 'Snarl'] },
   },
   'Salamence-Mega': {
     role: 'physical',
@@ -300,18 +300,18 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Sceptile-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Leaf Storm', 'Dragon Pulse', 'Focus Blast', 'Giga Drain'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Leaf Storm', 'Dragon Pulse', 'Vacuum Wave', 'Energy Ball'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Leaf Storm', 'Dragon Pulse', 'Earth Power', 'Giga Drain'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Leaf Storm', 'Dragon Pulse', 'Earth Power', 'Energy Ball'] },
   },
   'Scolipede-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Megahorn', 'Poison Jab', 'Earthquake', 'Swords Dance'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Megahorn', 'Poison Jab', 'Stomping Tantrum', 'Iron Defense'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Leech Life', 'Gunk Shot', 'Earthquake', 'Swords Dance'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['Leech Life', 'Poison Jab', 'Stomping Tantrum', 'Swords Dance'] },
   },
   'Scovillain-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Flamethrower', 'Giga Drain', 'Overheat', 'Leaf Storm'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Flamethrower', 'Energy Ball', 'Overheat', 'Will-O-Wisp'] },
+    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Flamethrower', 'Giga Drain', 'Leech Seed', 'Overheat'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Flamethrower', 'Energy Ball', 'Rage Powder', 'Leech Seed'] },
   },
   'Sharpedo-Mega': {
     role: 'physical',
@@ -320,13 +320,13 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Starmie-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin'] },
-    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Liquidation', 'Zen Headbutt', 'Flip Turn', 'Bulk Up'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Liquidation', 'Zen Headbutt', 'Ice Spinner', 'Aqua Jet'] },
   },
   'Steelix-Mega': {
     role: 'bulky',
     singles: { evs: EV_PHYS_BULKY, nature: 'Impish', moves: ['Heavy Slam', 'Earthquake', 'Body Press', 'Stealth Rock'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Brave', moves: ['Heavy Slam', 'High Horsepower', 'Rock Slide', 'Body Press'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Brave', moves: ['Heavy Slam', 'High Horsepower', 'Body Press', 'Wide Guard'] },
   },
   'Tatsugiri-Curly-Mega': {
     role: 'special',
@@ -350,13 +350,13 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Zeraora-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Wild Charge', 'Close Combat', 'Knock Off', 'Volt Switch'] },
-    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Fake Out', 'Wild Charge', 'Close Combat', 'Knock Off'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Plasma Fists', 'Close Combat', 'Knock Off', 'Volt Switch'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Fake Out', 'Plasma Fists', 'Close Combat', 'Knock Off'] },
   },
   'Zygarde-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Draco Meteor', 'Earth Power', 'Focus Blast', 'Sludge Wave'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Dragon Pulse', 'Earth Power', 'Scorching Sands', 'Hyper Voice'] },
+    singles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Core Enforcer', 'Earth Power', 'Focus Blast', 'Sludge Wave'] },
+    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Core Enforcer', 'Earth Power', 'Scorching Sands', 'Glare'] },
   },
 };
 
