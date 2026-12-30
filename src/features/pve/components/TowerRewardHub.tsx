@@ -481,9 +481,14 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const itemShopRerollCost = shop?.itemShopRerollCost ?? (freeShopRerolls > 0 ? 0 : 20);
   const specialShopRerollCost = shop?.specialShopRerollCost ?? (freeShopRerolls > 0 ? 0 : 30);
   const canRerollItemShop =
-    !mutatingRun && !rerollsBlockedByEvent && (freeShopRerolls > 0 || coins >= itemShopRerollCost);
+    !mutatingRun &&
+    !isItemShopBlocked &&
+    !rerollsBlockedByEvent &&
+    (freeShopRerolls > 0 || coins >= itemShopRerollCost);
   const canRerollSpecialShop =
     !mutatingRun &&
+    Boolean(megaEvent) &&
+    !isItemShopBlocked &&
     !rerollsBlockedByEvent &&
     (freeShopRerolls > 0 || coins >= specialShopRerollCost);
   const freeRecruitRerolls = mods?.freeRecruitRerollsRemaining ?? 0;
@@ -1339,13 +1344,19 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                         }`}
                       >
                         <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {rerollsBlockedByEvent
-                            ? 'Rolar bloqueado'
-                            : freeShopRerolls > 0
-                              ? `Rolar (Grátis · ${freeShopRerolls})`
-                              : `Rolar (${specialShopRerollCost}m)`}
-                        </span>
+                        {rerollsBlockedByEvent ? (
+                          <span>Rolar bloqueado</span>
+                        ) : freeShopRerolls > 0 ? (
+                          <span>Rolar (Grátis · {freeShopRerolls})</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>Rolar</span>
+                            <span className="inline-flex items-center gap-0.5 text-amber-300">
+                              <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{specialShopRerollCost}</span>
+                            </span>
+                          </span>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -2087,13 +2098,19 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                             }`}
                           >
                             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {rerollsBlockedByEvent
-                                ? 'Rolar bloqueado'
-                                : freeShopRerolls > 0
-                                  ? `Rolar (Grátis · ${freeShopRerolls})`
-                                  : `Rolar (${itemShopRerollCost}m)`}
-                            </span>
+                            {rerollsBlockedByEvent ? (
+                              <span>Rolar bloqueado</span>
+                            ) : freeShopRerolls > 0 ? (
+                              <span>Rolar (Grátis · {freeShopRerolls})</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span>Rolar</span>
+                                <span className="inline-flex items-center gap-0.5 text-amber-300">
+                                  <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{itemShopRerollCost}</span>
+                                </span>
+                              </span>
+                            )}
                           </button>
                           <button
                             type="button"

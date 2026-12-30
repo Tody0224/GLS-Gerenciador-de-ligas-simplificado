@@ -2475,22 +2475,6 @@ export class PvEManager {
       if (!currentMega?.active) {
         throw new Error('A Loja Especial não está aberta neste andar.');
       }
-    } else {
-      const bonusShopDivision = this.resolveBonusShopDivision(
-        run,
-        run.chosenShopDivision || null,
-        mods.itemShopBlocked
-      );
-      const itemsOpenViaFreeRoute =
-        run.chosenShopDivision === 'items' && !run.routeFreeRewardClaimed;
-      const itemsOpenViaBonus = bonusShopDivision === 'items';
-      if (!itemsOpenViaFreeRoute && !itemsOpenViaBonus) {
-        throw new Error(
-          run.chosenShopDivision || bonusShopDivision
-            ? 'A Loja de Itens não está aberta neste andar. Outra loja será sorteada após a próxima vitória.'
-            : 'Escolha primeiro a Loja de Itens antes de atualizar a vitrine.'
-        );
-      }
     }
 
     const todayDateKey = getTodayDateKey();

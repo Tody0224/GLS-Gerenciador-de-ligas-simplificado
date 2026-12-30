@@ -700,6 +700,69 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     );
   });
 
+  it('roll da Loja de Itens funciona de forma independente mesmo com Loja Especial fechada e sem divisão de itens', async () => {
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, structuredClone(profile));
+      },
+    };
+    const manager = new PvEManager({
+      showdownLocalServer: createShowdownLocalServer({}),
+      storage,
+    });
+
+    const userId = 'u-items-independent';
+    profiles.set(userId, {
+      userId,
+      towerRun: {
+        runId: 'items-independent-run',
+        dateKey: '2026-12-30',
+        towerMode: 'classic',
+        format: 'singles',
+        phase: 'reward_draft',
+        currentFloor: 2,
+        floorsCleared: 1,
+        coins: 100,
+        party: [{ lineId: 'charmander', stageIndex: 0, setIndex: 0, battlesWon: 1 }],
+        itemInventory: [],
+        chosenShopDivision: 'moves',
+        routeFreeRewardClaimed: true,
+        bonusShopDivision: 'abilities',
+        forceMegaEvent: false,
+        megaEventStock: null,
+        itemShopStock: null,
+        activeAugments: [],
+        augmentRuntime: {},
+        eventDebuffs: [],
+        bonusShopRerolls: 0,
+      },
+      savedTowerRuns: [],
+    });
+
+    const before = manager.serializeTowerRun(profiles.get(userId).towerRun, '2026-12-30');
+    expect(before.shop.megaEvent?.active).toBe(false);
+    const beforeItems = before.shop.items.map((i) => i.name).join(',');
+
+    // Roll da Loja de Itens funciona mesmo com Loja Especial fechada e divisão em 'moves'/'abilities'
+    const afterItemsRoll = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    expect(afterItemsRoll.ok).toBe(true);
+    expect(afterItemsRoll.towerRun.coins).toBe(80);
+    expect(afterItemsRoll.towerRun.shop.itemShopRerollsUsed).toBe(1);
+    expect(afterItemsRoll.towerRun.shop.itemShopRerollCost).toBe(35);
+    expect(afterItemsRoll.towerRun.shop.megaEvent?.active).toBe(false);
+    expect(afterItemsRoll.towerRun.shop.specialShopRerollsUsed).toBe(0);
+    expect(afterItemsRoll.towerRun.shop.items.map((i) => i.name).join(',')).not.toBe(beforeItems);
+
+    // Roll da Loja Especial continua bloqueado quando fechada
+    await expect(manager.rerollTowerShopStock({ userId, target: 'special' })).rejects.toThrow(
+      /Loja Especial não está aberta/i
+    );
+  });
+
   it('Andares sem batalha (Oficina de Campo e Evento Misterioso) concedem rolls grátis acumuláveis sem inflar custo pago', async () => {
     const workshopPreview = getTowerWorkshopRewardPreview(3, 'items');
     expect(workshopPreview.bonusShopRerolls).toBe(1);
