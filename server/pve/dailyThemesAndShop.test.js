@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import showdownPkg from 'pokemon-showdown';
-import { getDailyChallengeForDate, resolveDailyTheme } from './pveCatalog.js';
+import { getDailyChallengeForDate, isNeutralMonoTypeMatchup, resolveDailyTheme } from './pveCatalog.js';
 import {
   auditPvESetCoherence,
   DOUBLES_ONLY_ABILITIES,
@@ -192,9 +192,19 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     expect(garchompDoublesDojo.some((m) => SINGLES_HAZARD_MOVES.has(Dex.toID(m.name)))).toBe(false);
   });
 
-  it('Desafio Diário gera temas determinísticos (Little Cup, Regional, Mono Type) com times 100% coerentes', () => {
+  it('Desafio Diário gera temas determinísticos (Little Cup, Regional, Mono Type neutro) com times 100% coerentes', () => {
+    // Regras de neutralidade de Mono Type
+    expect(isNeutralMonoTypeMatchup('Fire', 'Fire')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Grass', 'Fire')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Fire', 'Grass')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Water', 'Fire')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Normal', 'Ghost')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Fire', 'Fairy')).toBe(false);
+    expect(isNeutralMonoTypeMatchup('Grass', 'Psychic')).toBe(true);
+    expect(isNeutralMonoTypeMatchup('Fire', 'Electric')).toBe(true);
+
     const seenCategories = new Set();
-    for (let d = 0; d < 28; d++) {
+    for (let d = 0; d < 42; d++) {
       const dateKey = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10);
       for (const fmt of ['singles', 'doubles']) {
         const theme = resolveDailyTheme(dateKey, fmt);
@@ -202,7 +212,23 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
         expect(ch.themeId ?? null).toBe(theme ? theme.id : null);
         if (!theme) continue;
         seenCategories.add(theme.id.split('-')[0]);
-        for (const paste of [ch.opponentTeamPaste, ...ch.rentalOptions.map((o) => o.pokePasteText)]) {
+        if (theme.id.startsWith('mono-')) {
+          expect(theme.playerType).toBeTruthy();
+          expect(theme.opponentType).toBeTruthy();
+          expect(theme.playerType).not.toBe(theme.opponentType);
+          expect(
+            isNeutralMonoTypeMatchup(theme.playerType, theme.opponentType),
+            `${dateKey} ${fmt}: ${theme.playerType} vs ${theme.opponentType}`
+          ).toBe(true);
+        }
+        const pastes = [
+          { paste: ch.opponentTeamPaste, expectedMonoType: theme.opponentType || null },
+          ...ch.rentalOptions.map((o) => ({
+            paste: o.pokePasteText,
+            expectedMonoType: theme.playerType || null,
+          })),
+        ];
+        for (const { paste, expectedMonoType } of pastes) {
           const team = Teams.import(paste) || [];
           expect(team.length).toBeGreaterThan(0);
           for (const mon of team) {
@@ -211,9 +237,8 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
               expect(sp.prevo, `${mon.species} em Little Cup`).toBeFalsy();
               expect(sp.evos?.length, `${mon.species} em Little Cup`).toBeGreaterThan(0);
             }
-            if (theme.id.startsWith('mono-')) {
-              const t = theme.id.slice(5);
-              expect(sp.types.map((x) => x.toLowerCase()), mon.species).toContain(t);
+            if (expectedMonoType) {
+              expect(sp.types, `${mon.species} deve ser ${expectedMonoType}`).toContain(expectedMonoType);
             }
             const issues = auditPvESetCoherence({
               species: mon.species,

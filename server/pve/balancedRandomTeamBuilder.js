@@ -2308,6 +2308,8 @@ export function generateDailyBalancedMatchup({
   rentalCount = 3,
   powerTarget = 12,
   poolOverride = null,
+  opponentPoolOverride = null,
+  playerPoolOverride = null,
   guaranteeMega = true,
 }) {
   const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
@@ -2320,11 +2322,19 @@ export function generateDailyBalancedMatchup({
         : hashSeedString(`${playerSeedKey}:${normalizedFormat}`)
       : seed;
   const baseRng = createSeededRng(seed);
-  const basePool =
+  const sharedPool =
     Array.isArray(poolOverride) && poolOverride.length >= 14 ? poolOverride : BALANCED_POKEMON_POOL;
-  const nonLegendaryPlayerPool = basePool.filter((e) => !isLegendarySpecies(e.species));
-  const playerPool = nonLegendaryPlayerPool.length >= 12 ? nonLegendaryPlayerPool : basePool;
-  const shuffledPool = shuffleWithRng(basePool, baseRng);
+  const opponentBasePool =
+    Array.isArray(opponentPoolOverride) && opponentPoolOverride.length >= 14
+      ? opponentPoolOverride
+      : sharedPool;
+  const playerBasePool =
+    Array.isArray(playerPoolOverride) && playerPoolOverride.length >= 14
+      ? playerPoolOverride
+      : sharedPool;
+  const nonLegendaryPlayerPool = playerBasePool.filter((e) => !isLegendarySpecies(e.species));
+  const playerPool = nonLegendaryPlayerPool.length >= 12 ? nonLegendaryPlayerPool : playerBasePool;
+  const shuffledPool = shuffleWithRng(opponentBasePool, baseRng);
 
   const opponentExcluded = new Set();
   const opponentTeam = pickBalancedSingleTeam({

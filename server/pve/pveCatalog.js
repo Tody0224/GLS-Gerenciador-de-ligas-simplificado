@@ -593,7 +593,23 @@ const DAILY_THEME_TYPES = [
   ['Psychic', 'Psíquico'], ['Dark', 'Sombrio'], ['Fairy', 'Fada'], ['Steel', 'Aço'],
   ['Dragon', 'Dragão'], ['Fighting', 'Lutador'], ['Flying', 'Voador'], ['Ground', 'Terra'],
   ['Ghost', 'Fantasma'], ['Normal', 'Normal'], ['Poison', 'Veneno'], ['Bug', 'Inseto'],
+  ['Ice', 'Gelo'], ['Rock', 'Pedra'],
 ];
+
+/**
+ * Verifica se dois tipos formam um confronto Mono Type 100% neutro e justo:
+ * - Nunca o mesmo tipo contra ele mesmo;
+ * - Sem super efetividade (2x), resistência (0.5x) ou imunidade (0x) em nenhum dos sentidos.
+ */
+export function isNeutralMonoTypeMatchup(typeA, typeB) {
+  if (!typeA || !typeB || typeA === typeB) return false;
+  const infoA = Dex.types.get(typeA);
+  const infoB = Dex.types.get(typeB);
+  if (!infoA?.exists || !infoB?.exists) return false;
+  const bTakesA = infoB.damageTaken?.[typeA] ?? 0;
+  const aTakesB = infoA.damageTaken?.[typeB] ?? 0;
+  return bTakesA === 0 && aTakesB === 0;
+}
 
 let littleCupPoolCache = null;
 function getLittleCupPool() {
@@ -634,16 +650,39 @@ export function resolveDailyTheme(dateKey, format) {
     }
   }
   if (slot === 2 || slot === 5) {
-    const [typeEn, typePt] =
-      DAILY_THEME_TYPES[(((rot * 2 + slot) % DAILY_THEME_TYPES.length) + DAILY_THEME_TYPES.length) % DAILY_THEME_TYPES.length];
-    const pool = BALANCED_POKEMON_POOL.filter((e) => Dex.species.get(e.species).types.includes(typeEn));
-    if (pool.length >= 14) {
+    const oppIdx =
+      (((rot * 2 + slot) % DAILY_THEME_TYPES.length) + DAILY_THEME_TYPES.length) %
+      DAILY_THEME_TYPES.length;
+    const [oppTypeEn, oppTypePt] = DAILY_THEME_TYPES[oppIdx];
+    const opponentPool = BALANCED_POKEMON_POOL.filter((e) =>
+      Dex.species.get(e.species).types.includes(oppTypeEn)
+    );
+    const neutralPlayerCandidates = DAILY_THEME_TYPES.filter(([candEn]) => {
+      if (!isNeutralMonoTypeMatchup(candEn, oppTypeEn)) return false;
+      const candPool = BALANCED_POKEMON_POOL.filter((e) =>
+        Dex.species.get(e.species).types.includes(candEn)
+      );
+      return candPool.length >= 14;
+    });
+    if (opponentPool.length >= 14 && neutralPlayerCandidates.length > 0) {
+      const playerPickIdx =
+        (((rot * 3 + slot + dayIndex) % neutralPlayerCandidates.length) +
+          neutralPlayerCandidates.length) %
+        neutralPlayerCandidates.length;
+      const [playerTypeEn, playerTypePt] = neutralPlayerCandidates[playerPickIdx];
+      const playerPool = BALANCED_POKEMON_POOL.filter((e) =>
+        Dex.species.get(e.species).types.includes(playerTypeEn)
+      );
       return {
-        id: `mono-${typeEn.toLowerCase()}`,
-        label: `Mono Type · ${typePt}`,
-        hint: `Só Pokémon do tipo ${typePt}`,
+        id: `mono-${playerTypeEn.toLowerCase()}-vs-${oppTypeEn.toLowerCase()}`,
+        label: `Mono Type · ${playerTypePt} vs ${oppTypePt}`,
+        hint: `Seu time: Mono ${playerTypePt} · Oponente: Mono ${oppTypePt} (duelo neutro)`,
         allowMega: true,
-        pool,
+        playerType: playerTypeEn,
+        opponentType: oppTypeEn,
+        pool: opponentPool,
+        opponentPool,
+        playerPool,
       };
     }
   }
@@ -702,6 +741,8 @@ export function getDailyChallengeForDate(
   const theme = resolveDailyTheme(safeKey, tpl.format);
   const matchup = generateDailyBalancedMatchup({
     poolOverride: theme ? theme.pool : null,
+    opponentPoolOverride: theme?.opponentPool || null,
+    playerPoolOverride: theme?.playerPool || null,
     guaranteeMega: theme ? theme.allowMega !== false : true,
     seedKey: `daily-${safeKey}-${tpl.format}-${tpl.templateId}${theme ? `-${theme.id}` : ''}`,
     playerSeedKey: userId
