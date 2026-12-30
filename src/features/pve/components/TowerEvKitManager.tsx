@@ -258,7 +258,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
       {/* Passo 2: Painel do Pokémon selecionado + escolha do kit */}
       <div className="rounded border border-[#28313C] bg-[#0B0E14] p-4 space-y-4">
         <div
-          className="sticky top-2 z-20 rounded border border-[#2A3747] bg-[#0D131D] px-3.5 py-3 space-y-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+          className="sticky top-[66px] z-10 rounded border border-[#2A3747] bg-[#0D131D] px-3.5 py-3 space-y-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
           data-testid="ev-tab-stats-panel"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
