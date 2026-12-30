@@ -13,6 +13,7 @@ import {
   TOWER_SHOP_COSTS,
   TOWER_SHOP_STOCK_SIZE,
 } from './roguelikeTowerEngine.js';
+import { DOUBLES_ONLY_ABILITIES, isItemCompatibleWithSet } from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
 
@@ -67,11 +68,11 @@ export const PLAYER_AUGMENT_CATALOG = [
     tier: 'silver',
     category: 'economy',
     icon: 'coins',
-    summary: '+70 moedas imediatas',
-    description: 'Receba 70 moedas agora mesmo para investir assim que a Loja da Torre abrir.',
+    summary: '+85 moedas agora + 1 reroll grátis/andar',
+    description: 'Receba 85 moedas imediatamente e 1 atualização gratuita na Loja em cada andar.',
     drawback: null,
     conflictsWith: [],
-    effects: { instantCoins: 70 },
+    effects: { instantCoins: 85, freeShopRerollsPerFloor: 1 },
   },
   {
     id: 'clube-de-desconto',
@@ -79,11 +80,11 @@ export const PLAYER_AUGMENT_CATALOG = [
     tier: 'silver',
     category: 'economy',
     icon: 'percent',
-    summary: '12% de desconto na Loja',
-    description: 'Todos os serviços da Loja da Torre (itens, golpes e habilidades) custam 12% menos até o fim da run.',
+    summary: '15% de desconto em toda a Loja',
+    description: 'Todos os serviços da Loja da Torre (itens, golpes e habilidades) custam 15% menos até o fim da escalada.',
     drawback: null,
     conflictsWith: [],
-    effects: { shopDiscountPct: 12 },
+    effects: { shopDiscountPct: 15 },
   },
   {
     id: 'vitrine-expandida',
@@ -225,11 +226,11 @@ export const PLAYER_AUGMENT_CATALOG = [
     tier: 'gold',
     category: 'team',
     icon: 'shield',
-    summary: 'Equipa 1 item competitivo no líder agora',
-    description: 'Equipa imediatamente 1 item competitivo (Life Orb, Choice Scarf, Leftovers, Clear Amulet ou Focus Sash) apenas no primeiro Pokémon disponível.',
+    summary: 'Item competitivo no líder + 15% OFF em itens',
+    description: 'Equipa imediatamente 1 item competitivo no líder disponível e concede 15% de desconto em itens e habilidades na Loja.',
     drawback: null,
     conflictsWith: [],
-    effects: { instantEliteItemsCount: 1 },
+    effects: { instantEliteItemsCount: 1, itemAbilityDiscountPct: 15 },
   },
   {
     id: 'forma-suprema',
@@ -362,6 +363,120 @@ export const PLAYER_AUGMENT_CATALOG = [
     drawback: 'Chefes Marco (andares 5, 10 e 15) ganham +1 nível extra além do Augment de Chefe.',
     conflictsWith: ['tudo-ou-nada'],
     effects: { coinsBonusPct: 45, freeItemSwapPerFloor: 1, milestoneBossExtraLevelBonus: 1 },
+  },
+  // === NOVOS AUGMENTS (EXPANSÃO DE VARIEDADE E SINERGIAS) ===
+  {
+    id: 'olho-clinico',
+    name: 'Olho Clínico',
+    tier: 'silver',
+    category: 'team',
+    icon: 'repeat',
+    summary: '1 reroll grátis no recruta + 10% OFF na Loja',
+    description: 'Libera 1 troca gratuita nas opções de recrutamento por andar e reduz em 10% os preços de toda a Loja.',
+    drawback: null,
+    conflictsWith: ['ascensao-perigosa'],
+    effects: { freeRecruitRerollsPerFloor: 1, shopDiscountPct: 10 },
+  },
+  {
+    id: 'treinador-agil',
+    name: 'Treinador Ágil',
+    tier: 'silver',
+    category: 'team',
+    icon: 'arrow-up-circle',
+    summary: 'Equipe +1 vitória p/ evoluir + 25% OFF em habilidades',
+    description: 'Toda a equipe avança imediatamente 1 vitória rumo à próxima evolução e trocas de habilidade custam 25% menos.',
+    drawback: null,
+    conflictsWith: [],
+    effects: { instantEvoBattlesDelta: 1, abilityDiscountPct: 25 },
+  },
+  {
+    id: 'caixa-de-trocas',
+    name: 'Caixa de Trocas',
+    tier: 'silver',
+    category: 'economy',
+    icon: 'trending-up',
+    summary: '+55 moedas agora + 15% moedas por vitória',
+    description: 'Concede 55 moedas imediatamente e aumenta em 15% todas as moedas ganhas ao vencer batalhas.',
+    drawback: null,
+    conflictsWith: [],
+    effects: { instantCoins: 55, coinsBonusPct: 15 },
+  },
+  {
+    id: 'dojo-mestre',
+    name: 'Dojo Mestre',
+    tier: 'gold',
+    category: 'team',
+    icon: 'swords',
+    summary: '1 golpe grátis/andar + 15% OFF na Loja',
+    description: 'Concede 1 treino de golpe gratuito no Dojo por andar e reduz em 15% os preços de toda a Loja.',
+    drawback: null,
+    conflictsWith: [],
+    effects: { freeMoveSwapPerFloor: 1, shopDiscountPct: 15 },
+  },
+  {
+    id: 'recruta-de-campo',
+    name: 'Recruta de Campo',
+    tier: 'gold',
+    category: 'team',
+    icon: 'users',
+    summary: 'Recrutas +1 estágio, 4 opções e 1 reroll grátis',
+    description: 'Novos Pokémon chegam 1 estágio acima (quando possível), com 4 escolhas por vitória e 1 reroll grátis no draft.',
+    drawback: null,
+    conflictsWith: ['ascensao-perigosa', 'escolha-estreita'],
+    effects: { recruitStageBoost: 1, recruitCountDelta: 1, freeRecruitRerollsPerFloor: 1 },
+  },
+  {
+    id: 'banca-alta',
+    name: 'Banca Alta',
+    tier: 'gold',
+    category: 'risk',
+    icon: 'scale',
+    summary: '+130 moedas + 12% juros/vitória (máx. +55)',
+    description: 'Receba 130 moedas na hora e 12% de juros sobre seu saldo ao fim de cada vitória (até +55 por andar).',
+    drawback: 'Todos os adversários entram com +1 nível acima do padrão.',
+    conflictsWith: ['juros-compostos'],
+    effects: { instantCoins: 130, interestRatePct: 12, interestMaxCoins: 55, enemyLevelBonus: 1 },
+  },
+  {
+    id: 'emporio-real',
+    name: 'Empório Real',
+    tier: 'prismatic',
+    category: 'economy',
+    icon: 'gem',
+    summary: '1º serviço grátis/andar + 20% OFF + 14 itens',
+    description: 'A primeira compra de cada andar sai grátis, a Loja exibe 14 itens com 1 reroll grátis e tudo custa 20% menos.',
+    drawback: null,
+    conflictsWith: ['pacto-de-ferro', 'tudo-ou-nada'],
+    effects: {
+      freeAnyShopServicePerFloor: 1,
+      shopDiscountPct: 20,
+      shopStockSize: 14,
+      freeShopRerollsPerFloor: 1,
+    },
+  },
+  {
+    id: 'mentor-lendario',
+    name: 'Mentor Lendário',
+    tier: 'prismatic',
+    category: 'team',
+    icon: 'wand',
+    summary: '+1 nível na equipe + 1 golpe grátis + 50% OFF Habilidades',
+    description: 'Toda a equipe ganha +1 nível nas batalhas, 1 golpe grátis no Dojo por andar e 50% de desconto em habilidades.',
+    drawback: null,
+    conflictsWith: [],
+    effects: { playerLevelBonus: 1, freeMoveSwapPerFloor: 1, abilityDiscountPct: 50 },
+  },
+  {
+    id: 'forja-do-campeao',
+    name: 'Forja do Campeão',
+    tier: 'prismatic',
+    category: 'team',
+    icon: 'package',
+    summary: 'Item competitivo no líder + 1 item grátis/andar + 100m',
+    description: 'Equipa imediatamente 1 item competitivo no líder, libera 1 item grátis na Loja por andar e concede +100 moedas.',
+    drawback: null,
+    conflictsWith: ['tudo-ou-nada'],
+    effects: { instantEliteItemsCount: 1, freeItemSwapPerFloor: 1, instantCoins: 100 },
   },
 ];
 
@@ -925,13 +1040,19 @@ const STRONG_COMPETITIVE_ABILITIES = new Set([
   'weakarmor',
 ]);
 
-export function pickBestCompetitiveAbility(speciesName, currentAbility = '') {
+export function pickBestCompetitiveAbility(speciesName, currentAbility = '', format = 'singles') {
   const legal = getLegalAbilitiesForSpecies(speciesName);
   if (legal.length <= 1) return currentAbility || legal[0]?.name || '';
 
-  let best = legal[0];
+  const filtered =
+    format === 'singles'
+      ? legal.filter((ab) => !DOUBLES_ONLY_ABILITIES.has(ab.name))
+      : legal;
+  const pool = filtered.length > 0 ? filtered : legal;
+
+  let best = pool[0];
   let bestScore = -1;
-  for (const ab of legal) {
+  for (const ab of pool) {
     const id = Dex.toID(ab.name);
     let score = ab.isHidden ? 15 : 5;
     if (STRONG_COMPETITIVE_ABILITIES.has(id)) score += 35;
@@ -970,6 +1091,15 @@ export function equipEliteItemsOnParty(party, format = 'singles', maxCount = 3, 
       if (it === 'Assault Vest' && hasStatus) return false;
       if (it === built.item) return false;
       if (usedItems.has(it)) return false;
+      if (
+        !isItemCompatibleWithSet(it, {
+          species: built.stage.species,
+          ability: built.ability,
+          moves: built.moves,
+        })
+      ) {
+        return false;
+      }
       return true;
     });
     if (!chosen) return member;
@@ -1083,6 +1213,15 @@ export function applyAugmentImmediateEffects({ run, augment, format = 'singles' 
   if (fx.instantCoins) {
     nextCoins += fx.instantCoins;
     notices.push(`+${fx.instantCoins} moedas adicionadas`);
+  }
+
+  if (fx.instantEvoBattlesDelta) {
+    const delta = Math.max(1, Number(fx.instantEvoBattlesDelta) || 1);
+    nextParty = nextParty.map((m) => ({
+      ...m,
+      battlesWon: (Number(m.battlesWon) || 0) + delta,
+    }));
+    notices.push(`Equipe avançou +${delta} vitória rumo à evolução`);
   }
 
   if (fx.zeroCoinsNow) {
@@ -1205,7 +1344,7 @@ export function applyAugmentImmediateEffects({ run, augment, format = 'singles' 
     nextParty = nextParty.map((member) => {
       const built = getBuildForMember(member, format);
       if (!built) return member;
-      const bestAb = pickBestCompetitiveAbility(built.stage.species, built.ability);
+      const bestAb = pickBestCompetitiveAbility(built.stage.species, built.ability, format);
       if (bestAb && Dex.toID(bestAb) !== Dex.toID(built.ability)) {
         changed += 1;
         return { ...member, customAbility: bestAb };
@@ -1278,7 +1417,7 @@ export function applyBossAugmentToMembers({
       if (updated >= optimalAbilitiesLimit) return m;
       const built = getBuildForMember(m, format, { forbidProtect: true });
       if (!built) return m;
-      const bestAb = pickBestCompetitiveAbility(built.stage.species, built.ability);
+      const bestAb = pickBestCompetitiveAbility(built.stage.species, built.ability, format);
       updated += 1;
       return bestAb ? { ...m, customAbility: bestAb } : m;
     });

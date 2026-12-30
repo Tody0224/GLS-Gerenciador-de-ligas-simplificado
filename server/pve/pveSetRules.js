@@ -132,6 +132,37 @@ export const DOUBLES_ONLY_MOVES = new Set([
   'aromaticmist',
 ]);
 
+export const DOUBLES_ONLY_ABILITIES = new Set([
+  'Friend Guard',
+  'Telepathy',
+  'Symbiosis',
+  'Receiver',
+  'Power of Alchemy',
+  'Hospitality',
+  'Commander',
+  'Costar',
+  'Battery',
+  'Power Spot',
+  'Plus',
+  'Minus',
+  'Healer',
+]);
+
+export const SINGLES_HAZARD_MOVES = new Set([
+  'stealthrock',
+  'spikes',
+  'toxicspikes',
+  'stickyweb',
+]);
+
+const AVOID_AUTO_ABILITIES = new Set([
+  'Truant',
+  'Slow Start',
+  'Defeatist',
+  'Klutz',
+  'Stall',
+]);
+
 // Golpes condicionais/gimmick que nunca devem ser escolhidos automaticamente sem combo dedicado
 export const UNSAFE_AUTO_MOVES = new Set([
   'terablast',
@@ -385,6 +416,7 @@ export function isMoveCoherentForAutoSet(moveIdOrName, { species, format = 'sing
   if (isBadAutoMoveForSpecies(mv, { species, ability, format })) return false;
   if (mv.flags?.charge || mv.flags?.recharge || mv.ohko || mv.selfdestruct) return false;
   if (format === 'singles' && DOUBLES_ONLY_MOVES.has(mv.id)) return false;
+  if (format === 'doubles' && SINGLES_HAZARD_MOVES.has(mv.id)) return false;
 
   const existingObjs = (existingMoves || []).map((m) => Dex.moves.get(m)).filter((m) => m && m.exists);
   const hasRealPhys = existingObjs.some(
@@ -539,6 +571,31 @@ export function isItemCompatibleWithSet(itemName, { species, ability = '', moves
   }
 
   if (item === 'Eviolite' && (!sp?.evos || sp.evos.length === 0)) return false;
+  if (item === 'Focus Sash' && ability === 'Sturdy') return false;
+  // Itens de precisão/crítico/potência precisam de golpes que se beneficiem deles
+  const attackMoves = moveObjs.filter((m) => m.category !== 'Status');
+  if (item === 'Wide Lens' || item === 'Zoom Lens') {
+    const hasMultiHitAcc =
+      moveIds.has('populationbomb') || moveIds.has('tripleaxel') || moveIds.has('triplekick');
+    if (sp?.name === 'Maushold' && !moveIds.has('populationbomb')) return false;
+    const hasLowAcc = moveObjs.some((m) => typeof m.accuracy === 'number' && m.accuracy <= 85);
+    const imperfectAttacks = attackMoves.filter(
+      (m) => typeof m.accuracy === 'number' && m.accuracy < 100
+    ).length;
+    if (!hasMultiHitAcc && !hasLowAcc && imperfectAttacks < 2) return false;
+  }
+  if (item === 'Scope Lens' || item === 'Razor Claw') {
+    const hasCritSynergy =
+      ability === 'Sniper' ||
+      ability === 'Super Luck' ||
+      moveIds.has('focusenergy') ||
+      moveIds.has('dragoncheer') ||
+      attackMoves.some((m) => (m.critRatio || 1) > 1 || m.willCrit);
+    if (!hasCritSynergy) return false;
+  }
+  if (item === 'Muscle Band' && !attackMoves.some((m) => m.category === 'Physical')) return false;
+  if (item === 'Wise Glasses' && !attackMoves.some((m) => m.category === 'Special')) return false;
+  if (item === 'Life Orb' && attackMoves.length < 2) return false;
   if (item === 'Booster Energy' && ability !== 'Protosynthesis' && ability !== 'Quark Drive') return false;
   if (item === 'Black Sludge' && !sp?.types?.includes('Poison')) return false;
   if (item === 'Throat Spray' && !moveObjs.some((m) => m.flags?.sound)) return false;
@@ -564,6 +621,66 @@ export function isItemCompatibleWithSet(itemName, { species, ability = '', moves
   }
 
   return true;
+}
+
+export function isAbilityCoherentWithSet(ability, { species, format = 'singles', moves = [] } = {}) {
+  if (!ability) return true;
+  const sp = Dex.species.get(species || '');
+  const legalAbilities = sp?.exists ? Object.values(sp.abilities || {}).filter(Boolean) : [];
+  if (legalAbilities.length > 0 && !legalAbilities.includes(ability)) return false;
+
+  if (format === 'singles' && DOUBLES_ONLY_ABILITIES.has(ability)) {
+    return false;
+  }
+
+  const moveObjs = (moves || []).map((m) => Dex.moves.get(m)).filter((m) => m && m.exists);
+  const attacks = moveObjs.filter((m) => m.category !== 'Status');
+  const statuses = moveObjs.filter((m) => m.category === 'Status');
+
+  if (ability === 'Prankster' && statuses.length === 0) return false;
+  if (ability === 'Technician' && !attacks.some((m) => m.basePower > 0 && m.basePower <= 60)) return false;
+  if (ability === 'Iron Fist' && !attacks.some((m) => m.flags?.punch)) return false;
+  if (ability === 'Strong Jaw' && !attacks.some((m) => m.flags?.bite)) return false;
+  if (ability === 'Mega Launcher' && !attacks.some((m) => m.flags?.pulse)) return false;
+  if (ability === 'Sharpness' && !attacks.some((m) => m.flags?.slicing)) return false;
+  if (ability === 'Skill Link' && !attacks.some((m) => Array.isArray(m.multihit))) return false;
+  if (ability === 'Reckless' && !attacks.some((m) => m.recoil || m.hasCrashDamage)) return false;
+  if (ability === 'Rock Head' && !attacks.some((m) => m.recoil)) return false;
+  if (ability === 'Punk Rock' && !moveObjs.some((m) => m.flags?.sound)) return false;
+  if (ability === 'Sheer Force' && !attacks.some((m) => m.secondary || (m.secondaries && m.secondaries.length))) return false;
+  if (['Pixilate', 'Aerilate', 'Refrigerate', 'Galvanize'].includes(ability) && !attacks.some((m) => m.type === 'Normal')) return false;
+  if (ability === 'Tough Claws' && !attacks.some((m) => m.flags?.contact)) return false;
+  if (ability === 'Moxie' && !attacks.some((m) => m.category === 'Physical')) return false;
+  if (ability === 'Serene Grace' && !attacks.some((m) => m.secondary || (m.secondaries && m.secondaries.length))) return false;
+
+  return true;
+}
+
+export function resolveCoherentAbilityForSet({ species, format = 'singles', ability = '', moves = [] } = {}) {
+  const sp = Dex.species.get(species || '');
+  if (!sp || !sp.exists) return ability;
+  if (isAbilityCoherentWithSet(ability, { species, format, moves })) return ability;
+
+  const legalAbilities = [...new Set(Object.values(sp.abilities || {}).filter(Boolean))];
+  if (legalAbilities.length <= 1) return legalAbilities[0] || ability;
+
+  const coherent = legalAbilities.filter(
+    (ab) =>
+      ab !== ability &&
+      !AVOID_AUTO_ABILITIES.has(ab) &&
+      isAbilityCoherentWithSet(ab, { species, format, moves })
+  );
+  if (coherent.length > 0) return coherent[0];
+
+  const nonDoubles = legalAbilities.filter(
+    (ab) =>
+      ab !== ability &&
+      !AVOID_AUTO_ABILITIES.has(ab) &&
+      (format !== 'singles' || !DOUBLES_ONLY_ABILITIES.has(ab))
+  );
+  if (nonDoubles.length > 0) return nonDoubles[0];
+
+  return ability;
 }
 
 /**
@@ -675,6 +792,20 @@ export function auditPvESetCoherence({ species, format = 'singles', item = '', a
     for (const m of moveObjs) {
       if (DOUBLES_ONLY_MOVES.has(m.id)) {
         issues.push(`${m.name} em Singles`);
+      }
+    }
+    const legalAbilities = [...new Set(Object.values(sp.abilities || {}).filter(Boolean))];
+    if (
+      ability &&
+      DOUBLES_ONLY_ABILITIES.has(ability) &&
+      legalAbilities.some((ab) => !DOUBLES_ONLY_ABILITIES.has(ab) && !AVOID_AUTO_ABILITIES.has(ab))
+    ) {
+      issues.push(`Habilidade de Doubles em Singles (${ability})`);
+    }
+  } else if (format === 'doubles') {
+    for (const m of moveObjs) {
+      if (SINGLES_HAZARD_MOVES.has(m.id)) {
+        issues.push(`${m.name} em Doubles`);
       }
     }
   }

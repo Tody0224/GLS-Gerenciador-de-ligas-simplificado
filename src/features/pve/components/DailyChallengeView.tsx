@@ -112,6 +112,11 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                 <h2 className="font-display text-2xl font-bold text-[#F0F2F5] tracking-tight">
                   {challenge.title}
                 </h2>
+                {challenge.themeLabel && (
+                  <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                    Tema do dia: {challenge.themeLabel}
+                  </span>
+                )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#8793A1]">
                   {challenge.rulesSummary.map((rule) => (
                     <span key={rule}>• {rule}</span>

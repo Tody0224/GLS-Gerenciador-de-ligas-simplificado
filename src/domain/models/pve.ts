@@ -71,6 +71,8 @@ export interface PvEDailyChallenge {
   archetype: string;
   briefing: string;
   rulesSummary: string[];
+  themeId?: string | null;
+  themeLabel?: string | null;
   maxRankedAttempts: number;
   opponentPreview: PvEPokemonPreview[];
   rentalTeamName: string;

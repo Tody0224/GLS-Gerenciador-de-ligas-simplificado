@@ -462,7 +462,8 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
   const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
   const megaSignatureCost = megaEvent?.signatureCost ?? shop?.costs?.signatureItem ?? 95;
-  const megaRegularItemCost = megaEvent?.itemCost ?? itemCost;
+  const megaRegularItemCost = megaEvent?.itemCost ?? Math.round(itemCost * 0.8);
+  const baseMegaRegularItemCost = megaEvent?.baseItemCost ?? baseItemCost;
   const isItemShopBlocked = Boolean(shop?.itemShopBlocked);
   const itemUsed = shop?.itemPurchasesUsed ?? (shop?.itemPurchasedThisFloor ? 3 : 0);
   const itemMax = shop?.maxItemPurchasesPerFloor ?? 3;
@@ -1281,7 +1282,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       </span>
                       <span className="text-[#4F5D6E]">·</span>
                       <span className="text-cyan-300">
-                        Item <strong>{megaRegularItemCost}m</strong>
+                        Item{' '}
+                        {megaRegularItemCost < baseMegaRegularItemCost && (
+                          <span className="line-through text-[#6E7C8C] mr-1">
+                            {baseMegaRegularItemCost}
+                          </span>
+                        )}
+                        <strong>{megaRegularItemCost}m</strong>
+                        {megaRegularItemCost < itemCost && (
+                          <span className="ml-1 text-[10px] text-emerald-300">(-20%)</span>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1456,7 +1466,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   {isSignature
                                     ? `Assinatura · ${(stone.signatureTargetSpecies || []).join('/') || stone.signatureMatchSpecies || ''}`
                                     : isRegularItem
-                                      ? `Item · ${stone.category}`
+                                      ? `Item · ${stone.category} · -20%`
                                       : `Mega · ${stone.megaFormSpecies}`}
                                 </div>
                               </div>

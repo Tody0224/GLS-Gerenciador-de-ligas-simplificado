@@ -14,6 +14,7 @@ import {
   isMoveCoherentForAutoSet,
   isSpecificSinglesProtectBuild,
   NO_PROTECT_ITEMS,
+  resolveCoherentAbilityForSet,
 } from './pveSetRules.js';
 
 const { Dex } = showdownPkg;
@@ -1481,7 +1482,7 @@ export const BALANCED_POKEMON_POOL = [
     doubles: {
       ability: 'Friend Guard',
       item: 'Safety Goggles',
-      altItems: ['Wide Lens', 'Focus Sash'],
+      altItems: ['Focus Sash', 'Sitrus Berry'],
       teraType: 'Ghost',
       nature: 'Jolly',
       evs: '252 HP / 4 Def / 252 Spe',
@@ -1775,7 +1776,13 @@ function buildAutoAltPoolBuild(entry, format) {
   }
 
   const finalMoves = nextMoves.slice(0, 4);
-  const setMeta = { species: entry.species, ability: base.ability, moves: finalMoves };
+  const coherentAbility = resolveCoherentAbilityForSet({
+    species: entry.species,
+    format,
+    ability: base.ability,
+    moves: finalMoves,
+  });
+  const setMeta = { species: entry.species, ability: coherentAbility, moves: finalMoves };
   const fallbackPool =
     entry.role === 'physical' || entry.role === 'special'
       ? SAFE_FALLBACK_ITEMS_OFFENSIVE
@@ -1803,6 +1810,7 @@ function buildAutoAltPoolBuild(entry, format) {
 
   return {
     ...base,
+    ability: coherentAbility,
     item: chosenItem,
     altItems: safeAltItems,
     teraType: null,
@@ -1820,40 +1828,70 @@ export function getMovesetVariantsForPoolEntry(entry, format = 'singles') {
     ...(normalizedFormat === 'doubles' ? entry.doubles : entry.singles),
     teraType: null,
   };
+  const primaryMoves = enforceFormatProtectAndSupportMoves({
+    species: entry.species,
+    role: entry.role || 'physical',
+    format: normalizedFormat,
+    item: rawPrimary.item || '',
+    ability: rawPrimary.ability || '',
+    nature: rawPrimary.nature || '',
+    evs: rawPrimary.evs || '',
+    moves: rawPrimary.moves,
+    legalMoveIds,
+    forbidProtect: false,
+  });
+  const primaryAbility = resolveCoherentAbilityForSet({
+    species: entry.species,
+    format: normalizedFormat,
+    ability: rawPrimary.ability || '',
+    moves: primaryMoves,
+  });
   const primary = {
     ...rawPrimary,
-    moves: enforceFormatProtectAndSupportMoves({
-      species: entry.species,
-      role: entry.role || 'physical',
-      format: normalizedFormat,
-      item: rawPrimary.item || '',
-      ability: rawPrimary.ability || '',
-      nature: rawPrimary.nature || '',
-      evs: rawPrimary.evs || '',
-      moves: rawPrimary.moves,
-      legalMoveIds,
-      forbidProtect: false,
-    }),
+    ability: primaryAbility,
+    moves: primaryMoves,
   };
 
   const curated = CURATED_ALT_SETS_BY_SPECIES[entry.species]?.[normalizedFormat];
   const rawSecondary = curated
     ? { ...primary, ...curated, teraType: null }
     : buildAutoAltPoolBuild(entry, normalizedFormat);
+  const secondaryMoves = enforceFormatProtectAndSupportMoves({
+    species: entry.species,
+    role: entry.role || 'physical',
+    format: normalizedFormat,
+    item: rawSecondary.item || '',
+    ability: rawSecondary.ability || '',
+    nature: rawSecondary.nature || '',
+    evs: rawSecondary.evs || '',
+    moves: rawSecondary.moves,
+    legalMoveIds,
+    forbidProtect: false,
+  });
+  const secondaryAbility = resolveCoherentAbilityForSet({
+    species: entry.species,
+    format: normalizedFormat,
+    ability: rawSecondary.ability || '',
+    moves: secondaryMoves,
+  });
+  const secondaryItem = isItemCompatibleWithSet(rawSecondary.item, {
+    species: entry.species,
+    ability: secondaryAbility,
+    moves: secondaryMoves,
+  })
+    ? rawSecondary.item
+    : (rawSecondary.altItems || []).find((it) =>
+        isItemCompatibleWithSet(it, {
+          species: entry.species,
+          ability: secondaryAbility,
+          moves: secondaryMoves,
+        })
+      ) || 'Sitrus Berry';
   const secondary = {
     ...rawSecondary,
-    moves: enforceFormatProtectAndSupportMoves({
-      species: entry.species,
-      role: entry.role || 'physical',
-      format: normalizedFormat,
-      item: rawSecondary.item || '',
-      ability: rawSecondary.ability || '',
-      nature: rawSecondary.nature || '',
-      evs: rawSecondary.evs || '',
-      moves: rawSecondary.moves,
-      legalMoveIds,
-      forbidProtect: false,
-    }),
+    ability: secondaryAbility,
+    item: secondaryItem,
+    moves: secondaryMoves,
   };
 
   const variants = [primary, secondary];
@@ -2351,6 +2389,8 @@ export function generateDailyBalancedMatchup({
   format = 'singles',
   rentalCount = 3,
   powerTarget = 12,
+  poolOverride = null,
+  guaranteeMega = true,
 }) {
   const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
   const seed =
@@ -2362,7 +2402,9 @@ export function generateDailyBalancedMatchup({
         : hashSeedString(`${playerSeedKey}:${normalizedFormat}`)
       : seed;
   const baseRng = createSeededRng(seed);
-  const shuffledPool = shuffleWithRng(BALANCED_POKEMON_POOL, baseRng);
+  const basePool =
+    Array.isArray(poolOverride) && poolOverride.length >= 14 ? poolOverride : BALANCED_POKEMON_POOL;
+  const shuffledPool = shuffleWithRng(basePool, baseRng);
 
   const opponentExcluded = new Set();
   const opponentTeam = pickBalancedSingleTeam({
@@ -2372,7 +2414,7 @@ export function generateDailyBalancedMatchup({
     excludedSpecies: opponentExcluded,
     targetPowerSum: powerTarget,
     forbidProtect: true,
-    guaranteeMega: true,
+    guaranteeMega,
   });
 
   const opponentBaseKeys = new Set(
@@ -2390,7 +2432,7 @@ export function generateDailyBalancedMatchup({
       const optRng = createSeededRng(
         (playerSeed + (optIdx + 1) * 7919 + attempt * 2654435761) >>> 0
       );
-      const poolOrder = shuffleWithRng(BALANCED_POKEMON_POOL, optRng);
+      const poolOrder = shuffleWithRng(basePool, optRng);
       const excluded = new Set(opponentBaseKeys);
 
       // Incentiva variedade entre as 3 opções evitando repetir mais de 1 espécie entre elas
@@ -2408,7 +2450,7 @@ export function generateDailyBalancedMatchup({
         rng: optRng,
         excludedSpecies: excluded,
         targetPowerSum: opponentTeam.totalPower,
-        guaranteeMega: true,
+        guaranteeMega,
       });
 
       const sig = team.entries

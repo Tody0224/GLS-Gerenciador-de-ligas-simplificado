@@ -93,8 +93,8 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
             </h2>
             <p className="text-xs text-[#8793A1] leading-relaxed">
               {isFloor1
-                ? 'Seu primeiro Augment já entra ativo na 1ª luta da Torre. Cada carta possui 1 troca individual gratuita (reroll).'
-                : 'Selecione 1 das 3 cartas abaixo para potencializar sua build. Cada slot ainda pode ser trocado 1 vez gratuitamente.'}
+                ? 'Escolha 1 carta para começar a escalada — cada slot tem 1 troca gratuita.'
+                : 'Escolha 1 carta para fortalecer sua equipe — cada slot tem 1 troca gratuita.'}
             </p>
           </div>
 
@@ -148,6 +148,9 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 onClick={() => {
                   if (!mutatingRun) setSelectedId(aug.id);
                 }}
+                onDoubleClick={() => {
+                  if (!mutatingRun) onPickAugment(aug.id);
+                }}
                 onKeyDown={(e) => {
                   if ((e.key === 'Enter' || e.key === ' ') && !mutatingRun) {
                     e.preventDefault();
@@ -157,10 +160,10 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 className={`group rounded border overflow-hidden flex flex-col justify-between transition-all duration-150 cursor-pointer select-none ${
                   isSelected
                     ? aug.tier === 'prismatic'
-                      ? 'border-[#38C8E8] bg-[#101B27] -translate-y-0.5'
+                      ? 'border-[#38C8E8] bg-[#101B27] -translate-y-0.5 shadow-[0_0_24px_-8px_rgba(56,200,232,0.55)]'
                       : aug.tier === 'gold'
-                        ? 'border-amber-400 bg-[#191610] -translate-y-0.5'
-                        : 'border-slate-300 bg-[#141A24] -translate-y-0.5'
+                        ? 'border-amber-400 bg-[#191610] -translate-y-0.5 shadow-[0_0_24px_-8px_rgba(251,191,36,0.45)]'
+                        : 'border-slate-300 bg-[#141A24] -translate-y-0.5 shadow-[0_0_20px_-8px_rgba(203,213,225,0.35)]'
                     : 'border-[#28313C] bg-[#0B0E14] hover:border-[#47586E] hover:-translate-y-0.5'
                 }`}
               >

@@ -16,6 +16,7 @@ import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
   ANY_PROTECT_MOVE_IDS,
+  DOUBLES_ONLY_ABILITIES,
   DOUBLES_ONLY_MOVES,
   enforceFormatProtectAndSupportMoves,
   inferBuildAttackBias,
@@ -24,6 +25,9 @@ import {
   isMoveCoherentForAutoSet,
   isSpecificSinglesProtectBuild,
   NO_PROTECT_ITEMS,
+  NON_ATK_PHYSICAL_MOVES,
+  resolveCoherentAbilityForSet,
+  SINGLES_HAZARD_MOVES,
   stripProtectMovesCoherently,
   TRUE_PROTECT_MOVE_IDS,
   UNSAFE_AUTO_MOVES,
@@ -289,6 +293,157 @@ function normalizeBuildEntry(species, base, override, format, defaultLabel) {
   return merged;
 }
 
+const DOUBLES_HAZARD_REPLACEMENT_PRIORITY = [
+  'protect',
+  'helpinghand',
+  'tailwind',
+  'icywind',
+  'electroweb',
+  'strugglebug',
+  'snarl',
+  'wideguard',
+  'taunt',
+  'encore',
+  'willowisp',
+  'thunderwave',
+  'knockoff',
+  'rockslide',
+  'uturn',
+  'lunge',
+  'skittersmack',
+  'pollenpuff',
+  'bugbite',
+  'xscissor',
+  'signalbeam',
+  'stringshot',
+  'infestation',
+  'pounce',
+  'substitute',
+  'endure',
+];
+
+function sanitizeStageBuild(species, build, format, isFinal) {
+  let moves = Array.isArray(build.moves) ? build.moves.slice(0, 4) : [];
+
+  // Em Doubles, substitui entry hazards de Singles por golpes úteis em duplas
+  if (format === 'doubles' && moves.some((m) => SINGLES_HAZARD_MOVES.has(Dex.toID(m)))) {
+    const legalMoveIds = getLearnsetMoveIdsForSpecies(species);
+    const attackBias = inferBuildAttackBias({
+      species,
+      nature: build.nature,
+      evs: build.evs,
+      moves,
+    });
+    const usedIds = new Set(
+      moves.filter((m) => !SINGLES_HAZARD_MOVES.has(Dex.toID(m))).map((m) => Dex.toID(m))
+    );
+    const nextMoves = [];
+    for (const mvName of moves) {
+      const mvId = Dex.toID(mvName);
+      if (!SINGLES_HAZARD_MOVES.has(mvId)) {
+        nextMoves.push(mvName);
+        continue;
+      }
+      let replacement = null;
+      for (const candId of DOUBLES_HAZARD_REPLACEMENT_PRIORITY) {
+        if (usedIds.has(candId) || !legalMoveIds.has(candId)) continue;
+        if (
+          candId === 'protect' &&
+          NO_PROTECT_ITEMS.has(build.item || '')
+        ) {
+          continue;
+        }
+        const candObj = Dex.moves.get(candId);
+        if (!candObj?.exists) continue;
+        if (
+          isMoveCoherentForAutoSet(candId, {
+            species,
+            format: 'doubles',
+            attackBias,
+            existingMoves: nextMoves,
+            item: build.item || '',
+            ability: build.ability || '',
+            nature: build.nature || '',
+          })
+        ) {
+          replacement = candObj.name;
+          break;
+        }
+      }
+      if (!replacement) {
+        for (const candId of legalMoveIds) {
+          if (usedIds.has(candId) || SINGLES_HAZARD_MOVES.has(candId)) continue;
+          const candObj = Dex.moves.get(candId);
+          if (!candObj?.exists || candObj.category === 'Status') continue;
+          if (
+            isMoveCoherentForAutoSet(candId, {
+              species,
+              format: 'doubles',
+              attackBias,
+              existingMoves: nextMoves,
+              item: build.item || '',
+              ability: build.ability || '',
+              nature: build.nature || '',
+            })
+          ) {
+            replacement = candObj.name;
+            break;
+          }
+        }
+      }
+      if (replacement) {
+        nextMoves.push(replacement);
+        usedIds.add(Dex.toID(replacement));
+      } else {
+        nextMoves.push(mvName);
+      }
+    }
+    moves = nextMoves;
+  }
+
+  const ability = resolveCoherentAbilityForSet({
+    species,
+    format,
+    ability: build.ability,
+    moves,
+  });
+
+  const moveObjs = moves.map((m) => Dex.moves.get(m)).filter((m) => m && m.exists);
+  const hasStatus = moveObjs.some((m) => m.category === 'Status');
+  const item = isItemCompatibleWithSet(build.item, { species, ability, moves })
+    ? build.item
+    : pickAlternateItem(build.item, format, isFinal, hasStatus, species, { ability, moves });
+
+  let nature = build.nature;
+  let evs = build.evs;
+  const realPhys = moveObjs.filter(
+    (m) => m.category === 'Physical' && !NON_ATK_PHYSICAL_MOVES.has(m.id)
+  );
+  const realSpec = moveObjs.filter((m) => m.category === 'Special');
+  if (realPhys.length === 0 && realSpec.length > 0) {
+    if (nature === 'Adamant') nature = 'Modest';
+    else if (nature === 'Brave') nature = 'Quiet';
+    if (typeof evs === 'string' && /252 Atk/.test(evs)) {
+      evs = evs.replace(/252 Atk/g, '252 SpA');
+    }
+  } else if (realSpec.length === 0 && realPhys.length > 0) {
+    if (nature === 'Modest') nature = 'Adamant';
+    else if (nature === 'Quiet') nature = 'Brave';
+    if (typeof evs === 'string' && /252 SpA/.test(evs)) {
+      evs = evs.replace(/252 SpA/g, '252 Atk');
+    }
+  }
+
+  return {
+    ...build,
+    ability,
+    item,
+    nature,
+    evs,
+    moves,
+  };
+}
+
 function makeStage({
   species,
   ability,
@@ -309,57 +464,91 @@ function makeStage({
   const sp = Dex.species.get(species);
   const isFinal = !sp?.evos || sp.evos.length === 0;
 
-  const primarySingles = {
-    label: singlesLabel,
-    ability,
-    item: singlesItem,
-    teraType: null,
-    nature,
-    evs,
-    moves: singlesMoves,
-  };
+  const primarySingles = sanitizeStageBuild(
+    species,
+    {
+      label: singlesLabel,
+      ability,
+      item: singlesItem,
+      teraType: null,
+      nature,
+      evs,
+      moves: singlesMoves,
+    },
+    'singles',
+    isFinal
+  );
 
-  const primaryDoubles = {
-    label: doublesLabel,
-    ability: doublesAbility || ability,
-    item: doublesItem || singlesItem,
-    teraType: null,
-    nature: doublesNature || nature,
-    evs: doublesEvs || evs,
-    moves: doublesMoves || singlesMoves,
-  };
+  const primaryDoubles = sanitizeStageBuild(
+    species,
+    {
+      label: doublesLabel,
+      ability: doublesAbility || ability,
+      item: doublesItem || singlesItem,
+      teraType: null,
+      nature: doublesNature || nature,
+      evs: doublesEvs || evs,
+      moves: doublesMoves || singlesMoves,
+    },
+    'doubles',
+    isFinal
+  );
 
-  const secondarySingles = altSingles
-    ? normalizeBuildEntry(species, primarySingles, altSingles, 'singles', altSingles.label || 'Variante Tática')
-    : (() => {
-        const altMoves = pickVerifiedAltMoves(species, primarySingles.moves, 'singles', primarySingles);
-        const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
-        return {
-          ...primarySingles,
-          label: 'Variante Tática',
-          item: pickAlternateItem(primarySingles.item, 'singles', isFinal, hasStatus, species, {
+  const secondarySingles = sanitizeStageBuild(
+    species,
+    altSingles
+      ? normalizeBuildEntry(species, primarySingles, altSingles, 'singles', altSingles.label || 'Variante Tática')
+      : (() => {
+          const altMoves = pickVerifiedAltMoves(species, primarySingles.moves, 'singles', primarySingles);
+          const altAbility = resolveCoherentAbilityForSet({
+            species,
+            format: 'singles',
             ability: primarySingles.ability,
             moves: altMoves,
-          }),
-          moves: altMoves,
-        };
-      })();
+          });
+          const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
+          return {
+            ...primarySingles,
+            ability: altAbility,
+            label: 'Variante Tática',
+            item: pickAlternateItem(primarySingles.item, 'singles', isFinal, hasStatus, species, {
+              ability: altAbility,
+              moves: altMoves,
+            }),
+            moves: altMoves,
+          };
+        })(),
+    'singles',
+    isFinal
+  );
 
-  const secondaryDoubles = altDoubles
-    ? normalizeBuildEntry(species, primaryDoubles, altDoubles, 'doubles', altDoubles.label || 'Variante Doubles')
-    : (() => {
-        const altMoves = pickVerifiedAltMoves(species, primaryDoubles.moves, 'doubles', primaryDoubles);
-        const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
-        return {
-          ...primaryDoubles,
-          label: 'Variante Doubles',
-          item: pickAlternateItem(primaryDoubles.item, 'doubles', isFinal, hasStatus, species, {
+  const secondaryDoubles = sanitizeStageBuild(
+    species,
+    altDoubles
+      ? normalizeBuildEntry(species, primaryDoubles, altDoubles, 'doubles', altDoubles.label || 'Variante Doubles')
+      : (() => {
+          const altMoves = pickVerifiedAltMoves(species, primaryDoubles.moves, 'doubles', primaryDoubles);
+          const altAbility = resolveCoherentAbilityForSet({
+            species,
+            format: 'doubles',
             ability: primaryDoubles.ability,
             moves: altMoves,
-          }),
-          moves: altMoves,
-        };
-      })();
+          });
+          const hasStatus = altMoves.some((m) => Dex.moves.get(m).category === 'Status');
+          return {
+            ...primaryDoubles,
+            ability: altAbility,
+            label: 'Variante Doubles',
+            item: pickAlternateItem(primaryDoubles.item, 'doubles', isFinal, hasStatus, species, {
+              ability: altAbility,
+              moves: altMoves,
+            }),
+            moves: altMoves,
+          };
+        })(),
+    'doubles',
+    isFinal
+  );
 
   return {
     species,
@@ -1110,7 +1299,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         nature: 'Modest',
         evs: '252 SpA / 4 SpD / 252 Spe',
         singlesItem: 'Eviolite',
-        doublesItem: 'Focus Sash',
+        doublesItem: 'Eviolite',
         singlesMoves: ['Thunderbolt', 'Flash Cannon', 'Volt Switch', 'Thunder Wave'],
         doublesMoves: ['Thunderbolt', 'Flash Cannon', 'Electroweb', 'Protect'],
       }),
@@ -1979,7 +2168,9 @@ export const ROGUELIKE_EVOLUTION_LINES = [
         ability: 'Lightning Rod',
         teraType: 'Electric',
         nature: 'Timid',
+        doublesNature: 'Jolly',
         evs: '252 SpA / 4 SpD / 252 Spe',
+        doublesEvs: '252 HP / 4 Def / 252 Spe',
         singlesItem: 'Focus Sash',
         doublesItem: 'Focus Sash',
         singlesMoves: ['Thunderbolt', 'Volt Switch', 'Nuzzle', 'Encore'],
@@ -2596,14 +2787,8 @@ export function rollTowerMegaEventForFloor({
     usedNames.add(sig.name);
   }
 
-  // 3. Itens competitivos regulares
-  const hasPreEvo = (party || []).some((m) => {
-    const line = getEvolutionLine(m.lineId);
-    return line ? (Number(m.stageIndex) || 0) < line.stages.length - 1 : false;
-  });
-  let regularPool = TOWER_SHOP_ITEMS.filter(
-    (it) => (!it.requiresNotFullyEvolved || hasPreEvo) && !usedNames.has(it.name)
-  );
+  // 3. Itens competitivos regulares (inclui Eviolite para compra em pré-evo ou na Mochila)
+  let regularPool = TOWER_SHOP_ITEMS.filter((it) => !usedNames.has(it.name));
   const nonOwnedRegulars = regularPool.filter((it) => !ownedItemIds.has(Dex.toID(it.name)));
   if (nonOwnedRegulars.length >= itemQuota) {
     regularPool = nonOwnedRegulars;
@@ -2647,7 +2832,7 @@ export function rollTowerMegaEventForFloor({
       ? 'Loja Especial de Marco · Mega, Assinaturas & Itens'
       : 'Loja Especial (A cada 3 vitórias)',
     subtitle:
-      'Mega Pedras, Itens Assinatura e Itens competitivos disponíveis para equipar ou guardar na Mochila!',
+      'Mega Pedras, Itens Assinatura e Itens competitivos (com 20% de desconto) para equipar ou guardar na Mochila!',
     items: picked,
   };
 }
@@ -2663,7 +2848,10 @@ export function rollTowerShopItems({
   const hasPreEvo = (party || []).some((m) => {
     const line = getEvolutionLine(m.lineId);
     if (!line) return false;
-    return (Number(m.stageIndex) || 0) < line.stages.length - 1;
+    if ((Number(m.stageIndex) || 0) < line.stages.length - 1) return true;
+    const stage = resolveStageFromLine(line, m.stageIndex, m.branchId);
+    const sp = stage ? Dex.species.get(stage.species) : null;
+    return Boolean(sp?.evos && sp.evos.length > 0);
   });
 
   const ownedItemIds = new Set();
@@ -2685,7 +2873,7 @@ export function rollTowerShopItems({
     }
   }
 
-  let pool = TOWER_SHOP_ITEMS.filter((it) => !it.requiresNotFullyEvolved || hasPreEvo);
+  let pool = TOWER_SHOP_ITEMS.slice();
   const nonDuplicate = pool.filter((it) => !ownedItemIds.has(Dex.toID(it.name)));
   if (nonDuplicate.length > 0) {
     pool = nonDuplicate;
@@ -2700,11 +2888,15 @@ export function rollTowerShopItems({
 
   const picked = [];
   const usedNames = new Set();
-  // Prioriza diversidade entre categorias com múltiplos itens (sem forçar categorias de 1 item como Velocidade em toda loja)
+  // Prioriza diversidade entre categorias com múltiplos itens; destaca Evolução (Eviolite) quando há pré-evolução na equipe
   const desiredCategories =
     format === 'doubles'
-      ? ['Ofensivo', 'Doubles', 'Defensivo', 'Sustentação', 'Utilitário', 'Resistência']
-      : ['Ofensivo', 'Defensivo', 'Sustentação', 'Utilitário', 'Suporte', 'Resistência'];
+      ? hasPreEvo
+        ? ['Ofensivo', 'Doubles', 'Defensivo', 'Evolução', 'Sustentação', 'Utilitário', 'Resistência']
+        : ['Ofensivo', 'Doubles', 'Defensivo', 'Sustentação', 'Utilitário', 'Resistência']
+      : hasPreEvo
+        ? ['Ofensivo', 'Defensivo', 'Evolução', 'Sustentação', 'Utilitário', 'Suporte', 'Resistência']
+        : ['Ofensivo', 'Defensivo', 'Sustentação', 'Utilitário', 'Suporte', 'Resistência'];
 
   for (const cat of desiredCategories) {
     if (picked.length >= count) break;
@@ -3062,13 +3254,13 @@ export const TOWER_EVENT_CATALOG = [
   {
     id: 'tactical_academy',
     title: 'Academia Tática da Torre',
-    subtitle: 'Instrutores veteranos oferecem preparação acelerada com contrapartidas de gestão da escalada.',
+    subtitle: 'Escolha um treino acelerado para a equipe — cada opção cobra uma contrapartida.',
     options: [
       {
         id: 'evo_bootcamp',
         label: 'Campo de Evolução',
-        detail: 'Acelera em +1 vitória todas as evoluções + 1 golpe grátis no Dojo, mas sem recrutamento de Pokémon nesta parada.',
-        buffLabel: 'Evolução +1 para toda a equipe e 1 golpe grátis no Dojo',
+        detail: 'Toda a equipe ganha +1 vitória de progresso para evoluir e 1 golpe grátis no Dojo, sem recrutamento nesta parada.',
+        buffLabel: '+1 vitória rumo à evolução para a equipe • 1 golpe grátis no Dojo',
         debuffLabel: 'Sem recrutamento de Pokémon nesta parada',
         debuffType: 'skip_recruit',
         coinCost: 0,
@@ -3083,7 +3275,7 @@ export const TOWER_EVENT_CATALOG = [
         id: 'free_supply',
         label: 'Kit de Suprimentos',
         detail: 'Receba 1 item competitivo na Mochila e +60 moedas, mas preços das lojas +35% nesta parada.',
-        buffLabel: '+1 item competitivo na Mochila e +60 moedas',
+        buffLabel: '+1 item competitivo na Mochila • +60 moedas',
         debuffLabel: '+35% nos preços das lojas nesta parada',
         debuffType: 'shop_price_markup',
         coinCost: 0,
@@ -3097,8 +3289,8 @@ export const TOWER_EVENT_CATALOG = [
       {
         id: 'bounty_coins',
         label: 'Bolsa de Pesquisa',
-        detail: 'Receba +140 moedas e 1 troca grátis em Habilidades, mas ganhe -35% de moedas na próxima batalha.',
-        buffLabel: '+140 moedas e 1 troca grátis em Habilidades',
+        detail: 'Receba +140 moedas e 1 troca grátis de Habilidade, mas ganhe -35% de moedas na próxima batalha.',
+        buffLabel: '+140 moedas • 1 troca grátis de Habilidade',
         debuffLabel: '-35% nas moedas ganhas na próxima batalha',
         debuffType: 'coin_penalty_next',
         coinCost: 0,
@@ -3975,7 +4167,10 @@ export function isAbilityLegalForSpecies(speciesName, abilityName) {
 export function getLegalAbilitiesForMember(member, format = 'singles') {
   const resolved = getBuildForMember(member, format);
   if (!resolved) return [];
-  return getLegalAbilitiesForSpecies(resolved.stage.species);
+  const all = getLegalAbilitiesForSpecies(resolved.stage.species);
+  if (format === 'doubles') return all;
+  const singlesFriendly = all.filter((ab) => !DOUBLES_ONLY_ABILITIES.has(ab?.name ?? ab));
+  return singlesFriendly.length > 0 ? singlesFriendly : all;
 }
 
 export function sanitizeCustomMovesForStage(speciesName, customMoves, fallbackMoves) {
@@ -4138,13 +4333,13 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
   const legalIds = getLearnsetMoveIdsForSpecies(sp.name);
   const currentMoveIds = new Set(resolved.moves.map((m) => Dex.toID(m)));
 
-  // Golpes recomendados dos builds oficiais do estágio atual (garante signature/coverage ao evoluir)
+  // Golpes recomendados dos builds oficiais do estágio atual (respeitando Singles vs Doubles)
   const recommendedStageMoveIds = new Set();
-  for (const setList of [resolved.stage.singlesSets, resolved.stage.doublesSets]) {
-    for (const setObj of setList || []) {
-      for (const mv of setObj?.moves || []) {
-        recommendedStageMoveIds.add(Dex.toID(mv));
-      }
+  const formatSetList =
+    format === 'doubles' ? resolved.stage.doublesSets : resolved.stage.singlesSets;
+  for (const setObj of formatSetList || []) {
+    for (const mv of setObj?.moves || []) {
+      recommendedStageMoveIds.add(Dex.toID(mv));
     }
   }
 
@@ -4172,6 +4367,7 @@ export function getCuratedShopMovesForMember(member, format = 'singles', limit =
     if (!isAllowedNatDexMove(mv)) continue;
     if (mv.ohko || mv.selfdestruct) continue;
     if (format !== 'doubles' && DOUBLES_ONLY_MOVES.has(mv.id)) continue;
+    if (format === 'doubles' && SINGLES_HAZARD_MOVES.has(mv.id)) continue;
 
     const isEvolutionMove = Boolean(prevoMoveIds && prevoMoveIds.size > 0 && !prevoMoveIds.has(mv.id));
     const fams = moveFamilies.get(moveId);

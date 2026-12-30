@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import showdownPkg from 'pokemon-showdown';
+import { getDailyChallengeForDate, resolveDailyTheme } from './pveCatalog.js';
+import {
+  auditPvESetCoherence,
+  DOUBLES_ONLY_ABILITIES,
+  isItemCompatibleWithSet,
+  SINGLES_HAZARD_MOVES,
+} from './pveSetRules.js';
+import {
+  BALANCED_POKEMON_POOL,
+  getMovesetVariantsForPoolEntry,
+} from './balancedRandomTeamBuilder.js';
+import {
+  getCuratedShopMovesForMember,
+  getLegalAbilitiesForMember,
+  ROGUELIKE_EVOLUTION_LINES,
+  rollTowerShopItems,
+  TOWER_ENEMY_EXTRA_LINES,
+  TOWER_EVENT_CATALOG,
+} from './roguelikeTowerEngine.js';
+import {
+  applyAugmentImmediateEffects,
+  computeAugmentModifiers,
+  PLAYER_AUGMENT_CATALOG,
+} from './towerAugments.js';
+import { PvEManager, SPECIAL_SHOP_ITEM_DISCOUNT } from './pveManager.js';
+import { createShowdownLocalServer } from '../showdownLocalServer.js';
+
+const { Dex, Teams } = showdownPkg;
+
+describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Doubles, temas do Diário e Augments', () => {
+  it('texto do evento Academia Tática (Campo de Evolução) é claro e conciso em PT-BR', () => {
+    const academy = TOWER_EVENT_CATALOG.find((e) => e.id === 'tactical_academy');
+    expect(academy).toBeDefined();
+    const evoOpt = academy.options.find((o) => o.id === 'evo_bootcamp');
+    expect(evoOpt.buffLabel).not.toMatch(/Evolução \+1/);
+    expect(evoOpt.buffLabel).toContain('vitória rumo à evolução');
+    expect(evoOpt.buffLabel).toContain('Dojo');
+  });
+
+  it('Loja Especial aplica 20% de desconto nos itens comuns (70 -> 56) e combina com outros modificadores', () => {
+    const manager = new PvEManager({ showdownLocalServer: createShowdownLocalServer({}), storage: {} });
+    const run = {
+      runId: 'special-shop-discount-run',
+      towerMode: 'classic',
+      format: 'singles',
+      currentFloor: 4,
+      floorsCleared: 3,
+      coins: 300,
+      party: [{ lineId: 'charmander', stageIndex: 1, setIndex: 0, battlesWon: 3 }],
+      inventoryItems: [],
+      megaEventStock: null,
+    };
+
+    const baseMods = computeAugmentModifiers({ towerMode: 'classic', currentFloor: 4, activeAugments: [] });
+    const megaEvent = manager.getMegaEventForRun(run, 'singles', 4, baseMods);
+    expect(megaEvent.active).toBe(true);
+    expect(megaEvent.itemCost).toBe(Math.round(baseMods.shopCosts.itemSwap * SPECIAL_SHOP_ITEM_DISCOUNT));
+    expect(megaEvent.itemCost).toBe(56);
+    expect(megaEvent.baseItemCost).toBe(70);
+
+    const regularItem = megaEvent.items.find((it) => it.isRegularShopItem);
+    expect(regularItem).toBeDefined();
+    expect(regularItem.cost).toBe(56);
+    expect(regularItem.baseCost).toBe(70);
+
+    // Mega Pedra e Assinatura preservam seus próprios preços
+    const megaStone = megaEvent.items.find((it) => it.isMegaStone);
+    if (megaStone) expect(megaStone.cost).toBe(baseMods.shopCosts.megaStone);
+    const sigItem = megaEvent.items.find((it) => it.isSignatureItem);
+    if (sigItem) expect(sigItem.cost).toBe(baseMods.shopCosts.signatureItem);
+  });
+
+  it('Eviolite aparece na loja de itens da Torre (priorizado para pré-evoluções sem Eviolite e disponível no pool)', () => {
+    // Com pré-evolução na equipe segurando outro item -> Eviolite aparece imediatamente
+    const partyWithPreEvo = [
+      { lineId: 'charmander', stageIndex: 0, setIndex: 0, customItem: 'Focus Sash', battlesWon: 0 },
+    ];
+    for (const fmt of ['singles', 'doubles']) {
+      const stock = rollTowerShopItems({
+        seedKey: `eviolite-check-${fmt}`,
+        format: fmt,
+        party: partyWithPreEvo,
+        inventoryItems: [],
+      });
+      expect(stock.some((it) => it.name === 'Eviolite'), `Eviolite em ${fmt}`).toBe(true);
+    }
+
+    // Sem pré-evolução na equipe -> ainda pode aparecer no pool para guardar na Mochila
+    let appearedWithoutPreEvo = false;
+    for (let i = 0; i < 60; i++) {
+      const stock = rollTowerShopItems({
+        seedKey: `eviolite-bag-${i}`,
+        format: i % 2 === 0 ? 'singles' : 'doubles',
+        party: [],
+        inventoryItems: [],
+      });
+      if (stock.some((it) => it.name === 'Eviolite')) {
+        appearedWithoutPreEvo = true;
+        break;
+      }
+    }
+    expect(appearedWithoutPreEvo).toBe(true);
+  });
+
+  it('Auditoria completa: Maushold sem Population Bomb não usa Wide Lens, Sturdy não usa Focus Sash e Singles/Doubles ficam separados', () => {
+    expect(
+      isItemCompatibleWithSet('Wide Lens', {
+        species: 'Maushold',
+        ability: 'Friend Guard',
+        moves: ['Follow Me', 'Super Fang', 'Helping Hand', 'Protect'],
+      })
+    ).toBe(false);
+    expect(
+      isItemCompatibleWithSet('Wide Lens', {
+        species: 'Maushold',
+        ability: 'Technician',
+        moves: ['Population Bomb', 'Tidy Up', 'Bite', 'Encore'],
+      })
+    ).toBe(true);
+    expect(
+      isItemCompatibleWithSet('Focus Sash', {
+        species: 'Magnemite',
+        ability: 'Sturdy',
+        moves: ['Thunderbolt', 'Flash Cannon', 'Electroweb', 'Protect'],
+      })
+    ).toBe(false);
+
+    // 100% do Desafio Diário (Singles e Doubles, todas variantes) sem incoerências
+    for (const entry of BALANCED_POKEMON_POOL) {
+      for (const fmt of ['singles', 'doubles']) {
+        for (const v of getMovesetVariantsForPoolEntry(entry, fmt)) {
+          const issues = auditPvESetCoherence({
+            species: entry.species,
+            format: fmt,
+            item: v.item,
+            ability: v.ability,
+            nature: v.nature,
+            moves: v.moves,
+          });
+          expect(issues, `Daily ${entry.species} (${fmt})`).toEqual([]);
+        }
+      }
+    }
+
+    // 100% das 531 linhas da Torre + inimigos (Singles e Doubles) sem incoerências
+    for (const line of [...ROGUELIKE_EVOLUTION_LINES, ...TOWER_ENEMY_EXTRA_LINES]) {
+      for (const st of line.stages || []) {
+        const variants = st.isBranched ? Object.values(st.branches) : [st];
+        for (const v of variants) {
+          for (const fmt of ['singles', 'doubles']) {
+            for (const s of fmt === 'doubles' ? v.doublesSets : v.singlesSets) {
+              const issues = auditPvESetCoherence({
+                species: v.species,
+                format: fmt,
+                item: s.item,
+                ability: s.ability,
+                nature: s.nature,
+                moves: s.moves,
+              });
+              expect(issues, `Tower ${v.species} (${fmt})`).toEqual([]);
+            }
+          }
+        }
+      }
+    }
+
+    // Loja de Habilidades em Singles oculta Friend Guard em Maushold; Dojo em Doubles oculta Stealth Rock
+    const mausholdSinglesAbs = getLegalAbilitiesForMember(
+      { lineId: 'tandemaus', stageIndex: 1, setIndex: 0 },
+      'singles'
+    );
+    expect(mausholdSinglesAbs.some((a) => DOUBLES_ONLY_ABILITIES.has(a.name))).toBe(false);
+
+    const garchompDoublesDojo = getCuratedShopMovesForMember(
+      { lineId: 'gible', stageIndex: 2, setIndex: 0 },
+      'doubles',
+      40
+    );
+    expect(garchompDoublesDojo.some((m) => SINGLES_HAZARD_MOVES.has(Dex.toID(m.name)))).toBe(false);
+  });
+
+  it('Desafio Diário gera temas determinísticos (Little Cup, Regional, Mono Type) com times 100% coerentes', () => {
+    const seenCategories = new Set();
+    for (let d = 0; d < 28; d++) {
+      const dateKey = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10);
+      for (const fmt of ['singles', 'doubles']) {
+        const theme = resolveDailyTheme(dateKey, fmt);
+        const ch = getDailyChallengeForDate(dateKey, fmt, 'u1');
+        expect(ch.themeId ?? null).toBe(theme ? theme.id : null);
+        if (!theme) continue;
+        seenCategories.add(theme.id.split('-')[0]);
+        for (const paste of [ch.opponentTeamPaste, ...ch.rentalOptions.map((o) => o.pokePasteText)]) {
+          const team = Teams.import(paste) || [];
+          expect(team.length).toBeGreaterThan(0);
+          for (const mon of team) {
+            const sp = Dex.species.get(mon.species);
+            if (theme.id === 'little-cup') {
+              expect(sp.prevo, `${mon.species} em Little Cup`).toBeFalsy();
+              expect(sp.evos?.length, `${mon.species} em Little Cup`).toBeGreaterThan(0);
+            }
+            if (theme.id.startsWith('mono-')) {
+              const t = theme.id.slice(5);
+              expect(sp.types.map((x) => x.toLowerCase()), mon.species).toContain(t);
+            }
+            const issues = auditPvESetCoherence({
+              species: mon.species,
+              format: fmt,
+              item: mon.item,
+              ability: mon.ability,
+              nature: mon.nature,
+              moves: mon.moves,
+            });
+            expect(issues, `${dateKey} ${fmt} ${mon.species}`).toEqual([]);
+          }
+        }
+      }
+    }
+    expect(seenCategories.has('little')).toBe(true);
+    expect(seenCategories.has('regional')).toBe(true);
+    expect(seenCategories.has('mono')).toBe(true);
+  });
+
+  it('Augments expandidos (33 cartas) mantêm equilíbrio e aplicam progresso evolutivo imediato', () => {
+    expect(PLAYER_AUGMENT_CATALOG.length).toBe(33);
+    const byTier = { silver: 0, gold: 0, prismatic: 0 };
+    for (const aug of PLAYER_AUGMENT_CATALOG) byTier[aug.tier] += 1;
+    expect(byTier.silver).toBeGreaterThanOrEqual(10);
+    expect(byTier.gold).toBeGreaterThanOrEqual(10);
+    expect(byTier.prismatic).toBeGreaterThanOrEqual(10);
+
+    const treinadorAgil = PLAYER_AUGMENT_CATALOG.find((a) => a.id === 'treinador-agil');
+    expect(treinadorAgil).toBeDefined();
+    const applied = applyAugmentImmediateEffects({
+      run: {
+        runId: 'aug-evo-test',
+        currentFloor: 1,
+        coins: 50,
+        party: [{ lineId: 'charmander', stageIndex: 0, battlesWon: 1 }],
+      },
+      augment: treinadorAgil,
+      format: 'singles',
+    });
+    expect(applied.nextParty[0].battlesWon).toBe(2);
+  });
+});

@@ -4035,7 +4035,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     await storage.savePvEProfile(prof);
 
     const avMoves = getCuratedShopMovesForMember(prof.towerRun.party[0], 'doubles', 20);
-    const statusOpt = avMoves.find((m) => m.category === 'Status') || { name: 'Protect' };
+    const statusOpt =
+      avMoves.find((m) => m.category === 'Status' && m.name !== 'Protect') || {
+        name: 'Swords Dance',
+      };
     const afterStatusBuy = await manager.buyTowerShop({
       userId: 'u-reroll',
       kind: 'move',

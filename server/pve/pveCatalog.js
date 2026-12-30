@@ -1,5 +1,7 @@
 import showdownPkg from 'pokemon-showdown';
+import { ROGUELIKE_EVOLUTION_LINES } from './roguelikeTowerEngine.js';
 import {
+  BALANCED_POKEMON_POOL,
   generateBalancedRandomMatchup,
   generateDailyBalancedMatchup,
 } from './balancedRandomTeamBuilder.js';
@@ -486,6 +488,100 @@ export function getTowerFloorMeta(floorNumber, cycleKey = getTodayDateKey()) {
 // GERADOR DETERMINÍSTICO DO DESAFIO DIÁRIO + PONTUAÇÃO
 // ======================================================
 
+// ======================================================
+// TEMAS DO DESAFIO DIÁRIO (Copa Pequena, Regional, Mono Type)
+// ======================================================
+
+const DAILY_THEME_REGIONS = [
+  { id: 'kanto', label: 'Kanto', min: 1, max: 151 },
+  { id: 'johto', label: 'Johto', min: 152, max: 251 },
+  { id: 'hoenn', label: 'Hoenn', min: 252, max: 386 },
+  { id: 'sinnoh', label: 'Sinnoh', min: 387, max: 493 },
+  { id: 'unova', label: 'Unova', min: 494, max: 649 },
+  { id: 'kalos', label: 'Kalos', min: 650, max: 721 },
+  { id: 'alola', label: 'Alola', min: 722, max: 809 },
+  { id: 'paldea', label: 'Paldea', min: 899, max: 1025 },
+];
+
+const DAILY_THEME_TYPES = [
+  ['Fire', 'Fogo'], ['Water', 'Água'], ['Grass', 'Planta'], ['Electric', 'Elétrico'],
+  ['Psychic', 'Psíquico'], ['Dark', 'Sombrio'], ['Fairy', 'Fada'], ['Steel', 'Aço'],
+  ['Dragon', 'Dragão'], ['Fighting', 'Lutador'], ['Flying', 'Voador'], ['Ground', 'Terra'],
+  ['Ghost', 'Fantasma'], ['Normal', 'Normal'], ['Poison', 'Veneno'], ['Bug', 'Inseto'],
+];
+
+let littleCupPoolCache = null;
+function getLittleCupPool() {
+  if (littleCupPoolCache) return littleCupPoolCache;
+  const out = [];
+  const seen = new Set();
+  for (const line of ROGUELIKE_EVOLUTION_LINES) {
+    for (const stage of line.stages || []) {
+      if (!stage || stage.isBranched || !stage.singles || !stage.doubles) continue;
+      const sp = Dex.species.get(stage.species);
+      // Little Cup autêntico: apenas estágio inicial que ainda evolui
+      if (!sp?.exists || sp.prevo || !sp.evos?.length || seen.has(sp.id)) continue;
+      seen.add(sp.id);
+      const evs = String(stage.singles.evs || '');
+      const role = /252 (Atk|SpA)/.test(evs) ? (/252 Atk/.test(evs) ? 'physical' : 'special') : 'bulky';
+      out.push({ species: stage.species, role, power: 2, singles: stage.singles, doubles: stage.doubles });
+    }
+  }
+  littleCupPoolCache = out;
+  return out;
+}
+
+export function resolveDailyTheme(dateKey, format) {
+  const dayIndex = Math.floor(Date.parse(`${dateKey}T00:00:00Z`) / 86400000);
+  const salt = format === 'doubles' ? 3 : 0;
+  const slot = (((dayIndex + salt) % 7) + 7) % 7;
+  const rot = Math.floor(dayIndex / 7) + salt;
+  if (slot === 1) {
+    const pool = getLittleCupPool();
+    if (pool.length >= 14) {
+      return {
+        id: 'little-cup',
+        label: 'Little Cup',
+        hint: 'Só Pokémon de estágio inicial que ainda evoluem',
+        allowMega: false,
+        pool,
+      };
+    }
+  }
+  if (slot === 2 || slot === 5) {
+    const [typeEn, typePt] =
+      DAILY_THEME_TYPES[(((rot * 2 + slot) % DAILY_THEME_TYPES.length) + DAILY_THEME_TYPES.length) % DAILY_THEME_TYPES.length];
+    const pool = BALANCED_POKEMON_POOL.filter((e) => Dex.species.get(e.species).types.includes(typeEn));
+    if (pool.length >= 14) {
+      return {
+        id: `mono-${typeEn.toLowerCase()}`,
+        label: `Mono Type · ${typePt}`,
+        hint: `Só Pokémon do tipo ${typePt}`,
+        allowMega: true,
+        pool,
+      };
+    }
+  }
+  if (slot === 3 || slot === 6) {
+    const r =
+      DAILY_THEME_REGIONS[(((rot + slot) % DAILY_THEME_REGIONS.length) + DAILY_THEME_REGIONS.length) % DAILY_THEME_REGIONS.length];
+    const pool = BALANCED_POKEMON_POOL.filter((e) => {
+      const n = Dex.species.get(e.species).num;
+      return n >= r.min && n <= r.max;
+    });
+    if (pool.length >= 14) {
+      return {
+        id: `regional-${r.id}`,
+        label: `Regional · ${r.label}`,
+        hint: `Só Pokémon de ${r.label}`,
+        allowMega: true,
+        pool,
+      };
+    }
+  }
+  return null;
+}
+
 export function getDailyEntryKey(dateKey, format) {
   const safeKey = isValidDateKey(dateKey) ? dateKey : getTodayDateKey();
   if (format === 'singles' || format === 'doubles') {
@@ -518,10 +614,13 @@ export function getDailyChallengeForDate(
   const idx = Math.abs(dayIndex + (seed % 3)) % pool.length;
   const tpl = pool[idx];
 
+  const theme = resolveDailyTheme(safeKey, tpl.format);
   const matchup = generateDailyBalancedMatchup({
-    seedKey: `daily-${safeKey}-${tpl.format}-${tpl.templateId}`,
+    poolOverride: theme ? theme.pool : null,
+    guaranteeMega: theme ? theme.allowMega !== false : true,
+    seedKey: `daily-${safeKey}-${tpl.format}-${tpl.templateId}${theme ? `-${theme.id}` : ''}`,
     playerSeedKey: userId
-      ? `daily-player-${safeKey}-${tpl.format}-${tpl.templateId}-${userScope}`
+      ? `daily-player-${safeKey}-${tpl.format}-${tpl.templateId}${theme ? `-${theme.id}` : ''}-${userScope}`
       : null,
     format: tpl.format,
     rentalCount: 3,
@@ -537,6 +636,10 @@ export function getDailyChallengeForDate(
   }));
 
   const primaryRental = rentalOptions[0];
+  const baseRules =
+    theme?.allowMega === false
+      ? tpl.rulesSummary.filter((r) => !/mega evolu/i.test(r))
+      : tpl.rulesSummary;
 
   const challenge = {
     dateKey: safeKey,
@@ -545,7 +648,7 @@ export function getDailyChallengeForDate(
     challengeId: `daily-${safeKey}-${tpl.templateId}`,
     templateId: tpl.templateId,
     title: tpl.title,
-    subtitle: tpl.subtitle,
+    subtitle: theme ? `${tpl.subtitle} · ${theme.label}` : tpl.subtitle,
     format: tpl.format,
     formatLabel: tpl.formatLabel,
     showdownFormat: tpl.showdownFormat,
@@ -553,9 +656,11 @@ export function getDailyChallengeForDate(
     difficultyLabel: DIFFICULTY_LABELS[tpl.difficulty],
     opponentName: tpl.opponentName,
     opponentTitle: tpl.opponentTitle,
-    archetype: tpl.archetype,
+    archetype: theme ? theme.label : tpl.archetype,
     briefing: tpl.briefing,
-    rulesSummary: tpl.rulesSummary,
+    rulesSummary: theme ? [theme.hint, ...baseRules] : baseRules,
+    themeId: theme ? theme.id : null,
+    themeLabel: theme ? theme.label : null,
     maxRankedAttempts: MAX_DAILY_RANKED_ATTEMPTS,
     opponentTeamPaste: matchup.opponentTeamPaste,
     opponentPreview: parseTeamPreviewSummary(matchup.opponentTeamPaste),

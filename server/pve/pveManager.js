@@ -88,6 +88,7 @@ export const MAX_TOWER_SAVES = 3;
 export const MAX_TOWER_INVENTORY_SLOTS = 6;
 export const MAX_TOWER_SHOP_USES_PER_CATEGORY = 3;
 export const MAX_STARTER_REROLLS = 2;
+export const SPECIAL_SHOP_ITEM_DISCOUNT = 0.8;
 
 function normalizeFloorPurchaseCount(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -1516,7 +1517,7 @@ export class PvEManager {
         cost: mods.shopCosts.megaStone,
         baseCost: mods.shopCosts.baseMegaStone,
         signatureCost: mods.shopCosts.signatureItem,
-        itemCost: mods.shopCosts.itemSwap,
+        itemCost: Math.round(mods.shopCosts.itemSwap * SPECIAL_SHOP_ITEM_DISCOUNT),
         baseItemCost: mods.shopCosts.baseItemSwap,
         items: [],
       };
@@ -1556,7 +1557,7 @@ export class PvEManager {
         ? mods.shopCosts.signatureItem
         : item.isMegaStone
           ? mods.shopCosts.megaStone
-          : mods.shopCosts.itemSwap;
+          : Math.round(mods.shopCosts.itemSwap * SPECIAL_SHOP_ITEM_DISCOUNT);
       const baseCost = item.isSignatureItem
         ? mods.shopCosts.baseSignatureItem
         : item.isMegaStone
@@ -1581,7 +1582,7 @@ export class PvEManager {
       cost: mods.shopCosts.megaStone,
       baseCost: mods.shopCosts.baseMegaStone,
       signatureCost: mods.shopCosts.signatureItem,
-      itemCost: mods.shopCosts.itemSwap,
+      itemCost: Math.round(mods.shopCosts.itemSwap * SPECIAL_SHOP_ITEM_DISCOUNT),
       baseItemCost: mods.shopCosts.baseItemSwap,
       items: enrichedItems,
     };

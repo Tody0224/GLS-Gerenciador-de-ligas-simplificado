@@ -307,13 +307,13 @@ export function buildExtraRoguelikeLinesBatch10({ makeStage }) {
       stages: [
         S('Blipbug', 'Compound Eyes', 'Calm', EV_SPD, 'Eviolite', 'Focus Sash',
           ['Sticky Web', 'Infestation', 'Struggle Bug', 'Recover'],
-          ['Sticky Web', 'Struggle Bug', 'Infestation', 'Recover']),
+          ['Struggle Bug', 'Infestation', 'Recover', 'Supersonic']),
         S('Dottler', 'Compound Eyes', 'Calm', EV_SPD, 'Eviolite', 'Eviolite',
           ['Sticky Web', 'Reflect', 'Light Screen', 'Recover'],
           ['Bug Buzz', 'Psychic', 'Trick Room', 'Protect']),
         S('Orbeetle', 'Frisk', 'Timid', EV_SUP_FAST, 'Light Clay', 'Sitrus Berry',
           ['Sticky Web', 'Reflect', 'Light Screen', 'U-turn'],
-          ['Bug Buzz', 'Psychic', 'Sticky Web', 'Protect']),
+          ['Bug Buzz', 'Psychic', 'Helping Hand', 'Protect']),
       ],
     },
     {
