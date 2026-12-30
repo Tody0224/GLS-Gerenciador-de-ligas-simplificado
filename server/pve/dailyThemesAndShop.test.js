@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import showdownPkg from 'pokemon-showdown';
-import { getDailyChallengeForDate, isNeutralMonoTypeMatchup, resolveDailyTheme } from './pveCatalog.js';
+import {
+  getDailyChallengeForDate,
+  isNeutralMonoTypeMatchup,
+  resolveDailyTheme,
+  resolvePokemonRegionId,
+} from './pveCatalog.js';
 import {
   auditPvESetCoherence,
   DOUBLES_ONLY_ABILITIES,
@@ -221,14 +226,24 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
             `${dateKey} ${fmt}: ${theme.playerType} vs ${theme.opponentType}`
           ).toBe(true);
         }
+        if (theme.id.startsWith('regional-')) {
+          expect(theme.playerRegion).toBeTruthy();
+          expect(theme.opponentRegion).toBeTruthy();
+          expect(theme.playerRegion).not.toBe(theme.opponentRegion);
+        }
         const pastes = [
-          { paste: ch.opponentTeamPaste, expectedMonoType: theme.opponentType || null },
+          {
+            paste: ch.opponentTeamPaste,
+            expectedMonoType: theme.opponentType || null,
+            expectedRegion: theme.opponentRegion || null,
+          },
           ...ch.rentalOptions.map((o) => ({
             paste: o.pokePasteText,
             expectedMonoType: theme.playerType || null,
+            expectedRegion: theme.playerRegion || null,
           })),
         ];
-        for (const { paste, expectedMonoType } of pastes) {
+        for (const { paste, expectedMonoType, expectedRegion } of pastes) {
           const team = Teams.import(paste) || [];
           expect(team.length).toBeGreaterThan(0);
           for (const mon of team) {
@@ -239,6 +254,12 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
             }
             if (expectedMonoType) {
               expect(sp.types, `${mon.species} deve ser ${expectedMonoType}`).toContain(expectedMonoType);
+            }
+            if (expectedRegion) {
+              expect(
+                resolvePokemonRegionId(mon.species),
+                `${mon.species} deve pertencer à região ${expectedRegion}`
+              ).toBe(expectedRegion);
             }
             const issues = auditPvESetCoherence({
               species: mon.species,
@@ -256,6 +277,38 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     expect(seenCategories.has('little')).toBe(true);
     expect(seenCategories.has('regional')).toBe(true);
     expect(seenCategories.has('mono')).toBe(true);
+
+    // Formas regionais pertencem à região da forma (não à região do Dex base)
+    expect(resolvePokemonRegionId('Tauros')).toBe('kanto');
+    expect(resolvePokemonRegionId('Tauros-Paldea-Combat')).toBe('paldea');
+    expect(resolvePokemonRegionId('Tauros-Paldea-Blaze')).toBe('paldea');
+    expect(resolvePokemonRegionId('Tauros-Paldea-Aqua')).toBe('paldea');
+    expect(resolvePokemonRegionId('Wooper')).toBe('johto');
+    expect(resolvePokemonRegionId('Wooper-Paldea')).toBe('paldea');
+    expect(resolvePokemonRegionId('Ninetales')).toBe('kanto');
+    expect(resolvePokemonRegionId('Ninetales-Alola')).toBe('alola');
+    expect(resolvePokemonRegionId('Raichu-Alola')).toBe('alola');
+    expect(resolvePokemonRegionId('Muk-Alola')).toBe('alola');
+    expect(resolvePokemonRegionId('Exeggutor-Alola')).toBe('alola');
+    expect(resolvePokemonRegionId('Marowak-Alola')).toBe('alola');
+    expect(resolvePokemonRegionId('Weezing')).toBe('kanto');
+    expect(resolvePokemonRegionId('Weezing-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Slowking-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Slowbro-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Articuno-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Zapdos-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Moltres-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Darmanitan-Galar')).toBe('galar');
+    expect(resolvePokemonRegionId('Arcanine')).toBe('kanto');
+    expect(resolvePokemonRegionId('Arcanine-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Electrode-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Typhlosion-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Samurott-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Goodra-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Decidueye-Hisui')).toBe('hisui');
+    expect(resolvePokemonRegionId('Ursaluna')).toBe('hisui');
+    expect(resolvePokemonRegionId('Ursaluna-Bloodmoon')).toBe('paldea');
+    expect(resolvePokemonRegionId('Kleavor')).toBe('hisui');
   });
 
   it('Augments expandidos (33 cartas) mantêm equilíbrio e aplicam progresso evolutivo imediato', () => {

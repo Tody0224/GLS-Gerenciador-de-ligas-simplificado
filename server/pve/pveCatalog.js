@@ -4,6 +4,7 @@ import {
   BALANCED_POKEMON_POOL,
   generateBalancedRandomMatchup,
   generateDailyBalancedMatchup,
+  isLegendarySpecies,
 } from './balancedRandomTeamBuilder.js';
 
 const { Dex } = showdownPkg;
@@ -585,8 +586,40 @@ const DAILY_THEME_REGIONS = [
   { id: 'kalos', label: 'Kalos', min: 650, max: 721 },
   { id: 'alola', label: 'Alola', min: 722, max: 809 },
   { id: 'galar', label: 'Galar', min: 810, max: 898 },
-  { id: 'paldea', label: 'Paldea', min: 899, max: 1025 },
+  { id: 'hisui', label: 'Hisui', min: 899, max: 905 },
+  { id: 'paldea', label: 'Paldea', min: 906, max: 1025 },
 ];
+
+/**
+ * Resolve a região verdadeira de qualquer espécie, respeitando formas regionais
+ * (ex.: Tauros-Paldea-* -> paldea, Ninetales-Alola -> alola, Weezing-Galar -> galar,
+ * Arcanine-Hisui -> hisui, Ursaluna-Bloodmoon -> paldea) em vez de usar apenas o nº base da Dex.
+ */
+export function resolvePokemonRegionId(speciesName) {
+  const sp = Dex.species.get(speciesName);
+  if (!sp?.exists) return null;
+  const forme = String(sp.forme || '').toLowerCase();
+  if (forme.startsWith('alola')) return 'alola';
+  if (forme.startsWith('galar')) return 'galar';
+  if (forme.startsWith('hisui') || (sp.num === 550 && forme === 'white-striped')) return 'hisui';
+  if (forme.startsWith('paldea')) return 'paldea';
+  if (sp.num === 901 && forme === 'bloodmoon') return 'paldea';
+  for (const r of DAILY_THEME_REGIONS) {
+    if (sp.num >= r.min && sp.num <= r.max) return r.id;
+  }
+  return null;
+}
+
+function countDistinctNonLegendaryBaseSpecies(pool) {
+  const baseKeys = new Set();
+  for (const e of pool) {
+    if (isLegendarySpecies(e.species)) continue;
+    const sp = Dex.species.get(e.species);
+    if (!sp?.exists) continue;
+    baseKeys.add(Dex.toID(sp.baseSpecies || sp.name));
+  }
+  return baseKeys.size;
+}
 
 const DAILY_THEME_TYPES = [
   ['Fire', 'Fogo'], ['Water', 'Água'], ['Grass', 'Planta'], ['Electric', 'Elétrico'],
@@ -687,19 +720,39 @@ export function resolveDailyTheme(dateKey, format) {
     }
   }
   if (slot === 3 || slot === 6) {
-    const r =
-      DAILY_THEME_REGIONS[(((rot + slot) % DAILY_THEME_REGIONS.length) + DAILY_THEME_REGIONS.length) % DAILY_THEME_REGIONS.length];
-    const pool = BALANCED_POKEMON_POOL.filter((e) => {
-      const n = Dex.species.get(e.species).num;
-      return n >= r.min && n <= r.max;
+    const oppIdx =
+      (((rot + slot) % DAILY_THEME_REGIONS.length) + DAILY_THEME_REGIONS.length) %
+      DAILY_THEME_REGIONS.length;
+    const oppRegion = DAILY_THEME_REGIONS[oppIdx];
+    const opponentPool = BALANCED_POKEMON_POOL.filter(
+      (e) => resolvePokemonRegionId(e.species) === oppRegion.id
+    );
+    const playerRegionCandidates = DAILY_THEME_REGIONS.filter((cand) => {
+      if (cand.id === oppRegion.id) return false;
+      const candPool = BALANCED_POKEMON_POOL.filter(
+        (e) => resolvePokemonRegionId(e.species) === cand.id
+      );
+      return candPool.length >= 18 && countDistinctNonLegendaryBaseSpecies(candPool) >= 18;
     });
-    if (pool.length >= 14) {
+    if (opponentPool.length >= 14 && playerRegionCandidates.length > 0) {
+      const playerPickIdx =
+        (((rot * 3 + slot + dayIndex) % playerRegionCandidates.length) +
+          playerRegionCandidates.length) %
+        playerRegionCandidates.length;
+      const playerRegion = playerRegionCandidates[playerPickIdx];
+      const playerPool = BALANCED_POKEMON_POOL.filter(
+        (e) => resolvePokemonRegionId(e.species) === playerRegion.id
+      );
       return {
-        id: `regional-${r.id}`,
-        label: `Regional · ${r.label}`,
-        hint: `Só Pokémon de ${r.label}`,
+        id: `regional-${playerRegion.id}-vs-${oppRegion.id}`,
+        label: `Regional · ${playerRegion.label} vs ${oppRegion.label}`,
+        hint: `Seu time: ${playerRegion.label} · Oponente: ${oppRegion.label}`,
         allowMega: true,
-        pool,
+        playerRegion: playerRegion.id,
+        opponentRegion: oppRegion.id,
+        pool: opponentPool,
+        opponentPool,
+        playerPool,
       };
     }
   }
