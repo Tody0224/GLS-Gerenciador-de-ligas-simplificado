@@ -35,7 +35,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   starting,
   onStartDaily,
 }) => {
-  const [showMoves, setShowMoves] = useState(false);
+  const [showMoves, setShowMoves] = useState(true);
 
   const rentalOptions =
     challenge.rentalOptions && challenge.rentalOptions.length > 0

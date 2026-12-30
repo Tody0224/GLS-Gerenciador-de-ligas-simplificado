@@ -2987,7 +2987,7 @@ export function buildExtraRoguelikeLines({ makeStage, makeBranchedStage }) {
           }),
           glaceon: makeStage({
             species: 'Glaceon',
-            ability: 'Snow Cloak',
+            ability: 'Ice Body',
             nature: 'Modest',
             evs: '252 HP / 252 SpA / 4 SpD',
             singlesItem: 'Heavy-Duty Boots',

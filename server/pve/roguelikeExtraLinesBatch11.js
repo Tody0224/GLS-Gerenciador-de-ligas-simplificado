@@ -106,7 +106,7 @@ export function buildExtraRoguelikeLinesBatch11({ makeStage }) {
     ]),
     rare('regieleki', 'special', [
       S('Regieleki', 'Transistor', 'Timid', EV_SPEC_FAST, 'Heavy-Duty Boots', 'Focus Sash',
-        ['Thunderbolt', 'Volt Switch', 'Rapid Spin', 'Ancient Power'],
+        ['Thunderbolt', 'Volt Switch', 'Rapid Spin', 'Thunder Cage'],
         ['Thunderbolt', 'Electroweb', 'Volt Switch', 'Protect']),
     ]),
     rare('regidrago', 'special', [

@@ -144,7 +144,7 @@ export function buildExtraRoguelikeLinesBatch4({ makeStage }) {
           ['Brave Bird', 'Swords Dance', 'Knock Off', 'Quick Attack'],
           ['Brave Bird', 'Knock Off', 'Quick Attack', 'Protect']),
         S('Dodrio', 'Early Bird', 'Jolly', EV_PHYS_FAST, 'Choice Band', 'Focus Sash',
-          ['Brave Bird', 'Thrash', 'Knock Off', 'Drill Run'],
+          ['Brave Bird', 'Quick Attack', 'Knock Off', 'Drill Run'],
           ['Brave Bird', 'Knock Off', 'Quick Attack', 'Protect']),
       ],
     },

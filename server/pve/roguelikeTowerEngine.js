@@ -12,6 +12,7 @@ import { buildExtraRoguelikeLinesBatch10 } from './roguelikeExtraLinesBatch10.js
 import { buildExtraRoguelikeLinesBatch11 } from './roguelikeExtraLinesBatch11.js';
 import { buildExtraRoguelikeLinesBatch12 } from './roguelikeExtraLinesBatch12.js';
 import { buildExtraRoguelikeLinesBatch13 } from './roguelikeExtraLinesBatch13.js';
+import { buildExtraRoguelikeLinesBatch14 } from './roguelikeExtraLinesBatch14.js';
 import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
 import {
@@ -2213,6 +2214,7 @@ export const ROGUELIKE_EVOLUTION_LINES = [
   ...buildExtraRoguelikeLinesBatch11({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch12({ makeStage, makeBranchedStage }),
   ...buildExtraRoguelikeLinesBatch13({ makeStage, makeBranchedStage }),
+  ...buildExtraRoguelikeLinesBatch14({ makeStage, makeBranchedStage }),
   ...buildRoguelikeMegaLines({ makeStage, makeBranchedStage }),
 ];
 
@@ -2576,6 +2578,161 @@ export const TOWER_SIGNATURE_ITEMS = [
     targetSpecies: ['Latias', 'Latios'],
     description: 'Item assinatura de Latias e Latios: +20% de dano em golpes Psychic e Dragon.',
   },
+  {
+    name: 'Wellspring Mask',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Ogerpon', 'Ogerpon-Wellspring'],
+    description: 'Máscara assinatura de Ogerpon (Água): +20% de dano em todos os golpes.',
+  },
+  {
+    name: 'Hearthflame Mask',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Ogerpon', 'Ogerpon-Hearthflame'],
+    description: 'Máscara assinatura de Ogerpon (Fogo): +20% de dano em todos os golpes.',
+  },
+  {
+    name: 'Cornerstone Mask',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: true,
+    targetSpecies: ['Ogerpon', 'Ogerpon-Cornerstone'],
+    description: 'Máscara assinatura de Ogerpon (Pedra): +20% de dano em todos os golpes.',
+  },
+  {
+    name: 'Booster Energy',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Flutter Mane', 'Iron Hands', 'Roaring Moon', 'Iron Valiant', 'Great Tusk', 'Raging Bolt', 'Gouging Fire', 'Iron Crown'],
+    targetAbilities: ['Protosynthesis', 'Quark Drive'],
+    description: 'Item assinatura de Paradoxos: ativa Protosynthesis ou Quark Drive imediatamente.',
+  },
+  {
+    name: 'Loaded Dice',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Baxcalibur', 'Breloom', 'Cinccino', 'Cloyster', 'Heracross', 'Maushold', 'Toucannon'],
+    targetAbilities: ['Skill Link'],
+    targetMoveKind: 'multihit',
+    description: 'Assinatura Multi-Hit: garante 4–5 acertos em golpes de múltiplos impactos.',
+  },
+  {
+    name: 'Punching Glove',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Urshifu', 'Urshifu-Rapid-Strike', 'Hitmonchan', 'Pawmot', 'Iron Hands', 'Annihilape', 'Infernape', 'Melmetal', 'Pangoro', 'Conkeldurr'],
+    targetAbilities: ['Iron Fist'],
+    targetMoveKind: 'punch',
+    description: 'Assinatura de Socos: +10% de dano em golpes de soco e evita efeitos de contato.',
+  },
+  {
+    name: 'Throat Spray',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Primarina', 'Skeledirge', 'Toxtricity', 'Toxtricity-Low-Key', 'Sylveon', 'Kommo-o', 'Gardevoir', 'Noivern', 'Exploud'],
+    targetAbilities: ['Punk Rock', 'Liquid Voice'],
+    targetMoveKind: 'sound',
+    description: 'Assinatura Sonora: concede +1 SpA ao usar um golpe sonoro.',
+  },
+  {
+    name: "King's Rock",
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Cloyster', 'Cinccino', 'Ambipom', 'Maushold', 'Togekiss', 'Jirachi'],
+    targetAbilities: ['Skill Link', 'Serene Grace'],
+    targetMoveKind: 'multihit',
+    description: 'Assinatura de Pressão: adiciona chance de flinch em golpes ofensivos (brilha com multi-hit).',
+  },
+  {
+    name: 'Razor Claw',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Kingdra', 'Inteleon', 'Drapion', 'Honchkrow', 'Absol', 'Gallade', 'Kleavor', 'Samurott-Hisui'],
+    targetAbilities: ['Sniper', 'Super Luck'],
+    targetMoveKind: 'crit',
+    description: 'Assinatura de Crítico: eleva em +1 estágio a taxa de acerto crítico.',
+  },
+  {
+    name: 'Power Herb',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Glimmora', 'Archaludon', 'Nihilego', 'Celesteela', 'Iron Crown', 'Hawlucha'],
+    targetMoveKind: 'charge',
+    description: 'Assinatura de Carga: executa golpes de 2 turnos (Meteor Beam, Solar Beam etc.) sem carregar.',
+  },
+  {
+    name: 'White Herb',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Cloyster', 'Polteageist', 'Torterra', 'Minior', 'Blastoise', 'Omastar', 'Carracosta', 'Crustle', 'Barbaracle'],
+    targetMoveKind: 'selfdrop',
+    description: 'Assinatura de Setup: restaura imediatamente quedas de atributos (Shell Smash, Draco Meteor etc.).',
+  },
+  {
+    name: 'Terrain Extender',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Rillaboom', 'Indeedee', 'Indeedee-F', 'Tapu Koko', 'Tapu Lele', 'Tapu Bulu', 'Tapu Fini', 'Pincurchin'],
+    targetAbilities: ['Grassy Surge', 'Electric Surge', 'Psychic Surge', 'Misty Surge'],
+    description: 'Assinatura de Terreno: estende Terrenos invocados de 5 para 8 turnos.',
+  },
+  {
+    name: 'Mirror Herb',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Hawlucha', 'Sneasler', 'Drifblim', 'Hitmonlee', 'Slurpuff', 'Grafaiai'],
+    targetAbilities: ['Unburden'],
+    description: 'Assinatura de Contra-Setup: copia os aumentos de atributos do adversário e ativa Unburden.',
+  },
+  {
+    name: 'Ability Shield',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Weezing-Galar', 'Mimikyu', 'Dragonite', 'Garganacl', 'Gliscor', 'Archaludon', 'Regigigas'],
+    targetAbilities: ['Neutralizing Gas', 'Disguise', 'Multiscale', 'Purifying Salt'],
+    description: 'Assinatura Protetora: impede que a habilidade do usuário seja ignorada ou suprimida.',
+  },
+  {
+    name: 'Room Service',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Ursaluna', 'Ursaluna-Bloodmoon', 'Torkoal', 'Hatterene', 'Porygon2', 'Dusclops', 'Farigiraf', 'Amoonguss', 'Kingambit'],
+    targetMoveKind: 'trickroom',
+    description: 'Assinatura de Trick Room: reduz a Velocidade em -1 ao ativar Trick Room para agir primeiro.',
+  },
+  {
+    name: 'Weakness Policy',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Dragonite', 'Metagross', 'Tyranitar', 'Armarouge', 'Coalossal', 'Goodra', 'Lapras', 'Aegislash'],
+    targetAbilities: ['Multiscale', 'Weak Armor', 'Steam Engine', 'Solid Rock', 'Filter'],
+    description: 'Assinatura de Virada: +2 Atk e +2 SpA ao sobreviver a um golpe super efetivo.',
+  },
+  {
+    name: 'Blunder Policy',
+    category: 'Item Assinatura',
+    isSignatureItem: true,
+    strictSpeciesLock: false,
+    targetSpecies: ['Machamp', 'Gengar', 'Darkrai', 'Chandelure', 'Milotic', 'Hypno'],
+    targetMoveKind: 'lowacc',
+    description: 'Assinatura de Risco: +2 Velocidade se um golpe do usuário errar por precisão.',
+  },
 ];
 
 const SIGNATURE_ITEM_BY_ID = new Map(TOWER_SIGNATURE_ITEMS.map((it) => [Dex.toID(it.name), it]));
@@ -2585,14 +2742,28 @@ export function getTowerSignatureItemByName(itemName) {
   return SIGNATURE_ITEM_BY_ID.get(Dex.toID(itemName)) || null;
 }
 
+function matchesSignatureMoveKind(kind, moves) {
+  if (!kind || !Array.isArray(moves)) return false;
+  const moveObjs = moves.map((m) => Dex.moves.get(m)).filter((m) => m && m.exists);
+  if (kind === 'multihit') return moveObjs.some((m) => Array.isArray(m.multihit));
+  if (kind === 'punch') return moveObjs.some((m) => Boolean(m.flags?.punch));
+  if (kind === 'sound') return moveObjs.some((m) => Boolean(m.flags?.sound));
+  if (kind === 'charge') return moveObjs.some((m) => Boolean(m.flags?.charge));
+  if (kind === 'crit') return moveObjs.some((m) => (m.critRatio || 1) > 1 || m.willCrit || m.id === 'focusenergy');
+  if (kind === 'selfdrop') return moveObjs.some((m) => m.id === 'shellsmash' || m.id === 'dracometeor' || m.id === 'overheat' || m.id === 'leafstorm' || m.id === 'closecombat');
+  if (kind === 'trickroom') return moveObjs.some((m) => m.id === 'trickroom');
+  if (kind === 'lowacc') return moveObjs.some((m) => typeof m.accuracy === 'number' && m.accuracy <= 75);
+  return false;
+}
+
 export function isSignatureItemCompatibleWithMember(member, itemName, format = 'singles') {
   const sig = getTowerSignatureItemByName(itemName);
   if (!sig || !member) {
     return { compatible: false, readyNow: false, signatureItem: null, matchedSpecies: null };
   }
   const { currentSpecies, possibleSpecies } = getMemberPossibleTargetSpecies(member, format);
-  const targetIds = new Set(sig.targetSpecies.map((s) => Dex.toID(s)));
-  const readyNow = Boolean(currentSpecies && targetIds.has(Dex.toID(currentSpecies)));
+  const targetIds = new Set((sig.targetSpecies || []).map((s) => Dex.toID(s)));
+  let readyNow = Boolean(currentSpecies && targetIds.has(Dex.toID(currentSpecies)));
   let matchedSpecies = readyNow ? currentSpecies : null;
   let compatible = readyNow;
   if (!compatible) {
@@ -2601,6 +2772,19 @@ export function isSignatureItemCompatibleWithMember(member, itemName, format = '
         compatible = true;
         matchedSpecies = spName;
         break;
+      }
+    }
+  }
+  if (!compatible && !sig.strictSpeciesLock) {
+    const built = getBuildForMember(member, format);
+    if (built) {
+      const abMatch =
+        Array.isArray(sig.targetAbilities) && sig.targetAbilities.includes(built.ability);
+      const mvMatch = matchesSignatureMoveKind(sig.targetMoveKind, built.moves);
+      if (abMatch || mvMatch) {
+        compatible = true;
+        readyNow = true;
+        matchedSpecies = currentSpecies || built.stage?.species || null;
       }
     }
   }
@@ -2773,8 +2957,10 @@ export function rollTowerMegaEventForFloor({
     usedTargetSpecies.add(st.megaTargetSpecies);
   }
 
-  // 2. Itens Assinatura (prioriza compatíveis com a equipe atual, depois completa catálogo)
-  for (const sig of shuffle(partyMatchingSignatureItems)) {
+  // 2. Itens Assinatura (prioriza exclusivos da espécie compatíveis com a equipe, depois sinergias e catálogo)
+  const strictMatchingSigs = partyMatchingSignatureItems.filter((s) => s.strictSpeciesLock);
+  const thematicMatchingSigs = partyMatchingSignatureItems.filter((s) => !s.strictSpeciesLock);
+  for (const sig of [...shuffle(strictMatchingSigs), ...shuffle(thematicMatchingSigs)]) {
     if (pickedSigs.length >= sigQuota) break;
     if (usedNames.has(sig.name)) continue;
     pickedSigs.push(sig);
@@ -3905,7 +4091,7 @@ export const TOWER_EV_KITS = {
     id: 'physical_fast',
     label: 'Atacante Físico',
     shortDesc: 'Atk + Spe',
-    evs: '252 Atk / 4 SpD / 252 Spe',
+    evs: '4 HP / 252 Atk / 252 Spe',
     roleCategory: 'physical',
   },
   physical_bulky: {
@@ -3915,11 +4101,18 @@ export const TOWER_EV_KITS = {
     evs: '252 HP / 252 Atk / 4 SpD',
     roleCategory: 'physical',
   },
+  physical_def: {
+    id: 'physical_def',
+    label: 'Atk Def',
+    shortDesc: 'Atk + Def',
+    evs: '4 HP / 252 Atk / 252 Def',
+    roleCategory: 'physical',
+  },
   special_fast: {
     id: 'special_fast',
     label: 'Atacante Especial',
     shortDesc: 'SpA + Spe',
-    evs: '252 SpA / 4 SpD / 252 Spe',
+    evs: '4 HP / 252 SpA / 252 Spe',
     roleCategory: 'special',
   },
   special_bulky: {
@@ -3927,6 +4120,13 @@ export const TOWER_EV_KITS = {
     label: 'SpA HP',
     shortDesc: 'HP + SpA',
     evs: '252 HP / 252 SpA / 4 SpD',
+    roleCategory: 'special',
+  },
+  special_spd: {
+    id: 'special_spd',
+    label: 'SpA SpD',
+    shortDesc: 'SpA + SpD',
+    evs: '4 HP / 252 SpA / 252 SpD',
     roleCategory: 'special',
   },
   defensive_physical: {
@@ -3959,6 +4159,85 @@ export const TOWER_EV_KITS = {
   },
 };
 
+function calcHpStatAtLevel(baseHp, hpEv, level = 50, iv = 31) {
+  if (baseHp === 1) return 1;
+  return Math.floor(((2 * baseHp + iv + Math.floor(hpEv / 4)) * level) / 100) + level + 10;
+}
+
+function formatEvSpreadFromMap(map) {
+  const parts = [];
+  if (map.hp > 0) parts.push(`${map.hp} HP`);
+  if (map.atk > 0) parts.push(`${map.atk} Atk`);
+  if (map.def > 0) parts.push(`${map.def} Def`);
+  if (map.spa > 0) parts.push(`${map.spa} SpA`);
+  if (map.spd > 0) parts.push(`${map.spd} SpD`);
+  if (map.spe > 0) parts.push(`${map.spe} Spe`);
+  return parts.join(' / ') || '0 HP';
+}
+
+/**
+ * Garante que o stat final de HP do Pokémon seja sempre PAR no nível informado,
+ * ajustando 4 ou 8 EVs de HP e realocando o restante em Def/SpD sem desperdiçar pontos.
+ */
+export function ensureEvenHpSpread(speciesName, evsStr, level = 50) {
+  const sp = Dex.species.get(speciesName || '');
+  const baseHp = sp?.baseStats?.hp;
+  if (!baseHp || baseHp === 1) return evsStr;
+
+  const safeLevel = Math.max(1, Math.min(100, Number(level) || 50));
+  const map = parseStatSpreadString(evsStr, 0);
+  if (calcHpStatAtLevel(baseHp, map.hp, safeLevel) % 2 === 0) {
+    return evsStr;
+  }
+
+  const next = { ...map };
+  const total = next.hp + next.atk + next.def + next.spa + next.spd + next.spe;
+
+  // 1) Se HP EV está baixo (ex.: 0 ou 4), sobe 4 ou 8 EVs em HP pegando do filler (4 SpD/Def)
+  if (next.hp <= 240) {
+    for (const delta of [4, 8]) {
+      if (calcHpStatAtLevel(baseHp, next.hp + delta, safeLevel) % 2 !== 0) continue;
+      let needed = Math.max(0, total + delta - 510);
+      const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
+      for (const k of donorOrder) {
+        if (needed <= 0) break;
+        if (next[k] > 0 && next[k] <= 12) {
+          const take = Math.min(next[k], needed);
+          next[k] -= take;
+          needed -= take;
+        }
+      }
+      if (needed <= 0) {
+        next.hp += delta;
+        return formatEvSpreadFromMap(next);
+      }
+    }
+  }
+
+  // 2) Se HP EV está alto (ex.: 252 HP), reduz 4 ou 8 EVs de HP até ficar par e move para Def/SpD
+  const stepDeltas = safeLevel === 50 ? [8, 4] : [4, 8];
+  for (const delta of stepDeltas) {
+    if (next.hp < delta) continue;
+    if (calcHpStatAtLevel(baseHp, next.hp - delta, safeLevel) % 2 !== 0) continue;
+    next.hp -= delta;
+    // Se Def e SpD estão ambos investidos igualmente (Defensivo Misto), divide +4 em cada
+    if (delta === 8 && next.def > 0 && next.spd > 0 && next.def < 252 && next.spd < 252) {
+      next.def = Math.min(252, next.def + 4);
+      next.spd = Math.min(252, next.spd + 4);
+    } else {
+      const receiverOrder = ['def', 'spd', 'spe', 'atk', 'spa'];
+      // Prefere stat que já tem filler pequeno (4 -> 12) ou o menor defensivo < 252
+      const smallFiller = receiverOrder.find((k) => next[k] > 0 && next[k] <= 16 && next[k] + delta <= 252);
+      const fallback = receiverOrder.find((k) => next[k] + delta <= 252);
+      const target = smallFiller || fallback;
+      if (target) next[target] += delta;
+    }
+    return formatEvSpreadFromMap(next);
+  }
+
+  return evsStr;
+}
+
 export function inferEvKitFromEvs(evsStr, fallbackRole = 'physical') {
   const map = parseStatSpreadString(evsStr, 0);
   if (map.hp >= 180) {
@@ -3969,6 +4248,8 @@ export function inferEvKitFromEvs(evsStr, fallbackRole = 'physical') {
     if (map.spd >= 180 && map.def < 120) return TOWER_EV_KITS.defensive_special;
     if (map.def > 0 || map.spd > 0) return TOWER_EV_KITS.defensive_mixed;
   }
+  if (map.atk >= 180 && map.def >= 180) return TOWER_EV_KITS.physical_def;
+  if (map.spa >= 180 && map.spd >= 180) return TOWER_EV_KITS.special_spd;
   if (map.atk >= 180 && map.spe >= 180) return TOWER_EV_KITS.physical_fast;
   if (map.spa >= 180 && map.spe >= 180) return TOWER_EV_KITS.special_fast;
   if (fallbackRole === 'special') return TOWER_EV_KITS.special_fast;
@@ -4751,11 +5032,11 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
       : undefined;
 
   const effectiveNature = resolved.nature || 'Serious';
-  const effectiveEvs = resolved.evs || '0 HP';
-  const evsMap = parseStatSpreadString(effectiveEvs, 0);
-  const ivsMap = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
   const statsLevel =
     typeof computedLevel === 'number' ? computedLevel : format === 'doubles' ? 50 : 100;
+  const effectiveEvs = ensureEvenHpSpread(stage.species, resolved.evs || '0 HP', statsLevel);
+  const evsMap = parseStatSpreadString(effectiveEvs, 0);
+  const ivsMap = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
   const statBundle = computeCompetitiveStatsForSpecies(sp, {
     evsMap,
     ivsMap,
@@ -4924,16 +5205,19 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
       resolved.item ? `${stage.species} @ ${resolved.item}` : stage.species,
       `Ability: ${resolved.ability}`,
     ];
+    let effectiveLevel = normalizedFormat === 'doubles' ? 50 : 100;
     if (explicitLevelBase !== null) {
       const memberLevel = Math.max(
         1,
         Math.min(100, explicitLevelBase + teamLevelBonus + (Number(member.levelOffset) || 0))
       );
+      effectiveLevel = memberLevel;
       lines.push(`Level: ${memberLevel}`);
     } else if (normalizedFormat === 'doubles') {
       lines.push('Level: 50');
     }
-    lines.push(`EVs: ${resolved.evs}`);
+    const evenHpEvs = ensureEvenHpSpread(stage.species, resolved.evs, effectiveLevel);
+    lines.push(`EVs: ${evenHpEvs}`);
     if (resolved.ivs && typeof resolved.ivs === 'string' && resolved.ivs.trim()) {
       lines.push(`IVs: ${resolved.ivs.trim()}`);
     }

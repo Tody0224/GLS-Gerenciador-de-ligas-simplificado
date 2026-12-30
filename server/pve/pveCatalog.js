@@ -38,7 +38,57 @@ export const ROGUELIKE_AUGMENTS_DOUBLES_FORMAT =
 // UTILITÁRIO DE EXTRAÇÃO DE PREVIEW DE POKÉPASTE
 // ======================================================
 
-export function parseTeamPreviewSummary(pokePasteText) {
+const STAT_KEY_MAP = {
+  hp: 'hp',
+  atk: 'atk',
+  def: 'def',
+  spa: 'spa',
+  spd: 'spd',
+  spe: 'spe',
+};
+
+function parseSpreadToMap(spreadStr, fallback = 0) {
+  const map = { hp: fallback, atk: fallback, def: fallback, spa: fallback, spd: fallback, spe: fallback };
+  for (const part of String(spreadStr || '').split('/')) {
+    const m = /^\s*(\d+)\s+(HP|Atk|Def|SpA|SpD|Spe)\s*$/i.exec(part);
+    if (!m) continue;
+    const key = STAT_KEY_MAP[m[2].toLowerCase()];
+    if (key) map[key] = Number(m[1]) || 0;
+  }
+  return map;
+}
+
+function computePreviewStats(sp, evsMap, natureName, level) {
+  if (!sp?.exists || !sp.baseStats) {
+    return { stats: undefined, bst: undefined, naturePlus: null, natureMinus: null };
+  }
+  const nat = natureName ? Dex.natures.get(natureName) : null;
+  const plus = nat?.exists && nat.plus ? nat.plus : null;
+  const minus = nat?.exists && nat.minus ? nat.minus : null;
+  const b = sp.baseStats;
+  const calcOther = (key, base) => {
+    const raw = Math.floor(((2 * base + 31 + Math.floor((evsMap[key] || 0) / 4)) * level) / 100) + 5;
+    if (plus === key) return Math.floor(raw * 1.1);
+    if (minus === key) return Math.floor(raw * 0.9);
+    return raw;
+  };
+  const hp =
+    b.hp === 1
+      ? 1
+      : Math.floor(((2 * b.hp + 31 + Math.floor((evsMap.hp || 0) / 4)) * level) / 100) + level + 10;
+  const stats = {
+    hp,
+    atk: calcOther('atk', b.atk),
+    def: calcOther('def', b.def),
+    spa: calcOther('spa', b.spa),
+    spd: calcOther('spd', b.spd),
+    spe: calcOther('spe', b.spe),
+  };
+  const bst = b.hp + b.atk + b.def + b.spa + b.spd + b.spe;
+  return { stats, bst, naturePlus: plus, natureMinus: minus };
+}
+
+export function parseTeamPreviewSummary(pokePasteText, defaultLevel = 50) {
   const blocks = String(pokePasteText || '')
     .trim()
     .split(/\n\s*\n/)
@@ -62,11 +112,36 @@ export function parseTeamPreviewSummary(pokePasteText) {
     const dexNum = sp && sp.exists ? sp.num : 0;
     const types = sp && sp.exists && sp.types ? sp.types : ['Normal'];
     const abilityLine = lines.find((l) => /^Ability:/i.test(l));
-    const teraLine = lines.find((l) => /^Tera Type:/i.test(l));
+    const levelLine = lines.find((l) => /^Level:/i.test(l));
+    const evsLine = lines.find((l) => /^EVs:/i.test(l));
+    const natureLine = lines.find((l) => /^[A-Za-z]+\s+Nature$/i.test(l));
     const moves = lines
       .filter((l) => l.startsWith('-'))
       .map((l) => l.replace(/^-\s*/, '').trim())
       .slice(0, 4);
+
+    const statsLevel = levelLine
+      ? Math.max(1, Math.min(100, Number(levelLine.replace(/^Level:\s*/i, '').trim()) || defaultLevel))
+      : defaultLevel;
+    const evsText = evsLine ? evsLine.replace(/^EVs:\s*/i, '').trim() : null;
+    const evsMap = parseSpreadToMap(evsText, 0);
+    const natureName = natureLine ? natureLine.replace(/\s+Nature$/i, '').trim() : null;
+    const { stats, bst, naturePlus, natureMinus } = computePreviewStats(sp, evsMap, natureName, statsLevel);
+
+    const movesMeta = moves.map((mvName) => {
+      const mv = Dex.moves.get(mvName);
+      if (!mv || !mv.exists) {
+        return { name: mvName, type: 'Normal', category: 'Status', basePower: 0, accuracy: null, priority: 0 };
+      }
+      return {
+        name: mv.name,
+        type: mv.type || 'Normal',
+        category: mv.category || 'Status',
+        basePower: mv.basePower || 0,
+        accuracy: mv.accuracy === true ? null : typeof mv.accuracy === 'number' ? mv.accuracy : null,
+        priority: mv.priority || 0,
+      };
+    });
 
     const itemObj = itemRaw ? Dex.items.get(itemRaw) : null;
     const megaEntries =
@@ -88,7 +163,16 @@ export function parseTeamPreviewSummary(pokePasteText) {
       item: itemRaw || null,
       ability: abilityLine ? abilityLine.replace(/^Ability:\s*/i, '').trim() : null,
       teraType: null,
+      nature: natureName,
+      naturePlus,
+      natureMinus,
+      evs: evsText,
+      evsMap,
+      stats,
+      statsLevel,
+      bst,
       moves,
+      movesMeta,
       isMegaHolder: Boolean(megaFormSpecies),
       megaFormSpecies,
     };
@@ -500,6 +584,7 @@ const DAILY_THEME_REGIONS = [
   { id: 'unova', label: 'Unova', min: 494, max: 649 },
   { id: 'kalos', label: 'Kalos', min: 650, max: 721 },
   { id: 'alola', label: 'Alola', min: 722, max: 809 },
+  { id: 'galar', label: 'Galar', min: 810, max: 898 },
   { id: 'paldea', label: 'Paldea', min: 899, max: 1025 },
 ];
 
@@ -627,12 +712,13 @@ export function getDailyChallengeForDate(
     powerTarget: 12,
   });
 
+  const previewLevel = tpl.format === 'doubles' ? 50 : 100;
   const rentalOptions = matchup.rentalOptions.map((opt) => ({
     id: opt.id,
     index: opt.index,
     name: opt.name,
     pokePasteText: opt.pokePasteText,
-    preview: parseTeamPreviewSummary(opt.pokePasteText),
+    preview: parseTeamPreviewSummary(opt.pokePasteText, previewLevel),
   }));
 
   const primaryRental = rentalOptions[0];
@@ -663,12 +749,12 @@ export function getDailyChallengeForDate(
     themeLabel: theme ? theme.label : null,
     maxRankedAttempts: MAX_DAILY_RANKED_ATTEMPTS,
     opponentTeamPaste: matchup.opponentTeamPaste,
-    opponentPreview: parseTeamPreviewSummary(matchup.opponentTeamPaste),
+    opponentPreview: parseTeamPreviewSummary(matchup.opponentTeamPaste, previewLevel),
     rentalTeamName: primaryRental ? primaryRental.name : tpl.rentalTeamName,
     rentalTeamPaste: primaryRental ? primaryRental.pokePasteText : matchup.rentalTeamPaste,
     rentalPreview: primaryRental
       ? primaryRental.preview
-      : parseTeamPreviewSummary(matchup.rentalTeamPaste),
+      : parseTeamPreviewSummary(matchup.rentalTeamPaste, previewLevel),
     rentalOptions,
   };
 

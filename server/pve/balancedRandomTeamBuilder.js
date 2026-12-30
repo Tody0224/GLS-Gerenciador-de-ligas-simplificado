@@ -1,6 +1,7 @@
 import showdownPkg from 'pokemon-showdown';
 import {
   getLearnsetMoveIdsForSpecies,
+  ROGUELIKE_EVOLUTION_LINES,
 } from './roguelikeTowerEngine.js';
 import { EXTRA_BALANCED_POKEMON_POOL } from './balancedExtraPool.js';
 import {
@@ -1493,6 +1494,85 @@ export const BALANCED_POKEMON_POOL = [
   ...EXTRA_BALANCED_MEGA_POOL,
 ];
 
+// Expande automaticamente o Desafio Diário com todos os Pokémon finais competitivos da Torre
+// que ainda não estavam no pool manual (cobrindo 100% da Pokédex competitiva Gen 1–9).
+(() => {
+  const existingIds = new Set(
+    BALANCED_POKEMON_POOL.map((e) => Dex.species.get(e.species)?.id || Dex.toID(e.species))
+  );
+  const DEFAULT_ALT_OFFENSIVE = ['Life Orb', 'Sitrus Berry', 'Focus Sash', 'Expert Belt', 'Lum Berry'];
+  const DEFAULT_ALT_DEFENSIVE = ['Leftovers', 'Sitrus Berry', 'Heavy-Duty Boots', 'Covert Cloak', 'Rocky Helmet'];
+
+  for (const line of ROGUELIKE_EVOLUTION_LINES) {
+    for (const st of line.stages || []) {
+      const variants = st?.isBranched ? Object.values(st.branches || {}) : [st];
+      for (const v of variants) {
+        if (!v?.species || !v.singles || !v.doubles) continue;
+        const sp = Dex.species.get(v.species);
+        if (!sp?.exists || sp.isNonstandard || (sp.evos && sp.evos.length > 0)) continue;
+        if (existingIds.has(sp.id)) continue;
+        existingIds.add(sp.id);
+
+        const bst = sp.bst || 480;
+        const power = bst >= 570 ? 3 : bst >= 485 ? 2 : 1;
+        const role = line.role || 'physical';
+        const altBase =
+          role === 'physical' || role === 'special'
+            ? DEFAULT_ALT_OFFENSIVE
+            : DEFAULT_ALT_DEFENSIVE;
+        const requiredItem = sp.requiredItem || null;
+
+        const singlesAlts = requiredItem
+          ? []
+          : altBase.filter(
+              (it) =>
+                it !== v.singles.item &&
+                isItemCompatibleWithSet(it, {
+                  species: sp.name,
+                  ability: v.singles.ability,
+                  moves: v.singles.moves,
+                })
+            );
+        const doublesAlts = requiredItem
+          ? []
+          : altBase.filter(
+              (it) =>
+                it !== v.doubles.item &&
+                isItemCompatibleWithSet(it, {
+                  species: sp.name,
+                  ability: v.doubles.ability,
+                  moves: v.doubles.moves,
+                })
+            );
+
+        BALANCED_POKEMON_POOL.push({
+          species: sp.name,
+          role,
+          power,
+          singles: {
+            ability: v.singles.ability,
+            item: requiredItem || v.singles.item,
+            altItems: singlesAlts,
+            teraType: null,
+            nature: v.singles.nature,
+            evs: v.singles.evs,
+            moves: [...v.singles.moves],
+          },
+          doubles: {
+            ability: v.doubles.ability,
+            item: requiredItem || v.doubles.item,
+            altItems: doublesAlts,
+            teraType: null,
+            nature: v.doubles.nature,
+            evs: v.doubles.evs,
+            moves: [...v.doubles.moves],
+          },
+        });
+      }
+    }
+  }
+})();
+
 // Itens seguros universais de reserva caso os altItems entrem em conflito com Item Clause
 const SAFE_FALLBACK_ITEMS_OFFENSIVE = [
   'Expert Belt',
@@ -1788,25 +1868,32 @@ function buildAutoAltPoolBuild(entry, format) {
       ? SAFE_FALLBACK_ITEMS_OFFENSIVE
       : SAFE_FALLBACK_ITEMS_DEFENSIVE;
 
-  const altItemCandidate =
-    (base.altItems || []).find(
-      (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
-    ) ||
-    fallbackPool.find(
-      (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
-    );
+  const spEntry = Dex.species.get(entry.species);
+  const requiredItem = spEntry?.requiredItem || null;
+
+  const altItemCandidate = requiredItem
+    ? requiredItem
+    : (base.altItems || []).find(
+        (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
+      ) ||
+      fallbackPool.find(
+        (it) => it !== base.item && isItemCompatibleWithSet(it, setMeta)
+      );
 
   const chosenItem =
+    requiredItem ||
     altItemCandidate ||
     (isItemCompatibleWithSet(base.item, setMeta) ? base.item : 'Sitrus Berry');
 
-  const safeAltItems = [base.item, ...(base.altItems || []), ...fallbackPool].filter(
-    (it, idx, arr) =>
-      Boolean(it) &&
-      it !== chosenItem &&
-      arr.indexOf(it) === idx &&
-      isItemCompatibleWithSet(it, setMeta)
-  );
+  const safeAltItems = requiredItem
+    ? []
+    : [base.item, ...(base.altItems || []), ...fallbackPool].filter(
+        (it, idx, arr) =>
+          Boolean(it) &&
+          it !== chosenItem &&
+          arr.indexOf(it) === idx &&
+          isItemCompatibleWithSet(it, setMeta)
+      );
 
   return {
     ...base,
@@ -1900,6 +1987,11 @@ export function getMovesetVariantsForPoolEntry(entry, format = 'singles') {
 }
 
 function pickUniqueItemForBuild(entry, build, usedItems) {
+  const sp = Dex.species.get(entry.species);
+  if (sp?.requiredItem) {
+    usedItems.add(sp.requiredItem);
+    return sp.requiredItem;
+  }
   const setMeta = {
     species: entry.species,
     ability: build.ability,

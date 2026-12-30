@@ -4,6 +4,7 @@ import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey } from '..
 import {
   getPvESpriteCandidates,
   resolveEvKitDisplay,
+  TOWER_EV_KIT_GROUPS,
   TOWER_EV_KIT_LIST,
   TOWER_NATURE_LIST,
 } from '../../../domain/pveRules';
@@ -246,6 +247,11 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                 <span className="text-[#38C8E8]" data-testid="ev-tab-selected-evs">
                   EVs: {selectedMon.evs || activeKit.evs}
                 </span>
+                {selectedMon.stats && selectedMon.stats.hp > 1 && selectedMon.stats.hp % 2 === 0 && (
+                  <span className="px-1.5 py-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 text-[10px] font-mono text-emerald-300">
+                    HP par ({selectedMon.stats.hp})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -292,45 +298,67 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
-            <span>2. Selecione o kit de EVs (gratuito)</span>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
+            <span className="inline-flex items-center gap-1.5">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
+              <span>2. Selecione o kit de EVs (gratuito)</span>
+            </span>
+            <span className="text-[10px] normal-case text-emerald-300/90">
+              HP sempre ajustado para valor par
+            </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-            {TOWER_EV_KIT_LIST.map((kit) => {
-              const isCurrent = kit.id === activeKit.id;
-              return (
-                <button
-                  key={kit.id}
-                  type="button"
-                  disabled={mutatingRun || isCurrent || !onChangeEvKit}
-                  data-testid={`ev-tab-kit-${kit.id}`}
-                  onClick={() => void handleApplyKit(kit.id)}
-                  className={`rounded border p-3 text-left transition-colors flex flex-col justify-between gap-2 ${
-                    isCurrent
-                      ? 'border-[#38C8E8] bg-[#122233] cursor-default'
-                      : 'border-[#242E3B] bg-[#0E131B] hover:border-[#38C8E8]/65 hover:bg-[#131B26] cursor-pointer disabled:opacity-50'
-                  }`}
+
+          <div className="space-y-3">
+            {TOWER_EV_KIT_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className={`w-2 h-2 rounded-full ${group.accentDotClass}`} />
+                  <span className={`text-[11px] font-mono font-semibold uppercase tracking-[0.05em] ${group.headerTextClass}`}>
+                    {group.title}
+                  </span>
+                </div>
+                <div
+                  className={`grid grid-cols-1 sm:grid-cols-2 ${
+                    group.kits.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+                  } gap-2`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${kit.badgeClass}`}
-                    >
-                      {kit.label}
-                    </span>
-                    {isCurrent && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#38C8E8] font-semibold">
-                        <Check className="w-3 h-3" />
-                        <span>Ativo</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] font-mono text-[#E6ECF3]">{kit.evs}</div>
-                  <div className="text-[10px] text-[#8793A1]">Foco: {kit.shortDesc}</div>
-                </button>
-              );
-            })}
+                  {group.kits.map((kit) => {
+                    const isCurrent = kit.id === activeKit.id;
+                    return (
+                      <button
+                        key={kit.id}
+                        type="button"
+                        disabled={mutatingRun || isCurrent || !onChangeEvKit}
+                        data-testid={`ev-tab-kit-${kit.id}`}
+                        onClick={() => void handleApplyKit(kit.id)}
+                        className={`rounded border p-2.5 text-left transition-colors flex flex-col justify-between gap-1.5 ${
+                          isCurrent
+                            ? `${kit.activeCardClass} cursor-default`
+                            : `bg-[#0E131B] ${kit.cardAccentClass} cursor-pointer disabled:opacity-50`
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold leading-none ${kit.badgeClass}`}
+                          >
+                            {kit.label}
+                          </span>
+                          {isCurrent && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#F0F2F5] font-semibold">
+                              <Check className="w-3 h-3" />
+                              <span>Ativo</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#E6ECF3]">{kit.evs}</div>
+                        <div className="text-[10px] text-[#8793A1]">Foco: {kit.shortDesc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 

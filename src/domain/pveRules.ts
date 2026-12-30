@@ -574,7 +574,10 @@ export interface TowerEvKitOption {
   shortDesc: string;
   evs: string;
   roleCategory: PvERoguelikeRole;
+  groupId: 'attack' | 'special' | 'defense';
   badgeClass: string;
+  cardAccentClass: string;
+  activeCardClass: string;
 }
 
 export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
@@ -582,9 +585,12 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'physical_fast',
     label: 'Atacante Físico',
     shortDesc: 'Atk + Spe',
-    evs: '252 Atk / 4 SpD / 252 Spe',
+    evs: '4 HP / 252 Atk / 252 Spe',
     roleCategory: 'physical',
-    badgeClass: 'text-orange-300 border-orange-500/35 bg-orange-500/10',
+    groupId: 'attack',
+    badgeClass: 'text-red-300 border-red-500/45 bg-red-500/12',
+    cardAccentClass: 'border-red-500/25 hover:border-red-400/70 hover:bg-red-500/8',
+    activeCardClass: 'border-red-400 bg-red-500/15 ring-1 ring-red-400/40',
   },
   physical_bulky: {
     id: 'physical_bulky',
@@ -592,15 +598,32 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + Atk',
     evs: '252 HP / 252 Atk / 4 SpD',
     roleCategory: 'physical',
-    badgeClass: 'text-amber-300 border-amber-500/35 bg-amber-500/10',
+    groupId: 'attack',
+    badgeClass: 'text-rose-300 border-rose-500/45 bg-rose-500/12',
+    cardAccentClass: 'border-rose-500/25 hover:border-rose-400/70 hover:bg-rose-500/8',
+    activeCardClass: 'border-rose-400 bg-rose-500/15 ring-1 ring-rose-400/40',
+  },
+  physical_def: {
+    id: 'physical_def',
+    label: 'Atk Def',
+    shortDesc: 'Atk + Def',
+    evs: '4 HP / 252 Atk / 252 Def',
+    roleCategory: 'physical',
+    groupId: 'attack',
+    badgeClass: 'text-orange-300 border-orange-500/45 bg-orange-500/12',
+    cardAccentClass: 'border-orange-500/25 hover:border-orange-400/70 hover:bg-orange-500/8',
+    activeCardClass: 'border-orange-400 bg-orange-500/15 ring-1 ring-orange-400/40',
   },
   special_fast: {
     id: 'special_fast',
     label: 'Atacante Especial',
     shortDesc: 'SpA + Spe',
-    evs: '252 SpA / 4 SpD / 252 Spe',
+    evs: '4 HP / 252 SpA / 252 Spe',
     roleCategory: 'special',
-    badgeClass: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
+    groupId: 'special',
+    badgeClass: 'text-sky-300 border-sky-500/45 bg-sky-500/12',
+    cardAccentClass: 'border-sky-500/25 hover:border-sky-400/70 hover:bg-sky-500/8',
+    activeCardClass: 'border-sky-400 bg-sky-500/15 ring-1 ring-sky-400/40',
   },
   special_bulky: {
     id: 'special_bulky',
@@ -608,7 +631,21 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + SpA',
     evs: '252 HP / 252 SpA / 4 SpD',
     roleCategory: 'special',
-    badgeClass: 'text-indigo-300 border-indigo-500/35 bg-indigo-500/10',
+    groupId: 'special',
+    badgeClass: 'text-blue-300 border-blue-500/45 bg-blue-500/12',
+    cardAccentClass: 'border-blue-500/25 hover:border-blue-400/70 hover:bg-blue-500/8',
+    activeCardClass: 'border-blue-400 bg-blue-500/15 ring-1 ring-blue-400/40',
+  },
+  special_spd: {
+    id: 'special_spd',
+    label: 'SpA SpD',
+    shortDesc: 'SpA + SpD',
+    evs: '4 HP / 252 SpA / 252 SpD',
+    roleCategory: 'special',
+    groupId: 'special',
+    badgeClass: 'text-indigo-300 border-indigo-500/45 bg-indigo-500/12',
+    cardAccentClass: 'border-indigo-500/25 hover:border-indigo-400/70 hover:bg-indigo-500/8',
+    activeCardClass: 'border-indigo-400 bg-indigo-500/15 ring-1 ring-indigo-400/40',
   },
   defensive_physical: {
     id: 'defensive_physical',
@@ -616,7 +653,10 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + Def',
     evs: '252 HP / 252 Def / 4 SpD',
     roleCategory: 'bulky',
-    badgeClass: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
+    groupId: 'defense',
+    badgeClass: 'text-amber-300 border-amber-500/45 bg-amber-500/12',
+    cardAccentClass: 'border-amber-500/25 hover:border-amber-400/70 hover:bg-amber-500/8',
+    activeCardClass: 'border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/40',
   },
   defensive_special: {
     id: 'defensive_special',
@@ -624,7 +664,10 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + SpD',
     evs: '252 HP / 4 Def / 252 SpD',
     roleCategory: 'bulky',
-    badgeClass: 'text-teal-300 border-teal-500/35 bg-teal-500/10',
+    groupId: 'defense',
+    badgeClass: 'text-purple-300 border-purple-500/45 bg-purple-500/12',
+    cardAccentClass: 'border-purple-500/25 hover:border-purple-400/70 hover:bg-purple-500/8',
+    activeCardClass: 'border-purple-400 bg-purple-500/15 ring-1 ring-purple-400/40',
   },
   defensive_mixed: {
     id: 'defensive_mixed',
@@ -632,7 +675,10 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + Def + SpD',
     evs: '252 HP / 128 Def / 128 SpD',
     roleCategory: 'bulky',
-    badgeClass: 'text-cyan-300 border-cyan-500/35 bg-cyan-500/10',
+    groupId: 'defense',
+    badgeClass: 'text-teal-300 border-teal-500/45 bg-teal-500/12',
+    cardAccentClass: 'border-teal-500/25 hover:border-teal-400/70 hover:bg-teal-500/8',
+    activeCardClass: 'border-teal-400 bg-teal-500/15 ring-1 ring-teal-400/40',
   },
   support_fast: {
     id: 'support_fast',
@@ -640,20 +686,59 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     shortDesc: 'HP + Spe',
     evs: '252 HP / 4 Def / 252 Spe',
     roleCategory: 'support',
-    badgeClass: 'text-violet-300 border-violet-500/35 bg-violet-500/10',
+    groupId: 'defense',
+    badgeClass: 'text-emerald-300 border-emerald-500/45 bg-emerald-500/12',
+    cardAccentClass: 'border-emerald-500/25 hover:border-emerald-400/70 hover:bg-emerald-500/8',
+    activeCardClass: 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40',
   },
 };
 
-export const TOWER_EV_KIT_LIST: TowerEvKitOption[] = [
-  TOWER_EV_KITS.physical_fast,
-  TOWER_EV_KITS.physical_bulky,
-  TOWER_EV_KITS.special_fast,
-  TOWER_EV_KITS.special_bulky,
-  TOWER_EV_KITS.defensive_physical,
-  TOWER_EV_KITS.defensive_special,
-  TOWER_EV_KITS.defensive_mixed,
-  TOWER_EV_KITS.support_fast,
+export interface TowerEvKitGroup {
+  id: 'attack' | 'special' | 'defense';
+  title: string;
+  accentDotClass: string;
+  headerTextClass: string;
+  kits: TowerEvKitOption[];
+}
+
+export const TOWER_EV_KIT_GROUPS: TowerEvKitGroup[] = [
+  {
+    id: 'attack',
+    title: 'Ataque Físico (Atk)',
+    accentDotClass: 'bg-red-400',
+    headerTextClass: 'text-red-300',
+    kits: [
+      TOWER_EV_KITS.physical_fast,
+      TOWER_EV_KITS.physical_bulky,
+      TOWER_EV_KITS.physical_def,
+    ],
+  },
+  {
+    id: 'special',
+    title: 'Ataque Especial (SpA)',
+    accentDotClass: 'bg-sky-400',
+    headerTextClass: 'text-sky-300',
+    kits: [
+      TOWER_EV_KITS.special_fast,
+      TOWER_EV_KITS.special_bulky,
+      TOWER_EV_KITS.special_spd,
+    ],
+  },
+  {
+    id: 'defense',
+    title: 'Defesa & Suporte (HP / Def / SpD / Spe)',
+    accentDotClass: 'bg-emerald-400',
+    headerTextClass: 'text-emerald-300',
+    kits: [
+      TOWER_EV_KITS.defensive_physical,
+      TOWER_EV_KITS.defensive_special,
+      TOWER_EV_KITS.defensive_mixed,
+      TOWER_EV_KITS.support_fast,
+    ],
+  },
 ];
+
+export const TOWER_EV_KIT_LIST: TowerEvKitOption[] = TOWER_EV_KIT_GROUPS.flatMap((g) => g.kits);
 
 function inferEvKitIdFromStats(
   evsMap: Partial<PvEStatMap> | undefined,
@@ -674,6 +759,8 @@ function inferEvKitIdFromStats(
     if (spd >= 180 && def < 120) return 'defensive_special';
     if (def > 0 || spd > 0) return 'defensive_mixed';
   }
+  if (atk >= 180 && def >= 180) return 'physical_def';
+  if (spa >= 180 && spd >= 180) return 'special_spd';
   if (atk >= 180 && spe >= 180) return 'physical_fast';
   if (spa >= 180 && spe >= 180) return 'special_fast';
   if (role === 'special') return 'special_fast';

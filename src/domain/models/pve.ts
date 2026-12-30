@@ -9,8 +9,10 @@ export type PvERoguelikeRole = 'physical' | 'special' | 'bulky' | 'support';
 export type PvEEvKitId =
   | 'physical_fast'
   | 'physical_bulky'
+  | 'physical_def'
   | 'special_fast'
   | 'special_bulky'
+  | 'special_spd'
   | 'defensive_physical'
   | 'defensive_special'
   | 'defensive_mixed'
@@ -34,6 +36,15 @@ export interface PvEPokemonPreview {
   ability: string | null;
   teraType: string | null;
   moves: string[];
+  movesMeta?: PvEMoveMeta[];
+  nature?: string | null;
+  naturePlus?: PvEStatKey | null;
+  natureMinus?: PvEStatKey | null;
+  evs?: string | null;
+  evsMap?: PvEStatMap;
+  stats?: PvEStatMap;
+  statsLevel?: number;
+  bst?: number;
   isMegaHolder?: boolean;
   megaFormSpecies?: string | null;
 }

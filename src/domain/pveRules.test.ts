@@ -517,7 +517,7 @@ describe('pveRules', () => {
     ).toBe('HP Velocidade');
 
     const kits = Object.values(TOWER_EV_KITS);
-    expect(kits).toHaveLength(8);
+    expect(kits).toHaveLength(10);
     for (const kit of kits) {
       expect(kit.label.trim().split(/\s+/).length).toBeLessThanOrEqual(2);
     }

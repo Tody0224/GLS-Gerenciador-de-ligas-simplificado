@@ -12,12 +12,15 @@ import {
   getMovesetVariantsForPoolEntry,
 } from './balancedRandomTeamBuilder.js';
 import {
+  buildMemberPreview,
   getCuratedShopMovesForMember,
   getLegalAbilitiesForMember,
   ROGUELIKE_EVOLUTION_LINES,
   rollTowerShopItems,
   TOWER_ENEMY_EXTRA_LINES,
+  TOWER_EV_KITS,
   TOWER_EVENT_CATALOG,
+  TOWER_SIGNATURE_ITEMS,
 } from './roguelikeTowerEngine.js';
 import {
   applyAugmentImmediateEffects,
@@ -243,5 +246,57 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
       format: 'singles',
     });
     expect(applied.nextParty[0].battlesWon).toBe(2);
+  });
+
+  it('garante HP final sempre PAR em todos os presets de EV (Singles Lv.100 e Doubles Lv.50)', () => {
+    const sampleLines = ['gible', 'charmander', 'chimchar', 'gastly', 'snorlax', 'chansey'].filter((id) =>
+      ROGUELIKE_EVOLUTION_LINES.some((l) => l.lineId === id)
+    );
+    expect(sampleLines.length).toBeGreaterThanOrEqual(4);
+    for (const lineId of sampleLines) {
+      for (const kitId of Object.keys(TOWER_EV_KITS)) {
+        for (const fmt of ['singles', 'doubles']) {
+          const preview = buildMemberPreview(
+            { lineId, stageIndex: 0, customEvKit: kitId, battlesWon: 0 },
+            fmt
+          );
+          expect(preview, `${lineId} ${kitId} ${fmt}`).toBeTruthy();
+          if (preview.stats.hp > 1) {
+            expect(preview.stats.hp % 2, `${preview.species} (${fmt}/${kitId}) HP=${preview.stats.hp}`).toBe(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('expande pool de itens assinatura da Loja Especial (24 itens válidos na Dex) sem Flame/Toxic Orb', () => {
+    expect(TOWER_SIGNATURE_ITEMS.length).toBeGreaterThanOrEqual(24);
+    const names = TOWER_SIGNATURE_ITEMS.map((i) => i.name);
+    expect(names).toContain('Wellspring Mask');
+    expect(names).toContain('Hearthflame Mask');
+    expect(names).toContain('Cornerstone Mask');
+    expect(names).toContain('Booster Energy');
+    expect(names).toContain('Loaded Dice');
+    expect(names).toContain('Punching Glove');
+    expect(names).not.toContain('Flame Orb');
+    expect(names).not.toContain('Toxic Orb');
+    for (const item of TOWER_SIGNATURE_ITEMS) {
+      expect(Dex.items.get(item.name).exists, item.name).toBe(true);
+    }
+  });
+
+  it('cobre 100% dos Pokémon competitivos na Torre (558+ linhas) e no Desafio Diário (450+ espécies) com preview rico', () => {
+    expect(ROGUELIKE_EVOLUTION_LINES.length).toBeGreaterThanOrEqual(558);
+    expect(BALANCED_POKEMON_POOL.length).toBeGreaterThanOrEqual(450);
+
+    const daily = getDailyChallengeForDate('2026-12-29', 'doubles', 'u-preview');
+    expect(daily.rentalPreview.length).toBe(6);
+    for (const mon of daily.rentalPreview) {
+      expect(mon.stats).toBeDefined();
+      expect(mon.nature).toBeTruthy();
+      expect(mon.evs).toBeTruthy();
+      expect(mon.movesMeta?.length).toBeGreaterThan(0);
+      expect(mon.bst).toBeGreaterThan(0);
+    }
   });
 });

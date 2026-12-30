@@ -100,13 +100,34 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     }
 
     const uniqueTestItems = ['Focus Sash', 'Sitrus Berry', 'Leftovers', 'Life Orb'];
-    for (let i = 0; i < BALANCED_POKEMON_POOL.length; i += 4) {
-      const slice = BALANCED_POKEMON_POOL.slice(i, i + 4);
-      while (slice.length < 4) {
-        slice.push(BALANCED_POKEMON_POOL[slice.length]);
+    const pendingDoubles = [...BALANCED_POKEMON_POOL];
+    while (pendingDoubles.length > 0) {
+      const slice = [];
+      const usedBase = new Set();
+      for (let j = 0; j < pendingDoubles.length && slice.length < 4; ) {
+        const cand = pendingDoubles[j];
+        const baseKey = Dex.toID(Dex.species.get(cand.species).baseSpecies || cand.species);
+        if (!usedBase.has(baseKey)) {
+          slice.push(cand);
+          usedBase.add(baseKey);
+          pendingDoubles.splice(j, 1);
+        } else {
+          j += 1;
+        }
+      }
+      for (const fallback of BALANCED_POKEMON_POOL) {
+        if (slice.length >= 4) break;
+        const baseKey = Dex.toID(Dex.species.get(fallback.species).baseSpecies || fallback.species);
+        if (!usedBase.has(baseKey)) {
+          slice.push(fallback);
+          usedBase.add(baseKey);
+        }
       }
       const doublesPaste = slice
-        .map((entry, idx) => formatEntryToPokePasteBlock(entry, 'doubles', uniqueTestItems[idx]))
+        .map((entry, idx) => {
+          const reqItem = Dex.species.get(entry.species)?.requiredItem || null;
+          return formatEntryToPokePasteBlock(entry, 'doubles', reqItem || uniqueTestItems[idx]);
+        })
         .join('\n\n');
       const doublesProblems = validateTeamAgainstFormat(doublesPaste, doublesFmt);
       expect(
@@ -3816,15 +3837,17 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const updatedMon = changed.towerRun.party[0];
     expect(updatedMon.evKitId).toBe('defensive_special');
     expect(updatedMon.evKitLabel).toBe('Defensivo Especial');
-    expect(updatedMon.evs).toBe(TOWER_EV_KITS.defensive_special.evs);
-    expect(updatedMon.evsMap).toEqual({ hp: 252, atk: 0, def: 4, spa: 0, spd: 252, spe: 0 });
+    expect(updatedMon.stats.hp % 2).toBe(0);
+    expect(updatedMon.evsMap.spd).toBe(252);
+    expect(updatedMon.evsMap.hp).toBeGreaterThanOrEqual(244);
+    expect(updatedMon.evsMap.hp + updatedMon.evsMap.def + updatedMon.evsMap.spd).toBe(508);
     expect(updatedMon.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
 
-    // Paste gerado também usa os novos EVs e não contém IVs abaixo de 31
+    // Paste gerado também usa os novos EVs (com HP par) e não contém IVs abaixo de 31
     const rawParty = profiles.get('u-ev').towerRun.party;
     expect(rawParty[0].customEvKit).toBe('defensive_special');
     const paste = buildRoguelikePartyPokePaste(rawParty, 'doubles');
-    expect(paste).toContain('EVs: 252 HP / 4 Def / 252 SpD');
+    expect(paste).toContain(`EVs: ${updatedMon.evs}`);
     expect(paste).not.toContain('IVs:');
 
     // Evolução preserva o customEvKit selecionado tanto na prévia quanto ao confirmar (Garchomp 600 BST libera no Andar 8)
