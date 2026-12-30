@@ -101,8 +101,35 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 text-xs font-mono text-[#8793A1]">
-                <span>{formatDailyDatePtBr(challenge.dateKey)}</span>
+              <div className="flex items-center justify-between sm:justify-end gap-3">
+                <span className="text-xs font-mono text-[#8793A1] tabular-nums">
+                  {formatDailyDatePtBr(challenge.dateKey)}
+                </span>
+                <button
+                  type="button"
+                  disabled={starting}
+                  onClick={onStartDaily}
+                  title={`Jogar ${shortFormatLabel} · Opção ${safeRentalIndex + 1}`}
+                  aria-label={`Jogar ${shortFormatLabel} com a Opção ${safeRentalIndex + 1}`}
+                  data-testid="daily-play-button"
+                  className={`inline-flex items-center justify-center gap-1.5 w-[116px] h-[32px] px-3 rounded text-xs font-bold tracking-[0.02em] whitespace-nowrap shrink-0 ${
+                    !starting
+                      ? 'gls-btn-play cursor-pointer'
+                      : 'bg-[#1A2029] text-[#6E7C8C] border border-[#28313C] cursor-not-allowed'
+                  }`}
+                >
+                  {starting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Abrindo...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Swords className="w-3.5 h-3.5 shrink-0" />
+                      <span>Jogar</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
@@ -249,35 +276,6 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                   <PvEPokemonStrip pokemon={activeRental.preview} detailed={showMoves} collapsible />
                 </div>
               )}
-
-              {/* Ação principal */}
-              <div className="flex justify-end pt-1">
-
-                <button
-                  type="button"
-                  disabled={starting}
-                  onClick={onStartDaily}
-                  className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    !starting
-                      ? 'bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer'
-                      : 'bg-[#1A2029] text-[#6E7C8C] border border-[#28313C] cursor-not-allowed'
-                  }`}
-                >
-                  {starting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Preparando Arena...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Swords className="w-4 h-4" />
-                      <span>
-                        Jogar {shortFormatLabel} (Opção {safeRentalIndex + 1})
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
             </div>
           </div>
         </section>
