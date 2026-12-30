@@ -10,12 +10,16 @@ import {
 import {
   BALANCED_POKEMON_POOL,
   getMovesetVariantsForPoolEntry,
+  isLegendarySpecies,
 } from './balancedRandomTeamBuilder.js';
 import {
   buildMemberPreview,
   getCuratedShopMovesForMember,
+  getEvolutionLine,
   getLegalAbilitiesForMember,
+  isRareLegendaryLine,
   ROGUELIKE_EVOLUTION_LINES,
+  rollSelectiveRandomChoices,
   rollTowerShopItems,
   TOWER_ENEMY_EXTRA_LINES,
   TOWER_EV_KITS,
@@ -297,6 +301,37 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
       expect(mon.evs).toBeTruthy();
       expect(mon.movesMeta?.length).toBeGreaterThan(0);
       expect(mon.bst).toBeGreaterThan(0);
+    }
+  });
+
+  it('remove Pokémon lendários do pool do jogador tanto na Torre (andares 1-15) quanto no Desafio Diário', () => {
+    for (let floor = 1; floor <= 15; floor++) {
+      for (const fmt of ['singles', 'doubles']) {
+        const choices = rollSelectiveRandomChoices({
+          party: floor === 1 ? [] : [{ lineId: 'charmander', stageIndex: 1, battlesWon: 3 }],
+          floorNumber: floor,
+          format: fmt,
+          seedKey: `no-leg-tower-${floor}-${fmt}`,
+          count: floor === 1 ? 6 : 3,
+        });
+        for (const ch of choices) {
+          const line = getEvolutionLine(ch.lineId);
+          expect(isRareLegendaryLine(line), `Torre andar ${floor} (${ch.species})`).toBe(false);
+          expect(isLegendarySpecies(ch.species), `Torre andar ${floor} (${ch.species})`).toBe(false);
+        }
+      }
+    }
+
+    for (let d = 0; d < 14; d++) {
+      const dateKey = new Date(Date.UTC(2026, 2, 1 + d)).toISOString().slice(0, 10);
+      for (const fmt of ['singles', 'doubles']) {
+        const daily = getDailyChallengeForDate(dateKey, fmt, `u-noleg-${d}`);
+        for (const opt of daily.rentalOptions) {
+          for (const mon of opt.preview) {
+            expect(isLegendarySpecies(mon.species), `Diário ${dateKey} ${fmt} (${mon.species})`).toBe(false);
+          }
+        }
+      }
     }
   });
 });

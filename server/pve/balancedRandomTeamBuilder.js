@@ -2475,6 +2475,20 @@ const RENTAL_OPTION_LABELS = [
  * Gera 1 equipe adversária aleatória balanceada e 3 opções distintas de equipes emprestadas
  * para o Desafio Diário, todas balanceadas e sem espécies repetidas contra o oponente.
  */
+const LEGENDARY_SPECIES_TAGS = new Set([
+  'Restricted Legendary',
+  'Sub-Legendary',
+  'Mythical',
+  'Ultra Beast',
+  'Paradox',
+]);
+
+export function isLegendarySpecies(speciesName) {
+  const sp = Dex.species.get(speciesName || '');
+  if (!sp?.exists) return false;
+  return Array.isArray(sp.tags) && sp.tags.some((t) => LEGENDARY_SPECIES_TAGS.has(t));
+}
+
 export function generateDailyBalancedMatchup({
   seedKey,
   playerSeedKey = null,
@@ -2496,6 +2510,8 @@ export function generateDailyBalancedMatchup({
   const baseRng = createSeededRng(seed);
   const basePool =
     Array.isArray(poolOverride) && poolOverride.length >= 14 ? poolOverride : BALANCED_POKEMON_POOL;
+  const nonLegendaryPlayerPool = basePool.filter((e) => !isLegendarySpecies(e.species));
+  const playerPool = nonLegendaryPlayerPool.length >= 12 ? nonLegendaryPlayerPool : basePool;
   const shuffledPool = shuffleWithRng(basePool, baseRng);
 
   const opponentExcluded = new Set();
@@ -2524,7 +2540,7 @@ export function generateDailyBalancedMatchup({
       const optRng = createSeededRng(
         (playerSeed + (optIdx + 1) * 7919 + attempt * 2654435761) >>> 0
       );
-      const poolOrder = shuffleWithRng(basePool, optRng);
+      const poolOrder = shuffleWithRng(playerPool, optRng);
       const excluded = new Set(opponentBaseKeys);
 
       // Incentiva variedade entre as 3 opções evitando repetir mais de 1 espécie entre elas

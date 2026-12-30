@@ -4127,7 +4127,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       }
     }
 
-    // Andares 1-10 nunca oferecem lendários; Andares 11-15 oferecem Sub-Lendários/Míticos raramente e nunca Restritos
+    // Pool do jogador nunca oferece lendários, sub-lendários, míticos, Ultra Beasts ou Paradoxos em nenhum andar (1-15)
     let rareSeenFloor11Plus = 0;
     const totalDraftSeeds = 40;
     for (let s = 0; s < totalDraftSeeds; s++) {
@@ -4153,11 +4153,11 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       for (const ch of late) {
         const line = getEvolutionLine(ch.lineId);
         expect(isRestrictedLegendaryLine(line)).toBe(false);
+        expect(isRareLegendaryLine(line)).toBe(false);
         if (isRareLegendaryLine(line)) rareSeenFloor11Plus += 1;
       }
     }
-    expect(rareSeenFloor11Plus).toBeGreaterThan(0);
-    expect(rareSeenFloor11Plus).toBeLessThan(totalDraftSeeds * 1.5);
+    expect(rareSeenFloor11Plus).toBe(0);
 
     // Linhas de 3 estágios: Vibrava (normal) só libera Flygon com 3 vitórias no estágio 1 ou Andar 6 concluído
     const flygonEvoEarly = advancePartyEvolutions({

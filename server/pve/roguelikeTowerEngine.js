@@ -5492,7 +5492,12 @@ export function isRareLegendaryLine(line) {
     const variants = stage?.branches ? Object.values(stage.branches) : [stage];
     return variants.some((v) =>
       (Dex.species.get(v?.species || '')?.tags || []).some(
-        (t) => t === 'Sub-Legendary' || t === 'Mythical' || t === 'Restricted Legendary'
+        (t) =>
+          t === 'Sub-Legendary' ||
+          t === 'Mythical' ||
+          t === 'Restricted Legendary' ||
+          t === 'Ultra Beast' ||
+          t === 'Paradox'
       )
     );
   });
@@ -5533,9 +5538,11 @@ export function rollSelectiveRandomChoices({
     [...party.map((m) => getLineDexKey(m.lineId)), ...(excludeLineIds || []).map((id) => getLineDexKey(id))]
       .filter(Boolean)
   );
+  // Pool do jogador nunca oferece Pokémon lendários, míticos, Ultra Beasts ou Paradoxos
   let available = ROGUELIKE_EVOLUTION_LINES.filter(
     (line) =>
       !isRestrictedLegendaryLine(line) &&
+      !isRareLegendaryLine(line) &&
       (!mustHaveEvolution || hasEvolutionLine(line)) &&
       floorNumber >= getPlayerLineMinFloor(line) &&
       !ownedLines.has(line.lineId) &&
@@ -5547,6 +5554,7 @@ export function rollSelectiveRandomChoices({
     available = ROGUELIKE_EVOLUTION_LINES.filter(
       (line) =>
         !isRestrictedLegendaryLine(line) &&
+        !isRareLegendaryLine(line) &&
         (!mustHaveEvolution || hasEvolutionLine(line)) &&
         floorNumber >= getPlayerLineMinFloor(line) &&
         !strictlyOwned.has(line.lineId) &&
@@ -5554,8 +5562,8 @@ export function rollSelectiveRandomChoices({
     );
   }
 
-  const allowRareLegendaryThisDraft = floorNumber >= 11 && rng() < 0.22;
-  const rareLegendarySlotIndex = allowRareLegendaryThisDraft ? Math.floor(rng() * Math.max(1, count)) : -1;
+  const allowRareLegendaryThisDraft = false;
+  const rareLegendarySlotIndex = -1;
   let rareLegendaryOffered = 0;
 
   const chosenEntries = [];

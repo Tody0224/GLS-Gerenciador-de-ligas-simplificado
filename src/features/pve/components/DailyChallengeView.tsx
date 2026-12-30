@@ -35,7 +35,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   starting,
   onStartDaily,
 }) => {
-  const [showMoves, setShowMoves] = useState(true);
+  const [showMoves, setShowMoves] = useState(false);
 
   const rentalOptions =
     challenge.rentalOptions && challenge.rentalOptions.length > 0
@@ -183,7 +183,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                     Sua Equipe (3 opções)
                   </h3>
                   <p className="text-[11px] text-[#6E7C8C] mt-0.5">
-                    Sorteadas hoje para {shortFormatLabel}.
+                    Clique em um Pokémon para ver ou recolher detalhes ({shortFormatLabel}).
                   </p>
                 </div>
 
@@ -193,7 +193,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium text-[#38C8E8] bg-[#0B0E14] border border-[#28313C] hover:border-[#38C8E8]/60 self-start sm:self-auto shrink-0 cursor-pointer"
                 >
                   {showMoves ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  <span>{showMoves ? 'Ocultar golpes' : 'Ver golpes e itens'}</span>
+                  <span>{showMoves ? 'Recolher todos' : 'Expandir todos'}</span>
                 </button>
               </div>
 
@@ -246,7 +246,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                       {challenge.formatLabel}
                     </span>
                   </div>
-                  <PvEPokemonStrip pokemon={activeRental.preview} detailed={showMoves} />
+                  <PvEPokemonStrip pokemon={activeRental.preview} detailed={showMoves} collapsible />
                 </div>
               )}
 
