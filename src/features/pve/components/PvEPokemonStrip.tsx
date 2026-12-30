@@ -254,23 +254,29 @@ export const PvEPokemonStrip: React.FC<PvEPokemonStripProps> = ({
                       )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {mon.types.map((t) => (
-                        <TypeBadge key={t} type={t} size="sm" />
-                      ))}
-                    </div>
-                    {!isExpanded && mon.item && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#8793A1] truncate max-w-[130px]">
-                        <ItemSprite
-                          name={mon.item}
-                          className="w-3.5 h-3.5 object-contain shrink-0"
-                          loading="lazy"
-                        />
-                        <span className="truncate">{mon.item}</span>
-                      </span>
-                    )}
+                  <div className="flex flex-nowrap items-center gap-1">
+                    {mon.types.map((t) => (
+                      <TypeBadge key={t} type={t} size="sm" />
+                    ))}
                   </div>
+                  {!isExpanded && (
+                    <div className="flex items-center gap-1 text-[10px] font-mono text-[#8793A1] min-w-0 h-4">
+                      {mon.item ? (
+                        <>
+                          <ItemSprite
+                            name={mon.item}
+                            className="w-3.5 h-3.5 object-contain shrink-0"
+                            loading="lazy"
+                          />
+                          <span className="truncate" title={mon.item}>
+                            {mon.item}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[#566373]">Sem item</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </button>
             ) : (
