@@ -609,7 +609,8 @@ export const useTournamentsStore = create<TournamentsState>()(
             if (
               t.id !== tournamentId ||
               t.status !== 'inscricoes_abertas' ||
-              (t.format === 'snake_draft' && t.draft?.status !== 'not_started')
+              (t.format === 'snake_draft' && t.draft?.status !== 'not_started') ||
+              (t.format === 'pokemon_auction' && t.pokemonAuction?.status !== 'not_started')
             ) {
               return t;
             }
@@ -647,7 +648,9 @@ export const useTournamentsStore = create<TournamentsState>()(
           }
         }
 
-        const resetParticipants = tournament.participants.map((participant) => ({
+        const resetParticipants = tournament.participants
+          .filter((participant) => !participant.isKicked)
+          .map((participant) => ({
           ...participant,
           teamStatus: hasParticipantSubmittedTeam(participant)
             ? tournament.format === 'standard'
@@ -745,7 +748,9 @@ export const useTournamentsStore = create<TournamentsState>()(
         if (
           tournament.status !== 'inscricoes_abertas' ||
           (tournament.format === 'snake_draft' &&
-            tournament.draft?.status !== 'not_started')
+            tournament.draft?.status !== 'not_started') ||
+          (tournament.format === 'pokemon_auction' &&
+            tournament.pokemonAuction?.status !== 'not_started')
         ) {
           return {
             ok: false,
@@ -899,20 +904,29 @@ export const useTournamentsStore = create<TournamentsState>()(
         if (tournament.format === 'snake_draft') {
           const draftedPokemonIds =
             tournament.draft?.picksByParticipant[session.userId] ?? [];
+          const submittedPokemonIds = team.members
+            .filter((member): member is NonNullable<typeof member> => Boolean(member))
+            .map((member) => member.pokemonId);
           if (activeMembersCount !== tournament.draft?.pickCount) {
             return {
               ok: false,
               error: `A equipe do draft deve conter ${tournament.draft?.pickCount ?? SNAKE_DRAFT_PICK_COUNT} Pokémon.`,
             };
           }
-          if (
-            team.members.some(
-              (member) => member && !draftedPokemonIds.includes(member.pokemonId)
-            )
-          ) {
+          if (submittedPokemonIds.some((pokemonId) => !draftedPokemonIds.includes(pokemonId))) {
             return {
               ok: false,
               error: 'Use somente Pokémon que você conquistou no draft.',
+            };
+          }
+          const uniqueSubmittedIds = new Set(submittedPokemonIds);
+          if (
+            uniqueSubmittedIds.size !== draftedPokemonIds.length ||
+            draftedPokemonIds.some((pokemonId) => !uniqueSubmittedIds.has(pokemonId))
+          ) {
+            return {
+              ok: false,
+              error: 'Inclua todos os 6 Pokémon únicos conquistados no draft sem repetições.',
             };
           }
         }
@@ -1639,7 +1653,7 @@ export const useTournamentsStore = create<TournamentsState>()(
               ? {
                   ...t,
                   matches: updatedMatches,
-                  championUserId: championUserId ?? t.championUserId,
+                  championUserId: championUserId ?? null,
                   status: championUserId ? 'finalizado' : 'top_cut',
                   updatedAt: new Date().toISOString(),
                 }

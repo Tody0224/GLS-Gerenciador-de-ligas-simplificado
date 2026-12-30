@@ -37,8 +37,10 @@ export function generateTopCutBracket(
   standings: SwissStandingRow[],
   topCutSize: TopCutSize
 ): TournamentMatch[] {
-  const effectiveSize: TopCutSize =
-    standings.length < 4 ? 2 : topCutSize;
+  let effectiveSize: TopCutSize = topCutSize;
+  while (effectiveSize > 2 && standings.length < effectiveSize) {
+    effectiveSize = (effectiveSize / 2) as TopCutSize;
+  }
 
   const qualifiers = standings.slice(0, effectiveSize);
   const seedOrder = buildSeedOrder(effectiveSize);
