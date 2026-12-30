@@ -140,7 +140,7 @@ interface PvEState {
     eventOptionId?: string;
   }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   chooseTowerShopDivision: (division: PvEShopDivision) => Promise<{ ok: boolean; error?: string }>;
-  rerollTowerShop: () => Promise<{ ok: boolean; error?: string }>;
+  rerollTowerShop: (target?: 'items' | 'special') => Promise<{ ok: boolean; error?: string }>;
   rerollTowerRecruit: () => Promise<{ ok: boolean; error?: string }>;
   rerollTowerStarters: (choiceId: string) => Promise<{ ok: boolean; error?: string }>;
   loadTowerSave: (runId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -1038,11 +1038,12 @@ export const usePvEStore = create<PvEState>((set, get) => ({
     }
   },
 
-  rerollTowerShop: async () => {
+  rerollTowerShop: async (target: 'items' | 'special' = 'items') => {
     set({ mutatingRun: true, error: null });
     try {
       const res = await pveFetch('/api/pve/tower/run/shop/reroll', {
         method: 'POST',
+        body: JSON.stringify({ target }),
       });
       if (!res) {
         const msg = 'Não foi possível iniciar a sessão da Arena PvE.';

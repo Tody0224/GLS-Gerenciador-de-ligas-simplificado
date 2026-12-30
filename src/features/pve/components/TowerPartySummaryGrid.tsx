@@ -745,7 +745,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
 
               {/* Atributos finais em batalha + EVs individuais + BST */}
               {mon.stats && (
-                <div className="border-t border-[#1D2430] pt-2 space-y-1">
+                <div className="border-t border-[#1D2430] pt-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[10px] font-mono text-[#6E7C8C]">
                     <span>Atributos finais (Nv.{level})</span>
                     {typeof mon.bst === 'number' && <span>BST {mon.bst}</span>}
@@ -760,7 +760,13 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                       return (
                         <div
                           key={key}
-                          className="rounded bg-[#111722] border border-[#1E2633] px-1 py-1 text-center"
+                          className={`rounded border px-1 py-1 text-center ${
+                            isPlus
+                              ? 'bg-[#111923] border-emerald-500/35'
+                              : isMinus
+                                ? 'bg-[#15141D] border-rose-500/30'
+                                : 'bg-[#111722] border-[#1E2633]'
+                          }`}
                           title={
                             baseVal !== undefined
                               ? `${label}: ${finalVal} (Base ${baseVal} · ${evVal} EV · ${mon.ivsMap?.[key] ?? 31} IV)`
@@ -779,7 +785,15 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                             {label}
                             {isPlus ? '+' : isMinus ? '-' : ''}
                           </div>
-                          <div className="text-[11px] font-mono font-bold tabular-nums text-[#F0F2F5] mt-0.5 leading-tight">
+                          <div
+                            className={`text-[11px] font-mono font-bold tabular-nums mt-0.5 leading-tight ${
+                              isPlus
+                                ? 'text-emerald-200'
+                                : isMinus
+                                  ? 'text-rose-200'
+                                  : 'text-[#F0F2F5]'
+                            }`}
+                          >
                             {finalVal}
                           </div>
                           <div
@@ -793,6 +807,40 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                       );
                     })}
                   </div>
+                  {mon.megaForm && (
+                    <div className="space-y-1 pt-0.5">
+                      <div className="flex items-center justify-between text-[9.5px] font-mono text-fuchsia-300/90">
+                        <span className="truncate">Mega: {mon.megaForm.species}</span>
+                        <span className="shrink-0">BST {mon.megaForm.bst}</span>
+                      </div>
+                      <div className="grid grid-cols-6 gap-1">
+                        {STAT_COLUMNS.map(({ key, label }) => {
+                          const isPlus = mon.naturePlus === key;
+                          const isMinus = mon.natureMinus === key;
+                          const megaVal = mon.megaForm!.stats[key];
+                          return (
+                            <div
+                              key={`mega-${key}`}
+                              className="rounded bg-[#161224] border border-fuchsia-500/30 px-1 py-0.5 text-center"
+                              title={`Mega ${label}: ${megaVal} (Base ${mon.megaForm!.baseStats[key]})`}
+                            >
+                              <div
+                                className={`text-[10px] font-mono font-bold tabular-nums leading-tight ${
+                                  isPlus
+                                    ? 'text-emerald-200'
+                                    : isMinus
+                                      ? 'text-rose-200'
+                                      : 'text-fuchsia-100'
+                                }`}
+                              >
+                                {megaVal}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

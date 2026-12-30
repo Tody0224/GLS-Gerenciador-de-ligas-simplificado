@@ -69,8 +69,8 @@ function computePreviewStats(sp, evsMap, natureName, level) {
   const b = sp.baseStats;
   const calcOther = (key, base) => {
     const raw = Math.floor(((2 * base + 31 + Math.floor((evsMap[key] || 0) / 4)) * level) / 100) + 5;
-    if (plus === key) return Math.floor(raw * 1.1);
-    if (minus === key) return Math.floor(raw * 0.9);
+    if (plus === key) return Math.floor((raw * 11) / 10);
+    if (minus === key) return Math.floor((raw * 9) / 10);
     return raw;
   };
   const hp =

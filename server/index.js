@@ -3626,7 +3626,8 @@ app.post('/api/pve/tower/run/shop/reroll', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
     }
     presenceTracker.markOnline(userId);
-    const result = await pveManager.rerollTowerShopStock({ userId });
+    const target = req.body?.target === 'special' ? 'special' : 'items';
+    const result = await pveManager.rerollTowerShopStock({ userId, target });
     return res.json(result);
   } catch (err) {
     return res.status(400).json({

@@ -78,7 +78,7 @@ interface BossTowerViewProps {
   }) => void;
   onPickAugment: (augmentId: string) => void;
   onRerollAugmentSlot: (slotIndex: number) => void;
-  onRerollShop: () => Promise<{ ok: boolean; error?: string }>;
+  onRerollShop: (target?: 'items' | 'special') => Promise<{ ok: boolean; error?: string }>;
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onChooseBranchEvolution: (params: ChooseTowerBranchParams) => void;
   onClaimSignatureMove?: (

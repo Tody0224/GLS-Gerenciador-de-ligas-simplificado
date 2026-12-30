@@ -77,7 +77,7 @@ interface TowerRewardHubProps {
   onClaimSignatureMove?: (
     params: ClaimTowerSignatureMoveParams
   ) => Promise<{ ok: boolean; error?: string; learnedMove?: string } | void>;
-  onRerollShop: () => Promise<{ ok: boolean; error?: string }>;
+  onRerollShop: (target?: 'items' | 'special') => Promise<{ ok: boolean; error?: string }>;
   onRerollRecruit: () => Promise<{ ok: boolean; error?: string }>;
   onBuyShop: (
     params: BuyTowerShopParams
@@ -477,7 +477,30 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     shop?.abilityPurchasedThisFloor || abilityUsed >= abilityMax
   );
   const freeShopRerolls = shop?.freeShopRerollsRemaining ?? 0;
+  const rerollsBlockedByEvent = Boolean(shop?.rerollsBlockedByEvent);
+  const itemShopRerollCost = shop?.itemShopRerollCost ?? (freeShopRerolls > 0 ? 0 : 20);
+  const specialShopRerollCost = shop?.specialShopRerollCost ?? (freeShopRerolls > 0 ? 0 : 30);
+  const canRerollItemShop =
+    !mutatingRun && !rerollsBlockedByEvent && (freeShopRerolls > 0 || coins >= itemShopRerollCost);
+  const canRerollSpecialShop =
+    !mutatingRun &&
+    !rerollsBlockedByEvent &&
+    (freeShopRerolls > 0 || coins >= specialShopRerollCost);
   const freeRecruitRerolls = mods?.freeRecruitRerollsRemaining ?? 0;
+
+  const handleRerollShop = async (target: 'items' | 'special') => {
+    setError(null);
+    const res = await onRerollShop(target);
+    if (!res.ok) {
+      setError(res.error || 'Não foi possível rolar a vitrine da loja.');
+      return;
+    }
+    setNotice(
+      target === 'special'
+        ? 'Vitrine da Loja Especial atualizada.'
+        : 'Vitrine da Loja de Itens atualizada.'
+    );
+  };
 
   const chosenDivision: PvEShopDivision | null =
     run.chosenShopDivision ?? shop?.chosenDivision ?? null;
@@ -1267,32 +1290,63 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-[#C3CCD6]">{megaEvent.subtitle}</span>
-                    <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1 font-mono flex flex-wrap items-center gap-2">
-                      <Coins className="w-3.5 h-3.5 text-amber-300" />
-                      <span className="text-fuchsia-300">
-                        Mega{' '}
-                        {megaCost < baseMegaCost && (
-                          <span className="line-through text-[#6E7C8C] mr-1">{baseMegaCost}</span>
-                        )}
-                        <strong>{megaCost}m</strong>
-                      </span>
-                      <span className="text-[#4F5D6E]">·</span>
-                      <span className="text-amber-300">
-                        Assinatura <strong>{megaSignatureCost}m</strong>
-                      </span>
-                      <span className="text-[#4F5D6E]">·</span>
-                      <span className="text-cyan-300">
-                        Item{' '}
-                        {megaRegularItemCost < baseMegaRegularItemCost && (
-                          <span className="line-through text-[#6E7C8C] mr-1">
-                            {baseMegaRegularItemCost}
-                          </span>
-                        )}
-                        <strong>{megaRegularItemCost}m</strong>
-                        {megaRegularItemCost < itemCost && (
-                          <span className="ml-1 text-[10px] text-emerald-300">(-20%)</span>
-                        )}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="rounded border border-fuchsia-400/35 bg-[#0B0E14] px-2.5 py-1 font-mono flex flex-wrap items-center gap-2">
+                        <Coins className="w-3.5 h-3.5 text-amber-300" />
+                        <span className="text-fuchsia-300">
+                          Mega{' '}
+                          {megaCost < baseMegaCost && (
+                            <span className="line-through text-[#6E7C8C] mr-1">{baseMegaCost}</span>
+                          )}
+                          <strong>{megaCost}m</strong>
+                        </span>
+                        <span className="text-[#4F5D6E]">·</span>
+                        <span className="text-amber-300">
+                          Assinatura <strong>{megaSignatureCost}m</strong>
+                        </span>
+                        <span className="text-[#4F5D6E]">·</span>
+                        <span className="text-cyan-300">
+                          Item{' '}
+                          {megaRegularItemCost < baseMegaRegularItemCost && (
+                            <span className="line-through text-[#6E7C8C] mr-1">
+                              {baseMegaRegularItemCost}
+                            </span>
+                          )}
+                          <strong>{megaRegularItemCost}m</strong>
+                          {megaRegularItemCost < itemCost && (
+                            <span className="ml-1 text-[10px] text-emerald-300">(-20%)</span>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="special-shop-reroll-btn"
+                        disabled={!canRerollSpecialShop}
+                        onClick={() => void handleRerollShop('special')}
+                        title={
+                          rerollsBlockedByEvent
+                            ? 'Rerolls bloqueados nesta parada pela penalidade do Evento.'
+                            : freeShopRerolls > 0
+                              ? 'Usa 1 roll grátis de loja sem alterar o custo em moedas deste andar.'
+                              : 'Atualiza a vitrine da Loja Especial. O custo aumenta a cada roll neste andar e reseta no próximo.'
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold font-mono tabular-nums whitespace-nowrap border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          rerollsBlockedByEvent
+                            ? 'text-[#6E7C8C] bg-[#0B0E14] border-[#28313C]'
+                            : freeShopRerolls > 0
+                              ? 'text-emerald-300 bg-emerald-500/10 border-emerald-400/50 hover:border-emerald-300'
+                              : 'text-fuchsia-200 bg-[#0B0E14] border-fuchsia-400/45 hover:border-fuchsia-300'
+                        }`}
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {rerollsBlockedByEvent
+                            ? 'Rolar bloqueado'
+                            : freeShopRerolls > 0
+                              ? `Rolar (Grátis · ${freeShopRerolls})`
+                              : `Rolar (${specialShopRerollCost}m)`}
+                        </span>
+                      </button>
                     </div>
                   </div>
 
@@ -2012,17 +2066,35 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          {freeShopRerolls > 0 && (
-                            <button
-                              type="button"
-                              disabled={mutatingRun}
-                              onClick={() => void onRerollShop()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold text-[#38C8E8] bg-[#0B0E14] border border-[#38C8E8]/45 hover:border-[#38C8E8] cursor-pointer disabled:opacity-45"
-                            >
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Atualizar ({freeShopRerolls})</span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            data-testid="item-shop-reroll-btn"
+                            disabled={!canRerollItemShop}
+                            onClick={() => void handleRerollShop('items')}
+                            title={
+                              rerollsBlockedByEvent
+                                ? 'Rerolls bloqueados nesta parada pela penalidade do Evento.'
+                                : freeShopRerolls > 0
+                                  ? 'Usa 1 roll grátis de loja sem alterar o custo em moedas deste andar.'
+                                  : 'Atualiza a vitrine da Loja de Itens. O custo aumenta a cada roll neste andar e reseta no próximo.'
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold font-mono tabular-nums whitespace-nowrap border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                              rerollsBlockedByEvent
+                                ? 'text-[#6E7C8C] bg-[#0B0E14] border-[#28313C]'
+                                : freeShopRerolls > 0
+                                  ? 'text-emerald-300 bg-emerald-500/10 border-emerald-400/50 hover:border-emerald-300'
+                                  : 'text-[#38C8E8] bg-[#0B0E14] border-[#38C8E8]/45 hover:border-[#38C8E8]'
+                            }`}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {rerollsBlockedByEvent
+                                ? 'Rolar bloqueado'
+                                : freeShopRerolls > 0
+                                  ? `Rolar (Grátis · ${freeShopRerolls})`
+                                  : `Rolar (${itemShopRerollCost}m)`}
+                            </span>
+                          </button>
                           <button
                             type="button"
                             disabled={
@@ -2071,15 +2143,18 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
                         {shop.items.map((it) => {
+                          const isPurchased = Boolean(it.purchased);
                           const isCurrent = !shopTargetBag && shopMember?.item === it.name;
                           const blockedByFinal = Boolean(
                             !shopTargetBag && it.requiresNotFullyEvolved && shopMember?.isFinalStage
                           );
                           const blockedByClause = !shopTargetBag && teammateItems.has(it.name);
-                          const disabled = shopTargetBag
-                            ? itemPurchasedThisFloor || inventoryFull
-                            : itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
-                          const isSelected = selectedShopItem === it.name;
+                          const disabled = isPurchased
+                            ? true
+                            : shopTargetBag
+                              ? itemPurchasedThisFloor || inventoryFull
+                              : itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
+                          const isSelected = selectedShopItem === it.name && !isPurchased;
                           return (
                             <button
                               key={it.name}
@@ -2107,14 +2182,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                                   <span className="text-xs font-semibold text-[#F0F2F5] truncate">
                                     {it.name}
                                   </span>
-                                  <span className="font-mono text-[10px] text-[#8793A1] shrink-0">
-                                    {isCurrent
-                                      ? 'Atual'
-                                      : blockedByClause
-                                        ? 'Em uso'
-                                        : blockedByFinal
-                                          ? 'Só pré-evo'
-                                          : it.category}
+                                  <span
+                                    className={`font-mono text-[10px] shrink-0 ${
+                                      isPurchased ? 'text-emerald-300 font-semibold' : 'text-[#8793A1]'
+                                    }`}
+                                  >
+                                    {isPurchased
+                                      ? 'Comprado'
+                                      : isCurrent
+                                        ? 'Atual'
+                                        : blockedByClause
+                                          ? 'Em uso'
+                                          : blockedByFinal
+                                            ? 'Só pré-evo'
+                                            : it.category}
                                   </span>
                                 </div>
                                 <p className="text-[10px] text-[#8793A1] mt-0.5 line-clamp-2">

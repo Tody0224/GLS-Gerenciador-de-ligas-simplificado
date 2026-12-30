@@ -8,8 +8,10 @@ import {
   getNextRewardTabAfterSkip,
   getTowerItemSellValueClient,
   resolveEvKitDisplay,
+  filterTowerNatures,
   TOWER_EV_KITS,
   TOWER_NATURE_LIST,
+  TOWER_NATURE_STAT_ORDER,
 } from './pveRules';
 import type { CompetitiveTeam, TeamMember } from './models/team';
 import type { PvERoguelikeMemberPreview, PvERoguelikeRun } from './models/pve';
@@ -523,10 +525,37 @@ describe('pveRules', () => {
     }
 
     expect(TOWER_NATURE_LIST).toHaveLength(25);
+    expect(new Set(TOWER_NATURE_LIST.map((n) => n.name)).size).toBe(25);
     expect(TOWER_NATURE_LIST.find((n) => n.name === 'Jolly')).toMatchObject({
       plus: 'spe',
       minus: 'spa',
     });
+
+    // Verifica ordem matricial 5x5 (+stat nas linhas, -stat nas colunas, diagonal neutra)
+    TOWER_NATURE_STAT_ORDER.forEach((rowStat, r) => {
+      TOWER_NATURE_STAT_ORDER.forEach((colStat, c) => {
+        const nat = TOWER_NATURE_LIST[r * 5 + c];
+        if (r === c) {
+          expect(nat.plus).toBeNull();
+          expect(nat.minus).toBeNull();
+        } else {
+          expect(nat.plus).toBe(rowStat);
+          expect(nat.minus).toBe(colStat);
+        }
+      });
+    });
+
+    // Busca digitada por nome, modificadores (+/-) e aliases em PT-BR
+    expect(filterTowerNatures('jol').map((n) => n.name)).toEqual(['Jolly']);
+    expect(filterTowerNatures('+spe -spa').map((n) => n.name)).toEqual(['Jolly']);
+    expect(filterTowerNatures('+vel -atq').map((n) => n.name)).toEqual(['Timid']);
+    expect(filterTowerNatures('+spa').map((n) => n.name)).toEqual([
+      'Modest',
+      'Mild',
+      'Rash',
+      'Quiet',
+    ]);
+    expect(filterTowerNatures('neutra')).toHaveLength(5);
   });
 
   it('calcula o valor de venda (30%) para itens regulares, assinatura e Mega Pedras', () => {

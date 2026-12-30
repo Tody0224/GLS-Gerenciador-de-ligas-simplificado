@@ -164,6 +164,14 @@ export interface PvERoguelikeMemberPreview extends PvEPokemonPreview {
   stats?: PvEStatMap;
   baseStats?: PvEStatMap;
   bst?: number;
+  megaForm?: {
+    species: string;
+    types: string[];
+    ability: string;
+    baseStats: PvEStatMap;
+    bst: number;
+    stats: PvEStatMap;
+  } | null;
   movesMeta?: PvEMoveMeta[];
 }
 
@@ -280,6 +288,7 @@ export interface PvETowerShopItemOption {
   category: string;
   description: string;
   requiresNotFullyEvolved?: boolean;
+  purchased?: boolean;
 }
 
 export interface PvETowerShopMoveOption {
@@ -340,6 +349,7 @@ export interface PvETowerEventOption {
   coinCost: number;
   coinReward: number;
   grantRandomItems: number;
+  grantShopRerolls?: number;
   openMegaEvent: boolean;
   evoTrainingDelta: number;
   rewardDivision: PvEShopDivision | null;
@@ -366,6 +376,7 @@ export interface PvETowerWorkshopData {
   title: string;
   subtitle: string;
   bonusCoins: number;
+  bonusShopRerolls?: number;
   freeDivision: PvEShopDivision;
   freeDivisionLabel: string;
   opensSpecialShop: boolean;
@@ -527,6 +538,13 @@ export interface PvETowerShopState {
   megaEvent?: PvETowerMegaEvent | null;
   stockSize?: number;
   freeShopRerollsRemaining?: number;
+  bonusShopRerolls?: number;
+  itemShopRerollsUsed?: number;
+  itemShopRerollCost?: number;
+  itemShopNextPaidCost?: number;
+  specialShopRerollsUsed?: number;
+  specialShopRerollCost?: number;
+  specialShopNextPaidCost?: number;
   freeAnyShopRemaining?: number;
   freeMoveSwapRemaining?: number;
   freeItemSwapRemaining?: number;

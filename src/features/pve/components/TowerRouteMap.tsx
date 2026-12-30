@@ -1,9 +1,9 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TowerSymbolLegend } from '../ui/TowerDesignSystem';
 import {
-  ArrowUp,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   Crown,
   Flame,
@@ -462,7 +462,8 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
 
               {isCurrent && (
                 <div
-                  className="absolute left-0 right-0 rounded-sm border-y border-[#38C8E8]/30 bg-gradient-to-r from-[#38C8E8]/12 via-[#38C8E8]/6 to-transparent pointer-events-none"
+                  data-testid="tower-map-current-floor-band"
+                  className="absolute left-0 right-0 rounded-sm border-y border-[#38C8E8]/70 border-l-[3px] border-l-[#38C8E8] bg-gradient-to-r from-[#38C8E8]/[0.22] via-[#38C8E8]/[0.13] to-[#38C8E8]/[0.06] shadow-[inset_0_0_0_1px_rgba(56,200,232,0.18)] pointer-events-none"
                   style={{ top: yBattle - 21, height: 42 }}
                 />
               )}
@@ -767,11 +768,12 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
               style={{ top: yBattle - 20, height: 40 }}
             >
               {/* Left Floor Rail */}
-              <div className="w-9 pr-1.5 flex flex-col items-end justify-center shrink-0 leading-none">
+              <div className="w-9 pr-1 flex flex-col items-end justify-center shrink-0 leading-none">
                 <span
+                  data-testid={isCurrent ? 'tower-map-current-floor-badge' : undefined}
                   className={`font-mono text-[10px] tabular-nums inline-flex items-center gap-0.5 ${
                     isCurrent
-                      ? 'text-[#67E8F9] font-bold'
+                      ? 'px-1.5 py-0.5 rounded-sm bg-[#38C8E8] text-[#080A0E] font-extrabold shadow-[0_0_10px_rgba(56,200,232,0.35)]'
                       : node.isMilestone
                         ? 'text-fuchsia-200 font-semibold'
                         : isCleared
@@ -780,7 +782,11 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                   }`}
                 >
                   {node.isMilestone && (
-                    <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                    <Crown
+                      className={`w-2.5 h-2.5 shrink-0 ${
+                        isCurrent ? 'text-[#080A0E]' : 'text-amber-400'
+                      }`}
+                    />
                   )}
                   <span>{String(f).padStart(2, '0')}</span>
                 </span>
@@ -894,6 +900,10 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                       aria-label={`Andar ${f} · ${theme.label}${kindAria}${statusAria}`}
                       onClick={() => handleNodeClick(node, lane)}
                       className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border flex items-center justify-center transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38C8E8] ${sizeClass} ${nodeColorClass} ${
+                        isCurrent && lane.reachable && !isSelectedHere && !isFocusedHere
+                          ? 'ring-2 ring-[#38C8E8]/55 ring-offset-1 ring-offset-[#0A1520]'
+                          : ''
+                      } ${
                         showEliteMark && !isSelectedHere && !isFocusedHere
                           ? 'outline outline-1 outline-offset-1 outline-rose-400/55'
                           : ''
@@ -925,9 +935,12 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
               {/* Right Marginal Cue */}
               <div className="flex-1 min-w-0 pr-1 flex items-center justify-end">
                 {isCurrent ? (
-                  <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-semibold uppercase tracking-[0.04em] text-[#67E8F9] whitespace-nowrap">
-                    <ArrowUp className="w-2.5 h-2.5 shrink-0" />
-                    <span>Você</span>
+                  <span
+                    data-testid="tower-map-current-floor-marker"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm border border-[#38C8E8]/85 bg-[#0A2230] text-[#67E8F9] text-[8.5px] font-mono font-bold uppercase tracking-[0.05em] whitespace-nowrap shadow-[0_0_10px_rgba(56,200,232,0.22)]"
+                  >
+                    <ChevronLeft className="w-2.5 h-2.5 shrink-0 -ml-0.5" />
+                    <span>AQUI</span>
                   </span>
                 ) : f === totalFloors ? (
                   <span className="text-[8.5px] font-mono font-semibold uppercase tracking-[0.04em] text-amber-300 whitespace-nowrap">

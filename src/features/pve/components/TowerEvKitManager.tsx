@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey } from '../../../domain/models/pve';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCircle2, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey, PvEStatMap } from '../../../domain/models/pve';
 import {
+  filterTowerNatures,
   getPvESpriteCandidates,
   resolveEvKitDisplay,
   TOWER_EV_KIT_GROUPS,
   TOWER_EV_KIT_LIST,
   TOWER_NATURE_LIST,
+  TOWER_NATURE_STAT_ORDER,
 } from '../../../domain/pveRules';
 
 interface TowerEvKitManagerProps {
@@ -81,10 +83,19 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   onChangeNature,
 }) => {
   const [selectedPartyIdx, setSelectedPartyIdx] = useState(0);
+  const [natureQuery, setNatureQuery] = useState('');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [statDeltas, setStatDeltas] = useState<Partial<Record<PvEStatKey, number>>>({});
+  const prevStatsRef = useRef<{ memberKey: string; stats: PvEStatMap } | null>(null);
+
+  const trimmedNatureQuery = natureQuery.trim();
+  const filteredNatures = useMemo(
+    () => filterTowerNatures(trimmedNatureQuery),
+    [trimmedNatureQuery]
+  );
 
   useEffect(() => {
     if (selectedPartyIdx >= party.length) {
@@ -92,12 +103,40 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
     }
   }, [party.length, selectedPartyIdx]);
 
-  if (!party || party.length === 0) {
+  const safeIdx = Math.max(0, Math.min(Math.max(0, party.length - 1), selectedPartyIdx));
+  const selectedMon = party[safeIdx];
+  const memberStatKey = selectedMon ? `${safeIdx}:${selectedMon.lineId}:${selectedMon.species}` : '';
+
+  useEffect(() => {
+    if (!selectedMon?.stats) {
+      prevStatsRef.current = null;
+      setStatDeltas({});
+      return;
+    }
+    const prev = prevStatsRef.current;
+    if (prev && prev.memberKey === memberStatKey) {
+      const nextDeltas: Partial<Record<PvEStatKey, number>> = {};
+      let changed = false;
+      for (const { key } of STAT_COLUMNS) {
+        const diff = selectedMon.stats[key] - prev.stats[key];
+        if (diff !== 0) {
+          nextDeltas[key] = diff;
+          changed = true;
+        }
+      }
+      if (changed) {
+        setStatDeltas(nextDeltas);
+      }
+    } else {
+      setStatDeltas({});
+    }
+    prevStatsRef.current = { memberKey: memberStatKey, stats: { ...selectedMon.stats } };
+  }, [memberStatKey, selectedMon?.stats]);
+
+  if (!party || party.length === 0 || !selectedMon) {
     return <p className="text-xs text-[#8793A1]">Sem Pokémon na equipe.</p>;
   }
 
-  const safeIdx = Math.max(0, Math.min(party.length - 1, selectedPartyIdx));
-  const selectedMon = party[safeIdx];
   const activeKit = resolveEvKitDisplay(selectedMon);
   const level = selectedMon.statsLevel ?? selectedMon.level ?? (format === 'doubles' ? 50 : 100);
 
@@ -206,6 +245,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                     </span>
                   </div>
                   <div className="text-[10px] font-mono text-[#8793A1] truncate">
+                    {mon.nature ? `${mon.nature} · ` : ''}
                     {mon.evs || kit.evs}
                   </div>
                 </div>
@@ -217,83 +257,186 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
 
       {/* Passo 2: Painel do Pokémon selecionado + escolha do kit */}
       <div className="rounded border border-[#28313C] bg-[#0B0E14] p-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#1D2430]">
-          <div className="flex items-center gap-3 min-w-0">
-            <EvPartySprite
-              dexNum={selectedMon.dexNum}
-              species={selectedMon.species}
-              spriteId={selectedMon.spriteId}
-            />
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-[#F0F2F5]">{selectedMon.species}</h3>
-                <span
-                  className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${activeKit.badgeClass}`}
-                  data-testid="ev-tab-selected-label"
-                >
-                  {activeKit.label}
-                </span>
-                <span className="text-[10px] font-mono text-[#8793A1]">
-                  IVs: 31 em tudo
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono">
-                <span className="text-[#8793A1]">
-                  Natureza:{' '}
-                  <strong className="text-[#E6ECF3] font-medium">
-                    {selectedMon.nature || '—'}
-                  </strong>
-                </span>
-                <span className="text-[#38C8E8]" data-testid="ev-tab-selected-evs">
-                  EVs: {selectedMon.evs || activeKit.evs}
-                </span>
-                {selectedMon.stats && selectedMon.stats.hp > 1 && selectedMon.stats.hp % 2 === 0 && (
-                  <span className="px-1.5 py-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 text-[10px] font-mono text-emerald-300">
-                    HP par ({selectedMon.stats.hp})
+        <div
+          className="sticky top-2 z-20 rounded border border-[#2A3747] bg-[#0D131D] px-3.5 py-3 space-y-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+          data-testid="ev-tab-stats-panel"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <EvPartySprite
+                dexNum={selectedMon.dexNum}
+                species={selectedMon.species}
+                spriteId={selectedMon.spriteId}
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#F0F2F5]">{selectedMon.species}</h3>
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none ${activeKit.badgeClass}`}
+                    data-testid="ev-tab-selected-label"
+                  >
+                    {activeKit.label}
                   </span>
-                )}
+                  <span className="text-[10px] font-mono text-[#8793A1]">
+                    Nv.{level} · IVs 31
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono">
+                  <span className="text-[#8793A1]">
+                    Natureza:{' '}
+                    <strong className="text-[#E6ECF3] font-medium" data-testid="ev-tab-selected-nature">
+                      {selectedMon.nature || '—'}
+                    </strong>
+                    {selectedMon.naturePlus && selectedMon.natureMinus ? (
+                      <span className="ml-1 text-[10px]">
+                        (<span className="text-emerald-300">+{STAT_LABEL_SHORT[selectedMon.naturePlus]}</span>
+                        <span className="text-[#5C6877]"> / </span>
+                        <span className="text-rose-300">-{STAT_LABEL_SHORT[selectedMon.natureMinus]}</span>)
+                      </span>
+                    ) : (
+                      <span className="ml-1 text-[10px] text-[#6E7C8C]">(Neutra)</span>
+                    )}
+                  </span>
+                  <span className="text-[#38C8E8]" data-testid="ev-tab-selected-evs">
+                    EVs: {selectedMon.evs || activeKit.evs}
+                  </span>
+                  {selectedMon.stats && selectedMon.stats.hp > 1 && selectedMon.stats.hp % 2 === 0 && (
+                    <span className="px-1.5 py-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 text-[10px] font-mono text-emerald-300">
+                      HP par ({selectedMon.stats.hp})
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
+
+            {selectedMon.stats && (
+              <div className="space-y-1 shrink-0">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#7E8C9B]">
+                  <span>Status reais em batalha (Nv.{level})</span>
+                  {typeof selectedMon.bst === 'number' && <span>BST {selectedMon.bst}</span>}
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {STAT_COLUMNS.map(({ key, label }) => {
+                    const isPlus = selectedMon.naturePlus === key;
+                    const isMinus = selectedMon.natureMinus === key;
+                    const evVal = selectedMon.evsMap?.[key] ?? 0;
+                    const baseVal = selectedMon.baseStats?.[key];
+                    const finalVal = selectedMon.stats![key];
+                    const delta = statDeltas[key] ?? 0;
+                    return (
+                      <div
+                        key={key}
+                        data-testid={`ev-stat-box-${key}`}
+                        className={`rounded border px-2 py-1 text-center min-w-[52px] transition-colors ${
+                          delta > 0
+                            ? 'bg-emerald-500/10 border-emerald-400/55'
+                            : delta < 0
+                              ? 'bg-rose-500/10 border-rose-400/50'
+                              : isPlus
+                                ? 'bg-[#111923] border-emerald-500/35'
+                                : isMinus
+                                  ? 'bg-[#15141D] border-rose-500/30'
+                                  : 'bg-[#111722] border-[#1E2633]'
+                        }`}
+                        title={
+                          baseVal !== undefined
+                            ? `${label} (Nv.${level}): ${finalVal} · Base ${baseVal} · ${evVal} EV · 31 IV`
+                            : `${label} (Nv.${level}): ${finalVal} · ${evVal} EV · 31 IV`
+                        }
+                      >
+                        <div
+                          className={`text-[9px] font-mono uppercase leading-none ${
+                            isPlus
+                              ? 'text-emerald-300 font-bold'
+                              : isMinus
+                                ? 'text-rose-300 font-bold'
+                                : 'text-[#6E7C8C]'
+                          }`}
+                        >
+                          {label}
+                          {isPlus ? '+' : isMinus ? '-' : ''}
+                        </div>
+                        <div
+                          data-testid={`ev-stat-value-${key}`}
+                          className={`text-xs font-mono font-bold tabular-nums mt-0.5 leading-tight ${
+                            isPlus
+                              ? 'text-emerald-200'
+                              : isMinus
+                                ? 'text-rose-200'
+                                : 'text-[#F0F2F5]'
+                          }`}
+                        >
+                          {finalVal}
+                        </div>
+                        {delta !== 0 ? (
+                          <div
+                            data-testid={`ev-stat-delta-${key}`}
+                            className={`text-[9px] font-mono font-bold tabular-nums leading-none mt-0.5 ${
+                              delta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                            }`}
+                          >
+                            {delta > 0 ? `+${delta}` : delta}
+                          </div>
+                        ) : (
+                          <div
+                            className={`text-[9px] font-mono tabular-nums leading-none mt-0.5 ${
+                              evVal > 0 ? 'text-[#38C8E8]' : 'text-[#4B5868]'
+                            }`}
+                          >
+                            {evVal > 0 ? `${evVal} EV` : '0 EV'}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          {selectedMon.stats && (
-            <div className="grid grid-cols-6 gap-1.5 shrink-0">
-              {STAT_COLUMNS.map(({ key, label }) => {
-                const isPlus = selectedMon.naturePlus === key;
-                const isMinus = selectedMon.natureMinus === key;
-                const evVal = selectedMon.evsMap?.[key] ?? 0;
-                const finalVal = selectedMon.stats![key];
-                return (
-                  <div
-                    key={key}
-                    className="rounded bg-[#111722] border border-[#1E2633] px-2 py-1 text-center min-w-[46px]"
-                    title={`${label} (Nv.${level}): ${finalVal} · ${evVal} EV · 31 IV`}
-                  >
+          {selectedMon.megaForm && (
+            <div
+              className="border-t border-[#1E2735] pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              data-testid="ev-tab-mega-stats"
+            >
+              <div className="flex items-center gap-2 text-[10px] font-mono text-fuchsia-200">
+                <span className="px-1.5 py-0.5 rounded border border-fuchsia-400/45 bg-fuchsia-500/15 font-semibold uppercase">
+                  Mega
+                </span>
+                <span className="font-semibold">{selectedMon.megaForm.species}</span>
+                <span className="text-[#8793A1]">
+                  · {selectedMon.megaForm.ability} · BST {selectedMon.megaForm.bst}
+                </span>
+              </div>
+              <div className="grid grid-cols-6 gap-1.5 shrink-0">
+                {STAT_COLUMNS.map(({ key, label }) => {
+                  const isPlus = selectedMon.naturePlus === key;
+                  const isMinus = selectedMon.natureMinus === key;
+                  const megaVal = selectedMon.megaForm!.stats[key];
+                  return (
                     <div
-                      className={`text-[9px] font-mono uppercase leading-none ${
-                        isPlus
-                          ? 'text-emerald-300 font-bold'
-                          : isMinus
-                            ? 'text-rose-300 font-bold'
-                            : 'text-[#6E7C8C]'
-                      }`}
+                      key={`mega-${key}`}
+                      className="rounded bg-[#161224] border border-fuchsia-500/30 px-1.5 py-0.5 text-center min-w-[52px]"
+                      title={`Mega ${label} (Nv.${level}): ${megaVal} · Base ${selectedMon.megaForm!.baseStats[key]}`}
                     >
-                      {label}
-                      {isPlus ? '+' : isMinus ? '-' : ''}
+                      <div className="text-[8.5px] font-mono uppercase text-fuchsia-300/80 leading-none">
+                        {label}
+                      </div>
+                      <div
+                        className={`text-[11px] font-mono font-bold tabular-nums leading-tight ${
+                          isPlus
+                            ? 'text-emerald-200'
+                            : isMinus
+                              ? 'text-rose-200'
+                              : 'text-fuchsia-100'
+                        }`}
+                      >
+                        {megaVal}
+                      </div>
                     </div>
-                    <div className="text-xs font-mono font-bold tabular-nums text-[#F0F2F5] mt-0.5">
-                      {finalVal}
-                    </div>
-                    <div
-                      className={`text-[9px] font-mono tabular-nums leading-none mt-0.5 ${
-                        evVal > 0 ? 'text-[#38C8E8]' : 'text-[#3D4958]'
-                      }`}
-                    >
-                      {evVal > 0 ? evVal : '·'}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -363,50 +506,189 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
         </div>
 
         {/* Passo 3: Natureza independente do kit de EVs */}
-        <div className="space-y-2 border-t border-[#1D2430] pt-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="space-y-3 border-t border-[#1D2430] pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
               <span>3. Selecione a Natureza (independente do kit de EVs · gratuito)</span>
             </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
-            {TOWER_NATURE_LIST.map((nat) => {
-              const isCurrent = selectedMon.nature === nat.name;
-              return (
+
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search className="w-3.5 h-3.5 text-[#6E7C8C] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={natureQuery}
+                data-testid="tower-nature-search"
+                aria-label="Buscar ou digitar natureza"
+                placeholder="Digite (ex: Jolly, +Spe -SpA)..."
+                disabled={mutatingRun || !onChangeNature}
+                onChange={(e) => setNatureQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && natureQuery) {
+                    e.preventDefault();
+                    setNatureQuery('');
+                    return;
+                  }
+                  if (e.key === 'Enter' && trimmedNatureQuery && filteredNatures.length > 0) {
+                    e.preventDefault();
+                    const exact = filteredNatures.find(
+                      (n) => n.name.toLowerCase() === trimmedNatureQuery.toLowerCase()
+                    );
+                    const target = exact ?? filteredNatures[0];
+                    if (target && target.name !== selectedMon.nature) {
+                      void handleApplyNature(target.name);
+                      setNatureQuery('');
+                    }
+                  }
+                }}
+                className="w-full rounded border border-[#28313C] bg-[#080B10] pl-8 pr-7 py-1.5 text-xs text-[#F0F2F5] placeholder:text-[#5C6877] focus:outline-none focus:border-[#38C8E8] transition-colors disabled:opacity-50"
+              />
+              {natureQuery && (
                 <button
-                  key={nat.name}
                   type="button"
-                  disabled={mutatingRun || isCurrent || !onChangeNature}
-                  data-testid={`nature-option-${nat.name.toLowerCase()}`}
-                  onClick={() => void handleApplyNature(nat.name)}
-                  className={`rounded border px-2.5 py-2 text-left transition-colors ${
-                    isCurrent
-                      ? 'border-emerald-400 bg-emerald-500/12 cursor-default'
-                      : 'border-[#242E3B] bg-[#0E131B] hover:border-emerald-400/60 hover:bg-[#131B26] cursor-pointer disabled:opacity-50'
-                  }`}
+                  onClick={() => setNatureQuery('')}
+                  aria-label="Limpar busca de natureza"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E7C8C] hover:text-[#F0F2F5] cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                      {nat.name}
-                    </span>
-                    {isCurrent && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
-                  </div>
-                  <div className="text-[10px] font-mono mt-0.5 leading-none">
-                    {nat.plus && nat.minus ? (
-                      <>
-                        <span className="text-emerald-300">+{STAT_LABEL_SHORT[nat.plus]}</span>
-                        <span className="text-[#5C6877]"> / </span>
-                        <span className="text-rose-300">-{STAT_LABEL_SHORT[nat.minus]}</span>
-                      </>
-                    ) : (
-                      <span className="text-[#8793A1]">Neutra</span>
-                    )}
-                  </div>
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
+
+          {trimmedNatureQuery ? (
+            filteredNatures.length === 0 ? (
+              <div className="rounded border border-[#222B36] bg-[#0E131B] px-3 py-4 text-center text-xs text-[#8793A1]">
+                Nenhuma natureza encontrada para &ldquo;{trimmedNatureQuery}&rdquo;.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
+                {filteredNatures.map((nat, idx) => {
+                  const isCurrent = selectedMon.nature === nat.name;
+                  const isEnterTarget = idx === 0 && !isCurrent;
+                  return (
+                    <button
+                      key={nat.name}
+                      type="button"
+                      disabled={mutatingRun || isCurrent || !onChangeNature}
+                      data-testid={`nature-option-${nat.name.toLowerCase()}`}
+                      onClick={() => {
+                        void handleApplyNature(nat.name);
+                        setNatureQuery('');
+                      }}
+                      className={`rounded border px-2.5 py-2 text-left transition-colors ${
+                        isCurrent
+                          ? 'border-emerald-400 bg-emerald-500/12 cursor-default'
+                          : isEnterTarget
+                            ? 'border-[#38C8E8]/70 bg-[#111D2B] hover:border-emerald-400/70 cursor-pointer disabled:opacity-50'
+                            : 'border-[#242E3B] bg-[#0E131B] hover:border-emerald-400/60 hover:bg-[#131B26] cursor-pointer disabled:opacity-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-semibold text-[#F0F2F5] truncate">
+                          {nat.name}
+                        </span>
+                        {isCurrent ? (
+                          <Check className="w-3 h-3 text-emerald-300 shrink-0" />
+                        ) : isEnterTarget ? (
+                          <span className="text-[9px] font-mono text-[#38C8E8] shrink-0">Enter</span>
+                        ) : null}
+                      </div>
+                      <div className="text-[10px] font-mono mt-0.5 leading-none">
+                        {nat.plus && nat.minus ? (
+                          <>
+                            <span className="text-emerald-300">+{STAT_LABEL_SHORT[nat.plus]}</span>
+                            <span className="text-[#5C6877]"> / </span>
+                            <span className="text-rose-300">-{STAT_LABEL_SHORT[nat.minus]}</span>
+                          </>
+                        ) : (
+                          <span className="text-[#8793A1]">Neutra</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            <div className="space-y-1.5">
+              {/* Cabeçalho das colunas (-Stat) em telas médias/grandes */}
+              <div className="hidden md:grid md:grid-cols-[52px_repeat(5,minmax(0,1fr))] gap-1.5 items-center">
+                <div className="text-[10px] font-mono text-[#5C6877] text-center select-none">
+                  + \ -
+                </div>
+                {TOWER_NATURE_STAT_ORDER.map((colStat) => (
+                  <div
+                    key={`col-${colStat}`}
+                    className="text-[10px] font-mono font-semibold text-rose-300/85 text-center uppercase tracking-[0.04em]"
+                  >
+                    -{STAT_LABEL_SHORT[colStat]}
+                  </div>
+                ))}
+              </div>
+
+              {/* 5 linhas organizadas por atributo aumentado (+Atk, +Def, +SpA, +SpD, +Spe) */}
+              {TOWER_NATURE_STAT_ORDER.map((rowStat, rowIdx) => {
+                const rowNatures = TOWER_NATURE_LIST.slice(rowIdx * 5, rowIdx * 5 + 5);
+                return (
+                  <div
+                    key={`row-${rowStat}`}
+                    className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-[52px_repeat(5,minmax(0,1fr))] gap-1.5 items-stretch"
+                  >
+                    <div className="col-span-2 sm:col-span-3 md:col-span-1 flex items-center md:justify-center px-1.5 md:px-0 py-0.5 md:py-0 rounded bg-[#101620] md:bg-transparent border border-[#1D2634] md:border-0 text-[10px] font-mono font-semibold text-emerald-300/90 uppercase tracking-[0.04em]">
+                      +{STAT_LABEL_SHORT[rowStat]}
+                    </div>
+                    {rowNatures.map((nat) => {
+                      const isCurrent = selectedMon.nature === nat.name;
+                      const isNeutral = !nat.plus && !nat.minus;
+                      return (
+                        <button
+                          key={nat.name}
+                          type="button"
+                          disabled={mutatingRun || isCurrent || !onChangeNature}
+                          data-testid={`nature-option-${nat.name.toLowerCase()}`}
+                          onClick={() => void handleApplyNature(nat.name)}
+                          className={`rounded border px-2.5 py-2 text-left transition-colors ${
+                            isCurrent
+                              ? 'border-emerald-400 bg-emerald-500/12 cursor-default'
+                              : isNeutral
+                                ? 'border-[#1E2632] bg-[#0A0E14] hover:border-[#3A4859] hover:bg-[#111722] cursor-pointer disabled:opacity-50'
+                                : 'border-[#242E3B] bg-[#0E131B] hover:border-emerald-400/60 hover:bg-[#131B26] cursor-pointer disabled:opacity-50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className={`text-xs font-semibold truncate ${
+                                isNeutral && !isCurrent ? 'text-[#A5B1C0]' : 'text-[#F0F2F5]'
+                              }`}
+                            >
+                              {nat.name}
+                            </span>
+                            {isCurrent && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
+                          </div>
+                          <div className="text-[10px] font-mono mt-0.5 leading-none">
+                            {nat.plus && nat.minus ? (
+                              <>
+                                <span className="text-emerald-300">
+                                  +{STAT_LABEL_SHORT[nat.plus]}
+                                </span>
+                                <span className="text-[#5C6877]"> / </span>
+                                <span className="text-rose-300">
+                                  -{STAT_LABEL_SHORT[nat.minus]}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[#6E7C8C]">Neutra</span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

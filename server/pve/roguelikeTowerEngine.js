@@ -2291,6 +2291,17 @@ export const TOWER_SHOP_COSTS = {
   signatureItem: 95,
 };
 
+export const TOWER_SHOP_REROLL_COSTS = {
+  items: { base: 20, step: 15 },
+  special: { base: 30, step: 20 },
+};
+
+export function getTowerShopRerollCost(target = 'items', paidRerollsUsed = 0) {
+  const cfg = target === 'special' ? TOWER_SHOP_REROLL_COSTS.special : TOWER_SHOP_REROLL_COSTS.items;
+  const used = Math.max(0, Math.floor(Number(paidRerollsUsed) || 0));
+  return cfg.base + cfg.step * used;
+}
+
 export const TOWER_SHOP_ITEMS = [
   { name: 'Life Orb', category: 'Ofensivo', description: '+30% de dano em golpes ofensivos (perde 10% HP por ataque).' },
   { name: 'Focus Sash', category: 'Defensivo', description: 'Sobrevive com 1 HP a um golpe que daria nocaute em vida cheia.' },
@@ -3322,6 +3333,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 0,
         grantRandomItems: 2,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: null,
@@ -3330,17 +3342,18 @@ export const TOWER_EVENT_CATALOG = [
       {
         id: 'safe_coins',
         label: 'Vender Coordenadas',
-        detail: 'Receba +150 moedas imediatas, mas os preços das lojas sobem +35% nesta parada.',
-        buffLabel: '+150 moedas imediatas',
+        detail: 'Receba +150 moedas e +2 rolls grátis de loja, mas os preços das lojas sobem +35% nesta parada.',
+        buffLabel: '+150 moedas imediatas • +2 rolls grátis de loja',
         debuffLabel: '+35% nos preços das lojas nesta parada',
         debuffType: 'shop_price_markup',
         coinCost: 0,
         coinReward: 150,
         grantRandomItems: 0,
+        grantShopRerolls: 2,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: null,
-        riskTag: 'Moedas · Inflação',
+        riskTag: 'Moedas · Rolls',
       },
       {
         id: 'free_dojo',
@@ -3352,6 +3365,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 70,
         grantRandomItems: 0,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: 'moves',
@@ -3367,17 +3381,18 @@ export const TOWER_EVENT_CATALOG = [
       {
         id: 'mega_cache',
         label: 'Ativar Relíquia Especial',
-        detail: 'Abre a Loja Especial/Mega + 1 item competitivo na Mochila, mas bloqueia 1 rota extra no próximo andar.',
-        buffLabel: 'Loja Especial/Mega aberta + 1 item raro na Mochila',
+        detail: 'Abre a Loja Especial/Mega + 1 item competitivo na Mochila + 2 rolls grátis de loja, mas bloqueia 1 rota extra no próximo andar.',
+        buffLabel: 'Loja Especial/Mega aberta • +1 item raro • +2 rolls grátis de loja',
         debuffLabel: 'Bloqueia 1 rota extra no próximo andar',
         debuffType: 'block_extra_route',
         coinCost: 0,
         coinReward: 0,
         grantRandomItems: 1,
+        grantShopRerolls: 2,
         openMegaEvent: true,
         evoTrainingDelta: 0,
         rewardDivision: 'items',
-        riskTag: 'Especial · Rota Restrita',
+        riskTag: 'Especial · Rolls',
       },
       {
         id: 'training_camp',
@@ -3389,6 +3404,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 50,
         grantRandomItems: 0,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 1,
         rewardDivision: 'moves',
@@ -3404,6 +3420,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 160,
         grantRandomItems: 0,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: null,
@@ -3426,6 +3443,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 0,
         grantRandomItems: 2,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: null,
@@ -3434,32 +3452,34 @@ export const TOWER_EVENT_CATALOG = [
       {
         id: 'ability_study',
         label: 'Trocar Notas de Pesquisa',
-        detail: 'Receba +75 moedas e 1 troca grátis no Lab. de Habilidades, mas limite de 1 compra por divisão nesta loja.',
-        buffLabel: '+75 moedas e 1 troca grátis em Habilidades',
+        detail: 'Receba +75 moedas, 1 troca grátis no Lab. de Habilidades e +1 roll grátis de loja, mas limite de 1 compra por divisão nesta loja.',
+        buffLabel: '+75 moedas • 1 troca grátis em Habilidades • +1 roll grátis de loja',
         debuffLabel: 'Máximo de 1 compra por divisão nesta loja',
         debuffType: 'limit_shop_one',
         coinCost: 0,
         coinReward: 75,
         grantRandomItems: 0,
+        grantShopRerolls: 1,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: 'abilities',
-        riskTag: 'Habil. · Estoque Curto',
+        riskTag: 'Habil. · Roll',
       },
       {
         id: 'sell_intel',
         label: 'Vender Mapa da Rota',
-        detail: 'Receba +145 moedas imediatas, mas bloqueia 1 rota extra no próximo andar.',
-        buffLabel: '+145 moedas imediatas',
+        detail: 'Receba +145 moedas imediatas e +2 rolls grátis de loja, mas bloqueia 1 rota extra no próximo andar.',
+        buffLabel: '+145 moedas imediatas • +2 rolls grátis de loja',
         debuffLabel: 'Bloqueia 1 rota extra no próximo andar',
         debuffType: 'block_extra_route',
         coinCost: 0,
         coinReward: 145,
         grantRandomItems: 0,
+        grantShopRerolls: 2,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: null,
-        riskTag: 'Moedas · Rota Restrita',
+        riskTag: 'Moedas · Rolls',
       },
     ],
   },
@@ -3478,6 +3498,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 0,
         grantRandomItems: 0,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 1,
         rewardDivision: 'moves',
@@ -3486,17 +3507,18 @@ export const TOWER_EVENT_CATALOG = [
       {
         id: 'free_supply',
         label: 'Kit de Suprimentos',
-        detail: 'Receba 1 item competitivo na Mochila e +60 moedas, mas preços das lojas +35% nesta parada.',
-        buffLabel: '+1 item competitivo na Mochila • +60 moedas',
+        detail: 'Receba 1 item competitivo na Mochila, +60 moedas e +2 rolls grátis de loja, mas preços das lojas +35% nesta parada.',
+        buffLabel: '+1 item competitivo na Mochila • +60 moedas • +2 rolls grátis de loja',
         debuffLabel: '+35% nos preços das lojas nesta parada',
         debuffType: 'shop_price_markup',
         coinCost: 0,
         coinReward: 60,
         grantRandomItems: 1,
+        grantShopRerolls: 2,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: 'items',
-        riskTag: 'Item · Inflação',
+        riskTag: 'Item · Rolls',
       },
       {
         id: 'bounty_coins',
@@ -3508,6 +3530,7 @@ export const TOWER_EVENT_CATALOG = [
         coinCost: 0,
         coinReward: 140,
         grantRandomItems: 0,
+        grantShopRerolls: 0,
         openMegaEvent: false,
         evoTrainingDelta: 0,
         rewardDivision: 'abilities',
@@ -3543,16 +3566,19 @@ export function getTowerWorkshopRewardPreview(floorNumber = 1, division = 'items
   const safeDiv = TOWER_SHOP_DIVISIONS.includes(division) ? division : 'items';
   const divLabel = TOWER_SHOP_DIVISION_META[safeDiv]?.label || 'Loja de Itens';
   const bonusCoins = Math.max(20, Math.round(getTowerCoinsRewardForFloor(floorNumber, false) * 0.3));
+  const bonusShopRerolls = 1;
   return {
     title: 'Oficina de Campo',
     subtitle: 'Parada segura · Sem batalha',
     bonusCoins,
+    bonusShopRerolls,
     freeDivision: safeDiv,
     freeDivisionLabel: divLabel,
     opensSpecialShop: false,
     perks: [
       `+${bonusCoins} moedas de provisão (30%)`,
       `1 melhoria grátis em ${divLabel}`,
+      `+${bonusShopRerolls} roll grátis para Loja de Itens ou Especial`,
     ],
   };
 }
@@ -4218,46 +4244,74 @@ export function ensureEvenHpSpread(speciesName, evsStr, level = 50) {
   const next = { ...map };
   const total = next.hp + next.atk + next.def + next.spa + next.spd + next.spe;
 
-  // 1) Se HP EV está baixo (ex.: 0 ou 4), sobe 4 ou 8 EVs em HP pegando do filler (4 SpD/Def)
+  // 1) Se HP EV está baixo (ex.: 0 ou 4), sobe 4 ou 8 EVs em HP pegando do restante livre ou de filler (<= 12)
   if (next.hp <= 240) {
     for (const delta of [4, 8]) {
       if (calcHpStatAtLevel(baseHp, next.hp + delta, safeLevel) % 2 !== 0) continue;
+      const candidate = { ...next };
       let needed = Math.max(0, total + delta - 510);
       const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
       for (const k of donorOrder) {
         if (needed <= 0) break;
-        if (next[k] > 0 && next[k] <= 12) {
-          const take = Math.min(next[k], needed);
-          next[k] -= take;
+        if (candidate[k] > 0 && candidate[k] <= 12) {
+          const take = Math.min(candidate[k], needed);
+          candidate[k] -= take;
           needed -= take;
         }
       }
       if (needed <= 0) {
-        next.hp += delta;
-        return formatEvSpreadFromMap(next);
+        candidate.hp += delta;
+        return formatEvSpreadFromMap(candidate);
       }
     }
   }
 
-  // 2) Se HP EV está alto (ex.: 252 HP), reduz 4 ou 8 EVs de HP até ficar par e move para Def/SpD
+  // 2) Se HP EV está alto (ex.: 252 HP) ou 4 HP onde 0 HP já deixa par, reduz 4 ou 8 EVs de HP e move para Def/SpD
   const stepDeltas = safeLevel === 50 ? [8, 4] : [4, 8];
   for (const delta of stepDeltas) {
     if (next.hp < delta) continue;
     if (calcHpStatAtLevel(baseHp, next.hp - delta, safeLevel) % 2 !== 0) continue;
-    next.hp -= delta;
+    const candidate = { ...next };
+    candidate.hp -= delta;
     // Se Def e SpD estão ambos investidos igualmente (Defensivo Misto), divide +4 em cada
-    if (delta === 8 && next.def > 0 && next.spd > 0 && next.def < 252 && next.spd < 252) {
-      next.def = Math.min(252, next.def + 4);
-      next.spd = Math.min(252, next.spd + 4);
+    if (delta === 8 && candidate.def > 0 && candidate.spd > 0 && candidate.def < 252 && candidate.spd < 252) {
+      candidate.def = Math.min(252, candidate.def + 4);
+      candidate.spd = Math.min(252, candidate.spd + 4);
     } else {
       const receiverOrder = ['def', 'spd', 'spe', 'atk', 'spa'];
       // Prefere stat que já tem filler pequeno (4 -> 12) ou o menor defensivo < 252
-      const smallFiller = receiverOrder.find((k) => next[k] > 0 && next[k] <= 16 && next[k] + delta <= 252);
-      const fallback = receiverOrder.find((k) => next[k] + delta <= 252);
+      const smallFiller = receiverOrder.find(
+        (k) => candidate[k] > 0 && candidate[k] <= 16 && candidate[k] + delta <= 252
+      );
+      const fallback = receiverOrder.find((k) => candidate[k] + delta <= 252);
       const target = smallFiller || fallback;
-      if (target) next[target] += delta;
+      if (target) candidate[target] += delta;
     }
-    return formatEvSpreadFromMap(next);
+    return formatEvSpreadFromMap(candidate);
+  }
+
+  // 3) Fallback para níveis intermediários (ex.: Augments Nv.51–99 em spreads 4/252/252 onde 0 e 4 HP são ímpares):
+  // sobe 4 ou 8 EVs em HP realocando o mínimo necessário (múltiplo de 4) do atributo de menor prioridade.
+  if (next.hp <= 240) {
+    for (const delta of [4, 8]) {
+      if (calcHpStatAtLevel(baseHp, next.hp + delta, safeLevel) % 2 !== 0) continue;
+      const candidate = { ...next };
+      const rawNeeded = Math.max(0, total + delta - 510);
+      let needed = Math.ceil(rawNeeded / 4) * 4;
+      const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
+      for (const k of donorOrder) {
+        if (needed <= 0) break;
+        if (candidate[k] >= 4) {
+          const take = Math.min(Math.floor(candidate[k] / 4) * 4, needed);
+          candidate[k] -= take;
+          needed -= take;
+        }
+      }
+      if (needed <= 0) {
+        candidate.hp += delta;
+        return formatEvSpreadFromMap(candidate);
+      }
+    }
   }
 
   return evsStr;
@@ -5009,8 +5063,9 @@ export function computeCompetitiveStatsForSpecies(sp, { evsMap, ivsMap, natureNa
   const calcOther = (stat) => {
     const raw =
       Math.floor(((2 * base[stat] + ivsMap[stat] + Math.floor(evsMap[stat] / 4)) * lv) / 100) + 5;
-    const mult = plus === stat ? 1.1 : minus === stat ? 0.9 : 1;
-    return Math.floor(raw * mult);
+    if (plus === stat) return Math.floor((raw * 11) / 10);
+    if (minus === stat) return Math.floor((raw * 9) / 10);
+    return raw;
   };
 
   const baseStats = {
@@ -5047,7 +5102,7 @@ export function computeCompetitiveStatsForSpecies(sp, { evsMap, ivsMap, natureNa
 export function buildMemberPreview(member, format = 'singles', options = {}) {
   const line = getEvolutionLine(member.lineId);
   if (!line) return null;
-  const resolved = getBuildForMember(member, format);
+  const resolved = options.resolvedBuild || getBuildForMember(member, format);
   if (!resolved) return null;
   const { stage, stageIdx } = resolved;
   const sp = Dex.species.get(stage.species);
@@ -5063,6 +5118,9 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
         )
       : undefined;
 
+  const effectiveItem = Object.prototype.hasOwnProperty.call(options, 'overrideItem')
+    ? options.overrideItem
+    : resolved.item;
   const effectiveNature = resolved.nature || 'Serious';
   const statsLevel =
     typeof computedLevel === 'number' ? computedLevel : format === 'doubles' ? 50 : 100;
@@ -5075,6 +5133,26 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     natureName: effectiveNature,
     level: statsLevel,
   });
+  const megaSp = effectiveItem ? getMegaFormInfoForItem(stage.species, effectiveItem) : null;
+  const megaBundle = megaSp
+    ? computeCompetitiveStatsForSpecies(megaSp, {
+        evsMap,
+        ivsMap,
+        natureName: effectiveNature,
+        level: statsLevel,
+      })
+    : null;
+  const megaForm =
+    megaSp && megaBundle
+      ? {
+          species: megaSp.name,
+          types: megaSp.types || sp.types || ['Normal'],
+          ability: megaSp.abilities?.[0] || resolved.ability,
+          baseStats: megaBundle.baseStats,
+          bst: megaBundle.bst,
+          stats: megaBundle.stats,
+        }
+      : null;
   const effectiveMoves = Array.isArray(options.overrideMoves) ? options.overrideMoves : resolved.moves;
   const movesMeta = effectiveMoves.map((mvName) => {
     const mv = Dex.moves.get(mvName);
@@ -5119,9 +5197,7 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     spriteId: sp && sp.exists && sp.spriteid ? sp.spriteid : stage.species.toLowerCase().replace(/[^a-z0-9-]/g, ''),
     dexNum: sp && sp.exists ? sp.num : 0,
     types: sp && sp.exists && sp.types ? sp.types : ['Normal'],
-    item: Object.prototype.hasOwnProperty.call(options, 'overrideItem')
-      ? options.overrideItem
-      : resolved.item,
+    item: effectiveItem,
     ability: resolved.ability,
     teraType: null,
     nature: effectiveNature,
@@ -5134,6 +5210,7 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     stats: statBundle.stats,
     baseStats: statBundle.baseStats,
     bst: statBundle.bst,
+    ...(megaForm ? { megaForm } : {}),
     moves: effectiveMoves,
     movesMeta,
   };
@@ -5144,6 +5221,7 @@ export function buildRoguelikePartyPreviews(party = [], format = 'singles', opti
     .map(({ member, resolved }) =>
       buildMemberPreview(member, format, {
         ...options,
+        resolvedBuild: resolved,
         overrideItem: resolved.item,
         overrideMoves: resolved.moves,
       })

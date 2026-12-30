@@ -21,11 +21,15 @@ import {
 } from './balancedRandomTeamBuilder.js';
 import {
   buildMemberPreview,
+  buildTowerRouteGraph,
+  ensureEvenHpSpread,
   getBuildForMember,
   getCuratedShopMovesForMember,
   getEvolutionLine,
   getLearnsetMoveIdsForSpecies,
   getLegalAbilitiesForMember,
+  getTowerShopRerollCost,
+  getTowerWorkshopRewardPreview,
   isRareLegendaryLine,
   ROGUELIKE_EVOLUTION_LINES,
   rollSelectiveRandomChoices,
@@ -580,5 +584,395 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
         expect(issues, `${megaName} (${fmt}): ${b.moves.join(', ')}`).toEqual([]);
       }
     }
+  });
+
+  it('Rolls da Loja de Itens e Loja Especial escalam o custo em moedas por andar, resetam no próximo e funcionam de forma independente', async () => {
+    expect(getTowerShopRerollCost('items', 0)).toBe(20);
+    expect(getTowerShopRerollCost('items', 1)).toBe(35);
+    expect(getTowerShopRerollCost('items', 2)).toBe(50);
+    expect(getTowerShopRerollCost('special', 0)).toBe(30);
+    expect(getTowerShopRerollCost('special', 1)).toBe(50);
+    expect(getTowerShopRerollCost('special', 2)).toBe(70);
+
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, structuredClone(profile));
+      },
+    };
+    const manager = new PvEManager({
+      showdownLocalServer: createShowdownLocalServer({}),
+      storage,
+    });
+
+    const userId = 'u-reroll-test';
+    const baseRun = {
+      runId: 'reroll-cost-run',
+      dateKey: '2026-12-30',
+      towerMode: 'classic',
+      format: 'singles',
+      phase: 'reward_draft',
+      currentFloor: 4,
+      floorsCleared: 3,
+      coins: 150,
+      party: [{ lineId: 'charmander', stageIndex: 1, setIndex: 0, battlesWon: 3 }],
+      itemInventory: [],
+      chosenShopDivision: 'items',
+      routeFreeRewardClaimed: false,
+      bonusShopDivision: 'moves',
+      forceMegaEvent: false,
+      megaEventStock: null,
+      activeAugments: [],
+      augmentRuntime: {},
+      eventDebuffs: [],
+      bonusShopRerolls: 0,
+    };
+    profiles.set(userId, { userId, towerRun: structuredClone(baseRun), savedTowerRuns: [] });
+
+    // 1. Primeiro roll da Loja de Itens custa 20m -> próximo passa a 35m; Loja Especial segue em 30m
+    const r1 = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    expect(r1.towerRun.coins).toBe(130);
+    expect(r1.towerRun.shop.itemShopRerollsUsed).toBe(1);
+    expect(r1.towerRun.shop.itemShopRerollCost).toBe(35);
+    expect(r1.towerRun.shop.specialShopRerollsUsed).toBe(0);
+    expect(r1.towerRun.shop.specialShopRerollCost).toBe(30);
+    expect(r1.towerRun.shop.megaEvent?.active).toBe(true);
+
+    // 2. Segundo roll da Loja de Itens custa 35m -> próximo passa a 50m
+    const r2 = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    expect(r2.towerRun.coins).toBe(95);
+    expect(r2.towerRun.shop.itemShopRerollCost).toBe(50);
+
+    // 3. Primeiro roll da Loja Especial custa 30m -> próximo passa a 50m e Loja Especial continua aberta
+    const s1 = await manager.rerollTowerShopStock({ userId, target: 'special' });
+    expect(s1.towerRun.coins).toBe(65);
+    expect(s1.towerRun.shop.specialShopRerollsUsed).toBe(1);
+    expect(s1.towerRun.shop.specialShopRerollCost).toBe(50);
+    expect(s1.towerRun.shop.itemShopRerollCost).toBe(50);
+    expect(s1.towerRun.shop.megaEvent?.active).toBe(true);
+    expect(s1.towerRun.shop.megaEvent?.items.length).toBeGreaterThan(0);
+
+    // 4. Segundo roll da Loja Especial custa 50m -> sobram 15m e próximo custa 70m
+    const s2 = await manager.rerollTowerShopStock({ userId, target: 'special' });
+    expect(s2.towerRun.coins).toBe(15);
+    expect(s2.towerRun.shop.specialShopRerollCost).toBe(70);
+    expect(s2.towerRun.shop.megaEvent?.active).toBe(true);
+
+    // 5. Moedas insuficientes para rolar novamente
+    await expect(manager.rerollTowerShopStock({ userId, target: 'items' })).rejects.toThrow(
+      /Moedas insuficientes/
+    );
+    await expect(manager.rerollTowerShopStock({ userId, target: 'special' })).rejects.toThrow(
+      /Moedas insuficientes/
+    );
+
+    // 6. Avançar para o próximo andar reseta os custos para 20m (Itens) e 30m (Especial)
+    const stored = profiles.get(userId);
+    stored.towerRun.currentFloor = 5;
+    stored.towerRun.floorsCleared = 4;
+    stored.towerRun.coins = 100;
+    stored.towerRun.forceMegaEvent = true;
+    stored.towerRun.megaEventStock = null;
+    profiles.set(userId, stored);
+
+    const nextFloorSerialized = manager.serializeTowerRun(stored.towerRun, '2026-12-30');
+    expect(nextFloorSerialized.shop.itemShopRerollCost).toBe(20);
+    expect(nextFloorSerialized.shop.specialShopRerollCost).toBe(30);
+
+    const nextRoll = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    expect(nextRoll.towerRun.coins).toBe(80);
+    expect(nextRoll.towerRun.shop.itemShopRerollCost).toBe(35);
+
+    // 7. Penalidade de evento no_rerolls bloqueia rolls nas duas lojas
+    const blockedProfile = profiles.get(userId);
+    blockedProfile.towerRun.eventDebuffs = [
+      { type: 'no_rerolls', label: 'Sem reroll', targetFloor: 5, scope: 'shop_stop' },
+    ];
+    profiles.set(userId, blockedProfile);
+    await expect(manager.rerollTowerShopStock({ userId, target: 'items' })).rejects.toThrow(
+      /bloqueados/i
+    );
+    await expect(manager.rerollTowerShopStock({ userId, target: 'special' })).rejects.toThrow(
+      /bloqueados/i
+    );
+  });
+
+  it('Andares sem batalha (Oficina de Campo e Evento Misterioso) concedem rolls grátis acumuláveis sem inflar custo pago', async () => {
+    const workshopPreview = getTowerWorkshopRewardPreview(3, 'items');
+    expect(workshopPreview.bonusShopRerolls).toBe(1);
+    expect(workshopPreview.perks.some((p) => /roll grátis/i.test(p))).toBe(true);
+
+    // Todos os 4 eventos possuem pelo menos uma carta com grantShopRerolls > 0
+    for (const evt of TOWER_EVENT_CATALOG) {
+      expect(
+        evt.options.some((opt) => (opt.grantShopRerolls || 0) > 0),
+        `Evento ${evt.id} deve oferecer rolls de loja`
+      ).toBe(true);
+    }
+
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, structuredClone(profile));
+      },
+    };
+    const manager = new PvEManager({
+      showdownLocalServer: createShowdownLocalServer({}),
+      storage,
+    });
+
+    const userId = 'u-nonbattle-rolls';
+    const cycleKey = '2026-12-30';
+    const graph = buildTowerRouteGraph({ seedKey: `daily-tower-${cycleKey}`, totalFloors: 15 });
+
+    // Localiza um nó de Oficina (workshop) no grafo real
+    let workshopFloor = null;
+    let workshopLane = null;
+    for (const floorGraph of graph) {
+      const node = (floorGraph.lanes || []).find((n) => n.nodeKind === 'workshop');
+      if (node) {
+        workshopFloor = floorGraph.floor;
+        workshopLane = node.laneIndex;
+        break;
+      }
+    }
+    expect(workshopFloor).not.toBeNull();
+
+    profiles.set(userId, {
+      userId,
+      towerRun: {
+        runId: 'nonbattle-rolls-run',
+        dateKey: cycleKey,
+        towerMode: 'classic',
+        format: 'singles',
+        phase: 'ready',
+        currentFloor: workshopFloor,
+        floorsCleared: Math.max(0, workshopFloor - 1),
+        coins: 50,
+        party: [{ lineId: 'charmander', stageIndex: 1, setIndex: 0, battlesWon: 2 }],
+        itemInventory: [],
+        selectedLaneIndex: workshopLane,
+        bonusShopRerolls: 0,
+        activeAugments: [],
+        augmentRuntime: {},
+        eventDebuffs: [],
+        routeHistory: [],
+      },
+      savedTowerRuns: [],
+    });
+
+    const afterWorkshop = await manager.resolveTowerSpecialNode({
+      userId,
+      laneIndex: workshopLane,
+    });
+    expect(afterWorkshop.towerRun.shop.bonusShopRerolls).toBe(1);
+    expect(afterWorkshop.towerRun.shop.freeShopRerollsRemaining).toBe(1);
+    expect(afterWorkshop.towerRun.shop.itemShopRerollCost).toBe(0);
+    expect(afterWorkshop.towerRun.shop.specialShopRerollCost).toBe(0);
+    expect(afterWorkshop.notice).toMatch(/roll grátis de loja/i);
+
+    // Agora resolve um Evento Misterioso com carta que concede +2 rolls (Santuário -> mega_cache)
+    const shrine = TOWER_EVENT_CATALOG.find((e) => e.id === 'ancient_shrine');
+    const savedAfterWorkshop = profiles.get(userId);
+    savedAfterWorkshop.towerRun.phase = 'event_choice';
+    savedAfterWorkshop.towerRun.pendingEvent = {
+      floor: savedAfterWorkshop.towerRun.currentFloor,
+      laneIndex: 0,
+      division: 'items',
+      tier: 'normal',
+      eventData: structuredClone(shrine),
+    };
+    profiles.set(userId, savedAfterWorkshop);
+
+    const afterEvent = await manager.resolveTowerSpecialNode({
+      userId,
+      laneIndex: 0,
+      eventOptionId: 'mega_cache',
+    });
+    // 1 da Oficina + 2 do Evento = 3 rolls grátis acumulados
+    expect(afterEvent.towerRun.shop.bonusShopRerolls).toBe(3);
+    expect(afterEvent.towerRun.shop.freeShopRerollsRemaining).toBe(3);
+    expect(afterEvent.towerRun.shop.megaEvent?.active).toBe(true);
+
+    // Usar 1 roll grátis na Loja Especial custa 0 moedas e mantém o custo pago base em 30m
+    const coinsBefore = afterEvent.towerRun.coins;
+    const afterFreeSpecial = await manager.rerollTowerShopStock({ userId, target: 'special' });
+    expect(afterFreeSpecial.towerRun.coins).toBe(coinsBefore);
+    expect(afterFreeSpecial.towerRun.shop.bonusShopRerolls).toBe(2);
+    expect(afterFreeSpecial.towerRun.shop.specialShopNextPaidCost).toBe(30);
+
+    // Usar 2 rolls grátis na Loja de Itens custa 0 moedas e mantém o custo pago base em 20m
+    const afterFreeItems1 = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    const afterFreeItems2 = await manager.rerollTowerShopStock({ userId, target: 'items' });
+    expect(afterFreeItems1.towerRun.coins).toBe(coinsBefore);
+    expect(afterFreeItems2.towerRun.coins).toBe(coinsBefore);
+    expect(afterFreeItems2.towerRun.shop.bonusShopRerolls).toBe(0);
+    expect(afterFreeItems2.towerRun.shop.freeShopRerollsRemaining).toBe(0);
+    // Próximo roll pago começa no custo base (20m para Itens, 30m para Especial)!
+    expect(afterFreeItems2.towerRun.shop.itemShopRerollCost).toBe(20);
+    expect(afterFreeItems2.towerRun.shop.specialShopRerollCost).toBe(30);
+  });
+
+  it('Comprar na Loja Especial não atualiza a Loja de Itens, e comprar em qualquer loja mantém os demais itens intactos', async () => {
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, structuredClone(profile));
+      },
+    };
+    const manager = new PvEManager({
+      showdownLocalServer: createShowdownLocalServer({}),
+      storage,
+    });
+
+    const userId = 'u-shop-lock-purchase';
+    profiles.set(userId, {
+      userId,
+      towerRun: {
+        runId: 'shop-lock-run',
+        dateKey: '2026-12-30',
+        towerMode: 'classic',
+        format: 'doubles',
+        phase: 'reward_draft',
+        currentFloor: 4,
+        floorsCleared: 3,
+        coins: 500,
+        chosenShopDivision: 'items',
+        bonusShopDivision: 'moves',
+        routeFreeRewardClaimed: false,
+        forceMegaEvent: true,
+        itemPurchasedThisFloor: 0,
+        movePurchasedThisFloor: 0,
+        abilityPurchasedThisFloor: 0,
+        party: [
+          { lineId: 'charmander', stageIndex: 2, setIndex: 0, battlesWon: 3 },
+          { lineId: 'gible', stageIndex: 2, setIndex: 0, battlesWon: 3 },
+        ],
+        itemInventory: [],
+        pendingChoices: [],
+        // Permite comprar 2 itens neste andar para testar compra na Loja Especial + compra na Loja de Itens
+        activeAugments: [{ id: 'double_shop', effects: { maxShopPurchasesPerCategory: 2 } }],
+        augmentRuntime: {},
+        eventDebuffs: [],
+      },
+      savedTowerRuns: [],
+    });
+
+    const initialSerialized = manager.serializeTowerRun(profiles.get(userId).towerRun, '2026-12-30');
+    const initialItemNames = initialSerialized.shop.items.map((it) => it.name);
+    const initialSpecialNames = initialSerialized.shop.megaEvent.items.map((it) => it.name);
+    expect(initialItemNames.length).toBeGreaterThanOrEqual(4);
+    expect(initialSpecialNames.length).toBeGreaterThanOrEqual(2);
+
+    // 1. Compra 1 item da Loja Especial para a mochila -> NÃO pode alterar a Loja de Itens nem os outros itens da Loja Especial!
+    const specialTarget = initialSpecialNames[0];
+    const afterSpecialBuy = await manager.buyTowerShop({
+      userId,
+      kind: 'mega',
+      itemName: specialTarget,
+      targetBag: true,
+    });
+    expect(afterSpecialBuy.towerRun.shop.items.map((it) => it.name)).toEqual(initialItemNames);
+    expect(afterSpecialBuy.towerRun.shop.megaEvent.items.map((it) => it.name)).toEqual(
+      initialSpecialNames
+    );
+    expect(
+      afterSpecialBuy.towerRun.shop.megaEvent.items.find((it) => it.name === specialTarget)
+        ?.purchased
+    ).toBe(true);
+
+    // 2. Agora compra 1 item da Loja de Itens equipando no Pokémon 0 -> NÃO pode alterar os demais itens da Loja de Itens nem a Loja Especial!
+    const itemTarget = initialItemNames[0];
+    const afterItemBuy = await manager.buyTowerShop({
+      userId,
+      kind: 'item',
+      partyIndex: 0,
+      itemName: itemTarget,
+    });
+    expect(afterItemBuy.towerRun.shop.items.map((it) => it.name)).toEqual(initialItemNames);
+    expect(
+      afterItemBuy.towerRun.shop.items.find((it) => it.name === itemTarget)?.purchased
+    ).toBe(true);
+    expect(afterItemBuy.towerRun.shop.megaEvent.items.map((it) => it.name)).toEqual(
+      initialSpecialNames
+    );
+    expect(
+      afterItemBuy.towerRun.shop.megaEvent.items.find((it) => it.name === specialTarget)?.purchased
+    ).toBe(true);
+  });
+
+  it('EVs e Natureza refletem status reais com HP par em todos os níveis (50/54/100) e atualizam também Mega formas', async () => {
+    // 1. Garante HP par em TODOS os 10 kits de EV nos níveis 50, 54 (Augments) e 100
+    const speciesList = ['Garchomp', 'Incineroar', 'Charizard', 'Dragapult', 'Umbreon'];
+    for (const spName of speciesList) {
+      const sp = Dex.species.get(spName);
+      for (const lv of [50, 54, 100]) {
+        for (const kit of Object.values(TOWER_EV_KITS)) {
+          const spread = ensureEvenHpSpread(spName, kit.evs, lv);
+          const hpMatch = spread.match(/(\d+)\s+HP/i);
+          const hpEv = hpMatch ? Number(hpMatch[1]) : 0;
+          const hpStat =
+            Math.floor(((2 * sp.baseStats.hp + 31 + Math.floor(hpEv / 4)) * lv) / 100) + lv + 10;
+          expect(hpStat % 2, `${spName} Nv.${lv} ${kit.id} (${spread}) -> HP ${hpStat}`).toBe(0);
+        }
+      }
+    }
+
+    // 2. Preview de Pokémon com Mega Pedra calcula stats reais da forma base E da forma Mega, refletindo EVs e Natureza
+    const charLine = ROGUELIKE_EVOLUTION_LINES.find((l) =>
+      l.stages.some((s) => s.species === 'Charizard')
+    );
+    expect(charLine).toBeTruthy();
+
+    const baseModest = buildMemberPreview(
+      {
+        lineId: charLine.lineId,
+        stageIndex: charLine.stages.length - 1,
+        customItem: 'Charizardite Y',
+        customEvKit: 'special_fast',
+        customNature: 'Modest',
+      },
+      'doubles'
+    );
+    const baseTimid = buildMemberPreview(
+      {
+        lineId: charLine.lineId,
+        stageIndex: charLine.stages.length - 1,
+        customItem: 'Charizardite Y',
+        customEvKit: 'special_fast',
+        customNature: 'Timid',
+      },
+      'doubles'
+    );
+    const baseBulkyDef = buildMemberPreview(
+      {
+        lineId: charLine.lineId,
+        stageIndex: charLine.stages.length - 1,
+        customItem: 'Charizardite Y',
+        customEvKit: 'defensive_physical',
+        customNature: 'Bold',
+      },
+      'doubles'
+    );
+
+    expect(baseModest.megaForm?.species).toBe('Charizard-Mega-Y');
+    // Modest (+SpA) > Timid (neutral SpA), e Timid (+Spe) > Modest (neutral Spe) em base E Mega
+    expect(baseModest.stats.spa).toBeGreaterThan(baseTimid.stats.spa);
+    expect(baseTimid.stats.spe).toBeGreaterThan(baseModest.stats.spe);
+    expect(baseModest.megaForm.stats.spa).toBeGreaterThan(baseTimid.megaForm.stats.spa);
+    expect(baseTimid.megaForm.stats.spe).toBeGreaterThan(baseModest.megaForm.stats.spe);
+    // Trocar kit para Defensivo Físico + Bold eleva HP e Def reais tanto na forma base quanto na Mega
+    expect(baseBulkyDef.stats.hp).toBeGreaterThan(baseTimid.stats.hp);
+    expect(baseBulkyDef.stats.def).toBeGreaterThan(baseTimid.stats.def);
+    expect(baseBulkyDef.megaForm.stats.def).toBeGreaterThan(baseTimid.megaForm.stats.def);
   });
 });

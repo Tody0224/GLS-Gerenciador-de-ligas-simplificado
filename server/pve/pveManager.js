@@ -41,6 +41,7 @@ import {
   getTowerEventForNode,
   getTowerItemSellValue,
   getTowerMegaStoneByName,
+  getTowerShopRerollCost,
   getTowerSignatureItemByName,
   getTowerTrainerForTier,
   getTowerWorkshopRewardPreview,
@@ -451,17 +452,35 @@ export class PvEManager {
   ensureFloorUsage(run, floorNum) {
     const safeFloor = Math.max(1, Number(floorNum ?? run?.currentFloor) || 1);
     const prevRuntime = run?.augmentRuntime || {};
-    const prevUsage =
-      prevRuntime.floorUsage && prevRuntime.floorUsage.floor === safeFloor
-        ? { ...prevRuntime.floorUsage }
-        : {
-            floor: safeFloor,
-            shopRerollsUsed: 0,
-            freeAnyUsed: 0,
-            freeMoveUsed: 0,
-            freeItemUsed: 0,
-            recruitRerollsUsed: 0,
-          };
+    const isSameFloor = prevRuntime.floorUsage && prevRuntime.floorUsage.floor === safeFloor;
+    const prevUsage = isSameFloor
+      ? {
+          floor: safeFloor,
+          shopRerollsUsed: Number(prevRuntime.floorUsage.shopRerollsUsed) || 0,
+          freeShopRerollsUsed:
+            prevRuntime.floorUsage.freeShopRerollsUsed !== undefined
+              ? Number(prevRuntime.floorUsage.freeShopRerollsUsed) || 0
+              : Number(prevRuntime.floorUsage.shopRerollsUsed) || 0,
+          itemShopPaidRerollsUsed: Number(prevRuntime.floorUsage.itemShopPaidRerollsUsed) || 0,
+          specialShopRerollsUsed: Number(prevRuntime.floorUsage.specialShopRerollsUsed) || 0,
+          specialShopPaidRerollsUsed: Number(prevRuntime.floorUsage.specialShopPaidRerollsUsed) || 0,
+          freeAnyUsed: Number(prevRuntime.floorUsage.freeAnyUsed) || 0,
+          freeMoveUsed: Number(prevRuntime.floorUsage.freeMoveUsed) || 0,
+          freeItemUsed: Number(prevRuntime.floorUsage.freeItemUsed) || 0,
+          recruitRerollsUsed: Number(prevRuntime.floorUsage.recruitRerollsUsed) || 0,
+        }
+      : {
+          floor: safeFloor,
+          shopRerollsUsed: 0,
+          freeShopRerollsUsed: 0,
+          itemShopPaidRerollsUsed: 0,
+          specialShopRerollsUsed: 0,
+          specialShopPaidRerollsUsed: 0,
+          freeAnyUsed: 0,
+          freeMoveUsed: 0,
+          freeItemUsed: 0,
+          recruitRerollsUsed: 0,
+        };
     return {
       ...prevRuntime,
       floorUsage: prevUsage,
@@ -487,10 +506,23 @@ export class PvEManager {
     const hasSkipRecruit = hasEventDebuff('skip_recruit');
     const hasLimitShopOne = hasEventDebuff('limit_shop_one');
 
-    const shopRerollsUsed =
-      floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
-    const recruitRerollsUsed =
-      floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.recruitRerollsUsed) || 0 : 0;
+    const isSameFloor = Boolean(floorUsage && floorUsage.floor === safeFloor);
+    const shopRerollsUsed = isSameFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
+    const freeShopRerollsUsed = isSameFloor
+      ? floorUsage.freeShopRerollsUsed !== undefined
+        ? Number(floorUsage.freeShopRerollsUsed) || 0
+        : shopRerollsUsed
+      : 0;
+    const itemShopPaidRerollsUsed = isSameFloor
+      ? Number(floorUsage.itemShopPaidRerollsUsed) || 0
+      : 0;
+    const specialShopRerollsUsed = isSameFloor
+      ? Number(floorUsage.specialShopRerollsUsed) || 0
+      : 0;
+    const specialShopPaidRerollsUsed = isSameFloor
+      ? Number(floorUsage.specialShopPaidRerollsUsed) || 0
+      : 0;
+    const recruitRerollsUsed = isSameFloor ? Number(floorUsage.recruitRerollsUsed) || 0 : 0;
 
     const recruitBlocked = Boolean(baseMods.recruitBlocked || hasSkipRecruit);
     const recruitBlockedBy = baseMods.recruitBlocked
@@ -506,9 +538,13 @@ export class PvEManager {
         ? 'Evento: Loja de Itens bloqueada nesta parada'
         : null;
 
+    const augmentFreeShopRerollsRemaining = hasNoRerolls
+      ? 0
+      : Math.max(0, baseMods.freeShopRerollsPerFloor - freeShopRerollsUsed);
+    const bonusShopRerolls = Math.max(0, Number(run?.bonusShopRerolls) || 0);
     const freeShopRerollsRemaining = hasNoRerolls
       ? 0
-      : Math.max(0, baseMods.freeShopRerollsPerFloor - shopRerollsUsed);
+      : augmentFreeShopRerollsRemaining + bonusShopRerolls;
     const freeRecruitRerollsRemaining =
       recruitBlocked || hasNoRerolls
         ? 0
@@ -524,6 +560,15 @@ export class PvEManager {
     const scaleCost = (cost) =>
       cost <= 0 ? 0 : Math.max(1, Math.round(cost * priceMultiplier));
 
+    const itemShopNextPaidCost = scaleCost(
+      getTowerShopRerollCost('items', itemShopPaidRerollsUsed)
+    );
+    const itemShopRerollCost = freeShopRerollsRemaining > 0 ? 0 : itemShopNextPaidCost;
+    const specialShopNextPaidCost = scaleCost(
+      getTowerShopRerollCost('special', specialShopPaidRerollsUsed)
+    );
+    const specialShopRerollCost = freeShopRerollsRemaining > 0 ? 0 : specialShopNextPaidCost;
+
     return {
       ...baseMods,
       recruitBlocked,
@@ -533,7 +578,17 @@ export class PvEManager {
       rerollsBlockedByEvent: hasNoRerolls,
       maxShopPurchasesPerCategory: hasLimitShopOne ? 1 : MAX_TOWER_SHOP_USES_PER_CATEGORY,
       activeEventDebuffs,
+      augmentFreeShopRerollsRemaining,
+      bonusShopRerolls,
       freeShopRerollsRemaining,
+      itemShopRerollsUsed: shopRerollsUsed,
+      itemShopPaidRerollsUsed,
+      itemShopNextPaidCost,
+      itemShopRerollCost,
+      specialShopRerollsUsed,
+      specialShopPaidRerollsUsed,
+      specialShopNextPaidCost,
+      specialShopRerollCost,
       freeRecruitRerollsRemaining,
       forceMegaEvent: Boolean(run?.forceMegaEvent),
       recruitCount: Math.max(2, baseMods.recruitCount),
@@ -1293,7 +1348,7 @@ export class PvEManager {
     }
 
     const shopAvailable = run.phase === 'reward_draft';
-    const shopStock = shopAvailable ? this.getShopStockForRun(run, format, floorNum) : [];
+    const shopStock = shopAvailable ? this.getShopStockForRun(run, format, floorNum, mods) : [];
     const megaEvent = shopAvailable
       ? this.getMegaEventForRun(run, format, floorNum, mods)
       : null;
@@ -1303,6 +1358,13 @@ export class PvEManager {
       items: shopStock,
       stockSize: mods.shopStockSize,
       freeShopRerollsRemaining: mods.freeShopRerollsRemaining,
+      bonusShopRerolls: mods.bonusShopRerolls,
+      itemShopRerollsUsed: mods.itemShopRerollsUsed,
+      itemShopRerollCost: mods.itemShopRerollCost,
+      itemShopNextPaidCost: mods.itemShopNextPaidCost,
+      specialShopRerollsUsed: mods.specialShopRerollsUsed,
+      specialShopRerollCost: mods.specialShopRerollCost,
+      specialShopNextPaidCost: mods.specialShopNextPaidCost,
       freeAnyShopRemaining: mods.freeAnyShopRemaining,
       freeMoveSwapRemaining: mods.freeMoveSwapRemaining,
       freeItemSwapRemaining: mods.freeItemSwapRemaining,
@@ -1452,20 +1514,58 @@ export class PvEManager {
     );
   }
 
-  getShopStockForRun(run, format = 'singles', floorNum = null) {
+  getShopStockForRun(run, format = 'singles', floorNum = null, modsOverride = null) {
     const safeFloor = Math.max(1, Number(floorNum ?? run?.currentFloor) || 1);
-    const mods = computeAugmentModifiers(run);
+    const clearedCount = Math.max(0, Number(run?.floorsCleared) || 0);
+    const mods = modsOverride || computeAugmentModifiers(run);
     const floorUsage = run?.augmentRuntime?.floorUsage;
     const rerollsUsed =
       floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
-    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${Number(run?.floorsCleared) || 0}:r${rerollsUsed}`;
-    return rollTowerShopItems({
-      seedKey,
-      format,
-      party: Array.isArray(run?.party) ? run.party : [],
-      inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
-      count: mods.shopStockSize,
-    });
+    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${clearedCount}:r${rerollsUsed}`;
+    const stockKey = `${seedKey}:fmt:${format}:cnt:${mods.shopStockSize}`;
+
+    const cached =
+      run?.itemShopStock &&
+      run.itemShopStock.key === stockKey &&
+      Array.isArray(run.itemShopStock.items)
+        ? run.itemShopStock
+        : null;
+
+    let stock = cached;
+    if (!stock) {
+      const rolled = rollTowerShopItems({
+        seedKey,
+        format,
+        party: Array.isArray(run?.party) ? run.party : [],
+        inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
+        count: mods.shopStockSize,
+      });
+      stock = {
+        key: stockKey,
+        items: Array.isArray(rolled) ? rolled : [],
+        purchasedNames: [],
+      };
+      if (run && typeof run === 'object') {
+        run.itemShopStock = stock;
+      }
+    }
+
+    const purchasedSet = new Set(
+      (Array.isArray(stock.purchasedNames) ? stock.purchasedNames : []).map((n) => Dex.toID(n))
+    );
+
+    return stock.items.map((item) => ({
+      ...item,
+      purchased: purchasedSet.has(Dex.toID(item.name)),
+    }));
+  }
+
+  ensureLockedFloorShopStocks(run, format = 'singles', modsOverride = null) {
+    if (!run || run.phase !== 'reward_draft') return;
+    const safeFloor = Math.max(1, Number(run.currentFloor) || 1);
+    const mods = modsOverride || this.computeEffectiveTowerModifiers(run);
+    this.getShopStockForRun(run, format, safeFloor, mods);
+    this.getMegaEventForRun(run, format, safeFloor, mods);
   }
 
   getMegaEventForRun(run, format = 'singles', floorNum = null, modsOverride = null) {
@@ -1473,9 +1573,11 @@ export class PvEManager {
     const clearedCount = Math.max(0, Number(run?.floorsCleared) || 0);
     const mods = modsOverride || this.computeEffectiveTowerModifiers(run);
     const floorUsage = run?.augmentRuntime?.floorUsage;
-    const rerollsUsed =
-      floorUsage && floorUsage.floor === safeFloor ? Number(floorUsage.shopRerollsUsed) || 0 : 0;
-    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${clearedCount}:r${rerollsUsed}`;
+    const specialRerollsUsed =
+      floorUsage && floorUsage.floor === safeFloor
+        ? Number(floorUsage.specialShopRerollsUsed) || 0
+        : 0;
+    const seedKey = `${run?.runId || 'run'}:f${safeFloor}:c${clearedCount}:sr${specialRerollsUsed}`;
     const stockKey = `${seedKey}:fmt:${format}`;
 
     const cached =
@@ -1493,7 +1595,7 @@ export class PvEManager {
         party: run?.party || [],
         inventoryItems: Array.isArray(run?.itemInventory) ? run.itemInventory : [],
         count: 6,
-        forceActive: Boolean(run?.forceMegaEvent || mods.forceMegaEvent),
+        forceActive: Boolean(run?.forceMegaEvent || mods.forceMegaEvent || specialRerollsUsed > 0),
       });
       stock = {
         key: stockKey,
@@ -2078,6 +2180,7 @@ export class PvEManager {
           }
         }
       } else {
+        this.ensureLockedFloorShopStocks(run, format);
         const resolvedRewardChoices = resolveUniqueChoicePreviews(
           run.pendingChoices || [],
           nextParty,
@@ -2345,7 +2448,7 @@ export class PvEManager {
     };
   }
 
-  async rerollTowerShopStock({ userId }) {
+  async rerollTowerShopStock({ userId, target = 'items' }) {
     if (!userId) {
       throw new Error('Sessão inválida para atualizar vitrine.');
     }
@@ -2356,38 +2459,82 @@ export class PvEManager {
       throw new Error('A vitrine da Loja só pode ser atualizada na tela de recompensa.');
     }
 
+    const shopTarget = target === 'special' ? 'special' : 'items';
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
     const mods = this.computeEffectiveTowerModifiers(run);
-    const bonusShopDivision = this.resolveBonusShopDivision(
-      run,
-      run.chosenShopDivision || null,
-      mods.itemShopBlocked
-    );
-    const itemsOpenViaFreeRoute =
-      run.chosenShopDivision === 'items' && !run.routeFreeRewardClaimed;
-    const itemsOpenViaBonus = bonusShopDivision === 'items';
-    if (!itemsOpenViaFreeRoute && !itemsOpenViaBonus) {
-      throw new Error(
-        run.chosenShopDivision || bonusShopDivision
-          ? 'A Loja de Itens não está aberta neste andar. Outra loja será sorteada após a próxima vitória.'
-          : 'Escolha primeiro a Loja de Itens antes de atualizar a vitrine.'
-      );
-    }
+
     if (mods.itemShopBlocked) {
       throw new Error(`A aba de itens está bloqueada: ${mods.itemShopBlockedBy}.`);
     }
-    if (mods.freeShopRerollsRemaining <= 0) {
-      throw new Error(
-        mods.rerollsBlockedByEvent
-          ? 'Rerolls da loja estão bloqueados nesta parada pela penalidade do Evento.'
-          : 'Você não tem mais atualizações gratuitas da vitrine neste andar.'
+    if (mods.rerollsBlockedByEvent) {
+      throw new Error('Rerolls da loja estão bloqueados nesta parada pela penalidade do Evento.');
+    }
+
+    if (shopTarget === 'special') {
+      const currentMega = this.getMegaEventForRun(run, format, run.currentFloor, mods);
+      if (!currentMega?.active) {
+        throw new Error('A Loja Especial não está aberta neste andar.');
+      }
+    } else {
+      const bonusShopDivision = this.resolveBonusShopDivision(
+        run,
+        run.chosenShopDivision || null,
+        mods.itemShopBlocked
       );
+      const itemsOpenViaFreeRoute =
+        run.chosenShopDivision === 'items' && !run.routeFreeRewardClaimed;
+      const itemsOpenViaBonus = bonusShopDivision === 'items';
+      if (!itemsOpenViaFreeRoute && !itemsOpenViaBonus) {
+        throw new Error(
+          run.chosenShopDivision || bonusShopDivision
+            ? 'A Loja de Itens não está aberta neste andar. Outra loja será sorteada após a próxima vitória.'
+            : 'Escolha primeiro a Loja de Itens antes de atualizar a vitrine.'
+        );
+      }
     }
 
     const todayDateKey = getTodayDateKey();
     const runtime = this.ensureFloorUsage(run, run.currentFloor);
-    runtime.floorUsage.shopRerollsUsed = (Number(runtime.floorUsage.shopRerollsUsed) || 0) + 1;
+
+    if (mods.augmentFreeShopRerollsRemaining > 0) {
+      runtime.floorUsage.freeShopRerollsUsed =
+        (Number(runtime.floorUsage.freeShopRerollsUsed) || 0) + 1;
+    } else if (mods.bonusShopRerolls > 0) {
+      run.bonusShopRerolls = Math.max(0, (Number(run.bonusShopRerolls) || 0) - 1);
+    } else {
+      const cost =
+        shopTarget === 'special' ? mods.specialShopNextPaidCost : mods.itemShopNextPaidCost;
+      const currentCoins = Number(run.coins) || 0;
+      if (currentCoins < cost) {
+        throw new Error(
+          `Moedas insuficientes para rolar a vitrine (necessário ${cost}, você tem ${currentCoins}).`
+        );
+      }
+      run.coins = currentCoins - cost;
+      if (shopTarget === 'special') {
+        runtime.floorUsage.specialShopPaidRerollsUsed =
+          (Number(runtime.floorUsage.specialShopPaidRerollsUsed) || 0) + 1;
+      } else {
+        runtime.floorUsage.itemShopPaidRerollsUsed =
+          (Number(runtime.floorUsage.itemShopPaidRerollsUsed) || 0) + 1;
+      }
+    }
+
+    this.ensureLockedFloorShopStocks(run, format, mods);
+
+    if (shopTarget === 'special') {
+      runtime.floorUsage.specialShopRerollsUsed =
+        (Number(runtime.floorUsage.specialShopRerollsUsed) || 0) + 1;
+      run.megaEventStock = null;
+    } else {
+      runtime.floorUsage.shopRerollsUsed = (Number(runtime.floorUsage.shopRerollsUsed) || 0) + 1;
+      run.itemShopStock = null;
+    }
+
     run.augmentRuntime = runtime;
-    run.megaEventStock = null;
+    // Congela imediatamente a nova vitrine sorteada para que compras futuras não alterem os itens restantes
+    const refreshedMods = this.computeEffectiveTowerModifiers(run);
+    this.ensureLockedFloorShopStocks(run, format, refreshedMods);
     run.updatedAt = new Date().toISOString();
 
     const nextProfile = this.applyTowerRunState(profile, run);
@@ -2814,6 +2961,8 @@ export class PvEManager {
     }
 
     const mods = this.computeEffectiveTowerModifiers(run);
+    // Congela ambas as vitrines antes de qualquer alteração em equipe/mochila para que comprar em uma loja nunca atualize a outra nem os itens restantes
+    this.ensureLockedFloorShopStocks(run, format, mods);
     const currentCoins = Number(run.coins) || 0;
     const now = new Date().toISOString();
 
@@ -3047,7 +3196,7 @@ export class PvEManager {
       }
 
       const floorNum = Math.max(1, Number(run.currentFloor) || 1);
-      const currentStock = this.getShopStockForRun(run, format, floorNum);
+      const currentStock = this.getShopStockForRun(run, format, floorNum, mods);
       const requestedItemName = String(itemName || '').trim();
       const catalogEntry = currentStock.find((it) => it.name === requestedItemName);
       if (!catalogEntry) {
@@ -3058,6 +3207,24 @@ export class PvEManager {
             : 'Item selecionado não está disponível na Loja da Torre.'
         );
       }
+
+      if (catalogEntry.purchased) {
+        throw new Error('Este item já foi comprado na Loja de Itens.');
+      }
+
+      const markItemStockPurchased = () => {
+        if (run.itemShopStock && Array.isArray(run.itemShopStock.items)) {
+          const prevPurchased = Array.isArray(run.itemShopStock.purchasedNames)
+            ? run.itemShopStock.purchasedNames
+            : [];
+          if (!prevPurchased.some((n) => Dex.toID(n) === Dex.toID(catalogEntry.name))) {
+            run.itemShopStock = {
+              ...run.itemShopStock,
+              purchasedNames: [...prevPurchased, catalogEntry.name],
+            };
+          }
+        }
+      };
 
       const consumeFreeRewardUsage = () => {
         if (isFreeRouteReward) {
@@ -3075,6 +3242,7 @@ export class PvEManager {
 
       if (sendToBag) {
         addPurchasedItemToBag(catalogEntry.name);
+        markItemStockPurchased();
         consumeFreeRewardUsage();
         run.coins = currentCoins - cost;
         run.itemPurchasedThisFloor = itemCount + 1;
@@ -3126,6 +3294,7 @@ export class PvEManager {
       const storedPreviousItem = storeDisplacedItem(effectiveMemberItem);
       member.customItem = catalogEntry.name;
       run.party = run.party.map((m, i) => (i === idx ? member : m));
+      markItemStockPurchased();
       run.coins = currentCoins - cost;
       run.itemPurchasedThisFloor = itemCount + 1;
       {
@@ -3360,6 +3529,7 @@ export class PvEManager {
     }
 
     const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    this.ensureLockedFloorShopStocks(run, format);
     const uniquePartyBuilds = resolveUniqueTeamBuilds(run.party, format);
     const rawMemberA = run.party[idxA];
     const rawMemberB = run.party[idxB];
@@ -3644,6 +3814,7 @@ export class PvEManager {
     }
 
     const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    this.ensureLockedFloorShopStocks(run, format);
     const inv = Array.isArray(run.itemInventory)
       ? run.itemInventory.filter(Boolean).slice(0, MAX_TOWER_INVENTORY_SLOTS)
       : [];
@@ -3980,11 +4151,16 @@ export class PvEManager {
       const workshop = getTowerWorkshopRewardPreview(floorNum, targetNode.division);
       coinsEarned = workshop.bonusCoins;
       run.coins = currentCoins + coinsEarned;
+      const workshopRerolls = Math.max(0, Number(workshop.bonusShopRerolls) || 0);
+      if (workshopRerolls > 0) {
+        run.bonusShopRerolls = (Number(run.bonusShopRerolls) || 0) + workshopRerolls;
+      }
       chosenShopDivision = workshop.freeDivision;
       routeFreeRewardClaimed = false;
       forceMegaEvent = Boolean(workshop.opensSpecialShop);
       nodeLabelForHistory = workshop.title;
-      notice = `Oficina de Campo: +${coinsEarned} moedas e 1 melhoria grátis em ${workshop.freeDivisionLabel}.`;
+      gainLabelForHistory = `+${coinsEarned} moedas · 1 grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? ` · +${workshopRerolls} roll grátis de loja` : ''}`;
+      notice = `Oficina de Campo: +${coinsEarned} moedas, 1 melhoria grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? ` e +${workshopRerolls} roll grátis de loja` : ''}.`;
     } else {
       const eventData =
         run.pendingEvent?.eventData || getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
@@ -4013,6 +4189,13 @@ export class PvEManager {
         if (added.length > 0) {
           buffParts.push(`Itens: ${added.join(', ')}`);
         }
+      }
+
+      if (option.grantShopRerolls > 0) {
+        run.bonusShopRerolls = (Number(run.bonusShopRerolls) || 0) + option.grantShopRerolls;
+        buffParts.push(
+          `+${option.grantShopRerolls} ${option.grantShopRerolls === 1 ? 'roll grátis de loja' : 'rolls grátis de loja'}`
+        );
       }
 
       if (option.openMegaEvent) {
@@ -4093,6 +4276,7 @@ export class PvEManager {
     run.routeFreeRewardClaimed = routeFreeRewardClaimed;
     run.forceMegaEvent = forceMegaEvent;
     run.megaEventStock = null;
+    run.itemShopStock = null;
     run.itemPurchasedThisFloor = 0;
     run.movePurchasedThisFloor = 0;
     run.abilityPurchasedThisFloor = 0;
@@ -4156,6 +4340,10 @@ export class PvEManager {
       }));
     } else {
       run.pendingChoices = [];
+    }
+
+    if (run.phase === 'reward_draft') {
+      this.ensureLockedFloorShopStocks(run, format, effectiveMods);
     }
 
     run.updatedAt = now;
@@ -4808,6 +4996,7 @@ export class PvEManager {
           run.forceMegaEvent = false;
           run.itemPurchasedThisFloor = 0;
           run.megaEventStock = null;
+          run.itemShopStock = null;
           run.movePurchasedThisFloor = 0;
           run.abilityPurchasedThisFloor = 0;
           run.rewardStepsDone = [];
@@ -4892,6 +5081,7 @@ export class PvEManager {
               levelOffset: Number(c.levelOffset) || 0,
               customItem: TOWER_ITEMLESS_SENTINEL,
             }));
+            this.ensureLockedFloorShopStocks(run, run.format === 'doubles' ? 'doubles' : 'singles', effectiveMods);
             needsRewardDraft = true;
           }
           const savedProfile = this.applyTowerRunState(nextProfile, run);

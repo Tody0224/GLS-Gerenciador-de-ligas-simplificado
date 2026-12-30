@@ -57,7 +57,10 @@ export function calculateFinalStats(params: {
     }
 
     const raw = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * safeLevel) / 100) + 5;
-    return Math.floor(raw * getNatureMultiplier(nature, stat));
+    const mult = getNatureMultiplier(nature, stat);
+    if (mult > 1) return Math.floor((raw * 11) / 10);
+    if (mult < 1) return Math.floor((raw * 9) / 10);
+    return raw;
   };
 
   return {

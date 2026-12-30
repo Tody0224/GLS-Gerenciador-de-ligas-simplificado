@@ -1129,6 +1129,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
 
     const thirdBuyableItem = afterPaidItem.towerRun.shop.items.find(
       (it) =>
+        !it.purchased &&
         it.name !== secondBuyableItem.name &&
         it.name !== evolved.towerRun.party[1]?.item &&
         it.name !== 'Assault Vest' &&
@@ -1148,6 +1149,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     // 4ª compra de item na mesma vitória é rejeitada pelo limite de 3 itens por vitória
     const fourthBuyableItem = afterThirdItem.towerRun.shop.items.find(
       (it) =>
+        !it.purchased &&
         it.name !== thirdBuyableItem.name &&
         it.name !== evolved.towerRun.party[1]?.item &&
         !it.requiresNotFullyEvolved
@@ -1503,7 +1505,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const afterShopReroll = await manager.rerollTowerShopStock({ userId: 'u-aug' });
     expect(afterShopReroll.towerRun.shop.freeShopRerollsRemaining).toBe(0);
     expect(afterShopReroll.towerRun.shop.items.map((i) => i.name).join(',')).not.toBe(beforeShopNames);
-    await expect(manager.rerollTowerShopStock({ userId: 'u-aug' })).rejects.toThrow(/reroll|gratuita|esgotad/i);
+    await expect(manager.rerollTowerShopStock({ userId: 'u-aug' })).rejects.toThrow(/Moedas insuficientes|rolar/i);
 
     // Avançar do reward_draft no Andar 5 abre o 2º Augment Draft (Andar 5) com preview do Chefe Marco
     const floor5Draft = await manager.pickTowerChoice({ userId: 'u-aug', proceed: true });
@@ -1921,10 +1923,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         partyIndex: 0,
         itemName: targetItem.name,
       });
-      // Item recém-comprado sai do estoque da loja por já estar equipado na equipe
+      // Item recém-comprado permanece fixo na vitrine marcado como comprado (sem atualizar a loja)
       expect(
-        boughtFirst.towerRun.shop.items.some((it) => it.name === targetItem.name)
-      ).toBe(false);
+        boughtFirst.towerRun.shop.items.find((it) => it.name === targetItem.name)?.purchased
+      ).toBe(true);
       await expect(
         manager.buyTowerShop({
           userId: 'u-item-clause',
@@ -1932,7 +1934,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
           partyIndex: 1,
           itemName: targetItem.name,
         })
-      ).rejects.toThrow(/estoque|Item Clause/i);
+      ).rejects.toThrow(/já foi comprado|Item Clause/i);
     }
   });
 

@@ -789,36 +789,108 @@ export interface TowerNatureOption {
   minus: Exclude<keyof PvEStatMap, 'hp'> | null;
 }
 
+export type TowerNatureStatKey = Exclude<keyof PvEStatMap, 'hp'>;
+
+export const TOWER_NATURE_STAT_ORDER: TowerNatureStatKey[] = [
+  'atk',
+  'def',
+  'spa',
+  'spd',
+  'spe',
+];
+
+/**
+ * Matriz canônica 5×5 de Naturezas:
+ * - Linhas = atributo aumentado (+Atk, +Def, +SpA, +SpD, +Spe)
+ * - Colunas = atributo reduzido (-Atk, -Def, -SpA, -SpD, -Spe)
+ * - Diagonal principal = as 5 naturezas neutras (Hardy, Docile, Bashful, Quirky, Serious)
+ */
 export const TOWER_NATURE_LIST: TowerNatureOption[] = [
   // +Atk
-  { name: 'Adamant', plus: 'atk', minus: 'spa' },
-  { name: 'Jolly', plus: 'spe', minus: 'spa' },
-  { name: 'Brave', plus: 'atk', minus: 'spe' },
+  { name: 'Hardy', plus: null, minus: null },
   { name: 'Lonely', plus: 'atk', minus: 'def' },
+  { name: 'Adamant', plus: 'atk', minus: 'spa' },
   { name: 'Naughty', plus: 'atk', minus: 'spd' },
-  // +SpA
-  { name: 'Modest', plus: 'spa', minus: 'atk' },
-  { name: 'Timid', plus: 'spe', minus: 'atk' },
-  { name: 'Quiet', plus: 'spa', minus: 'spe' },
-  { name: 'Mild', plus: 'spa', minus: 'def' },
-  { name: 'Rash', plus: 'spa', minus: 'spd' },
+  { name: 'Brave', plus: 'atk', minus: 'spe' },
   // +Def
   { name: 'Bold', plus: 'def', minus: 'atk' },
+  { name: 'Docile', plus: null, minus: null },
   { name: 'Impish', plus: 'def', minus: 'spa' },
-  { name: 'Relaxed', plus: 'def', minus: 'spe' },
   { name: 'Lax', plus: 'def', minus: 'spd' },
+  { name: 'Relaxed', plus: 'def', minus: 'spe' },
+  // +SpA
+  { name: 'Modest', plus: 'spa', minus: 'atk' },
+  { name: 'Mild', plus: 'spa', minus: 'def' },
+  { name: 'Bashful', plus: null, minus: null },
+  { name: 'Rash', plus: 'spa', minus: 'spd' },
+  { name: 'Quiet', plus: 'spa', minus: 'spe' },
   // +SpD
   { name: 'Calm', plus: 'spd', minus: 'atk' },
-  { name: 'Careful', plus: 'spd', minus: 'spa' },
-  { name: 'Sassy', plus: 'spd', minus: 'spe' },
   { name: 'Gentle', plus: 'spd', minus: 'def' },
-  // +Spe (mixed)
-  { name: 'Hasty', plus: 'spe', minus: 'def' },
-  { name: 'Naive', plus: 'spe', minus: 'spd' },
-  // Neutras
-  { name: 'Serious', plus: null, minus: null },
-  { name: 'Hardy', plus: null, minus: null },
-  { name: 'Docile', plus: null, minus: null },
-  { name: 'Bashful', plus: null, minus: null },
+  { name: 'Careful', plus: 'spd', minus: 'spa' },
   { name: 'Quirky', plus: null, minus: null },
+  { name: 'Sassy', plus: 'spd', minus: 'spe' },
+  // +Spe
+  { name: 'Timid', plus: 'spe', minus: 'atk' },
+  { name: 'Hasty', plus: 'spe', minus: 'def' },
+  { name: 'Jolly', plus: 'spe', minus: 'spa' },
+  { name: 'Naive', plus: 'spe', minus: 'spd' },
+  { name: 'Serious', plus: null, minus: null },
 ];
+
+const NATURE_STAT_ALIASES: Record<string, TowerNatureStatKey> = {
+  atk: 'atk',
+  atq: 'atk',
+  attack: 'atk',
+  ataque: 'atk',
+  def: 'def',
+  defense: 'def',
+  defesa: 'def',
+  spa: 'spa',
+  spatk: 'spa',
+  'atq.esp': 'spa',
+  specialattack: 'spa',
+  spd: 'spd',
+  spdef: 'spd',
+  'def.esp': 'spd',
+  specialdefense: 'spd',
+  spe: 'spe',
+  vel: 'spe',
+  speed: 'spe',
+  velocidade: 'spe',
+};
+
+export function filterTowerNatures(query: string): TowerNatureOption[] {
+  const normalized = query
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!normalized) return TOWER_NATURE_LIST;
+
+  const tokens = normalized.split(/[\s,/]+/).filter(Boolean);
+  if (tokens.length === 0) return TOWER_NATURE_LIST;
+
+  return TOWER_NATURE_LIST.filter((nat) => {
+    const nameLower = nat.name.toLowerCase();
+    const isNeutral = !nat.plus && !nat.minus;
+
+    return tokens.every((token) => {
+      if (token === 'neutra' || token === 'neutro' || token === 'neutral') {
+        return isNeutral;
+      }
+      if (token.startsWith('+') && token.length > 1) {
+        const stat = NATURE_STAT_ALIASES[token.slice(1)];
+        return stat ? nat.plus === stat : false;
+      }
+      if (token.startsWith('-') && token.length > 1) {
+        const stat = NATURE_STAT_ALIASES[token.slice(1)];
+        return stat ? nat.minus === stat : false;
+      }
+      if (nameLower.includes(token)) return true;
+      const stat = NATURE_STAT_ALIASES[token];
+      if (stat) return nat.plus === stat || nat.minus === stat;
+      return isNeutral && 'neutra'.startsWith(token);
+    });
+  });
+}
