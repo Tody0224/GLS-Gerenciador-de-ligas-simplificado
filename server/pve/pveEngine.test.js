@@ -51,11 +51,13 @@ import {
 } from './balancedRandomTeamBuilder.js';
 import {
   advancePartyEvolutions,
+  areMonoTypesIncompatible,
   buildMemberPreview,
   buildRoguelikeBossForFloor,
   buildRoguelikePartyPokePaste,
   buildRoguelikePartyPreviews,
   buildTowerRouteGraph,
+  detectTeamMonoType,
   findBossMegaStoneForSpecies,
   getBuildForMember,
   getCuratedShopMovesForMember,
@@ -5116,6 +5118,250 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       }
     }
     expect(sawSingleStageRecruit).toBe(true);
+  });
+
+  it('Meganium-Mega e Starmie-Mega usam builds adequadas às suas formas Mega e a Torre aplica overrides ao equipar Mega Pedra', () => {
+    const meganiumSingles = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, customItem: 'Meganiumite' },
+      'singles'
+    );
+    expect(meganiumSingles.nature).toBe('Modest');
+    expect(meganiumSingles.evs).toContain('252 SpA');
+    expect(meganiumSingles.moves).toContain('Dazzling Gleam');
+    expect(meganiumSingles.moves).toContain('Weather Ball');
+    expect(meganiumSingles.moves).toContain('Solar Beam');
+    expect(
+      auditPvESetCoherence({
+        species: 'Meganium',
+        format: 'singles',
+        item: 'Meganiumite',
+        ability: meganiumSingles.ability,
+        nature: meganiumSingles.nature,
+        moves: meganiumSingles.moves,
+      })
+    ).toEqual([]);
+
+    const meganiumDoubles = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, customItem: 'Meganiumite' },
+      'doubles'
+    );
+    expect(meganiumDoubles.nature).toBe('Modest');
+    expect(meganiumDoubles.moves).toContain('Dazzling Gleam');
+    expect(meganiumDoubles.moves).toContain('Weather Ball');
+    expect(meganiumDoubles.moves).toContain('Solar Beam');
+    expect(meganiumDoubles.moves).toContain('Protect');
+    expect(
+      auditPvESetCoherence({
+        species: 'Meganium',
+        format: 'doubles',
+        item: 'Meganiumite',
+        ability: meganiumDoubles.ability,
+        nature: meganiumDoubles.nature,
+        moves: meganiumDoubles.moves,
+      })
+    ).toEqual([]);
+
+    // Inimigo/IA em Doubles não usa Protect e mantém Earth Power
+    const meganiumEnemy = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, customItem: 'Meganiumite', forbidProtect: true },
+      'doubles',
+      { forbidProtect: true, isEnemy: true }
+    );
+    expect(meganiumEnemy.moves).toContain('Dazzling Gleam');
+    expect(meganiumEnemy.moves).toContain('Weather Ball');
+    expect(meganiumEnemy.moves).toContain('Solar Beam');
+    expect(meganiumEnemy.moves).toContain('Earth Power');
+    expect(meganiumEnemy.moves).not.toContain('Protect');
+
+    // Starmie normal é especial, mas Starmie-Mega (Huge Power) é físico em Singles e Doubles
+    const starmieBase = getBuildForMember({ lineId: 'staryu', stageIndex: 1 }, 'doubles');
+    expect(starmieBase.evs).toContain('252 SpA');
+    const starmieMegaDoubles = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, customItem: 'Starminite' },
+      'doubles'
+    );
+    expect(starmieMegaDoubles.nature).toBe('Jolly');
+    expect(starmieMegaDoubles.evs).toContain('252 Atk');
+    expect(starmieMegaDoubles.moves).toContain('Liquidation');
+    expect(starmieMegaDoubles.moves).toContain('Zen Headbutt');
+    expect(starmieMegaDoubles.moves).toContain('Protect');
+
+    const starmieMegaSingles = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, customItem: 'Starminite' },
+      'singles'
+    );
+    expect(starmieMegaSingles.nature).toBe('Jolly');
+    expect(starmieMegaSingles.evs).toContain('252 Atk');
+    expect(starmieMegaSingles.moves).toContain('Liquidation');
+    expect(starmieMegaSingles.moves).toContain('Zen Headbutt');
+
+    // Customizações explícitas do jogador são preservadas mesmo com Mega Pedra
+    const customStarmie = getBuildForMember(
+      {
+        lineId: 'staryu',
+        stageIndex: 1,
+        customItem: 'Starminite',
+        customNature: 'Timid',
+        customMoves: ['Surf', 'Psyshock', 'Ice Beam', 'Recover'],
+      },
+      'singles'
+    );
+    expect(customStarmie.nature).toBe('Timid');
+    expect(customStarmie.moves).toEqual(['Surf', 'Psyshock', 'Ice Beam', 'Recover']);
+  });
+
+  it('Torre impede confrontos mono-tipo espelho ou em desvantagem mútua (ex.: Grama vs Grama / Grama vs Fogo / Fogo vs Grama)', () => {
+    expect(areMonoTypesIncompatible('Grass', 'Grass')).toBe(true);
+    expect(areMonoTypesIncompatible('Fire', 'Fire')).toBe(true);
+    expect(areMonoTypesIncompatible('Grass', 'Fire')).toBe(true);
+    expect(areMonoTypesIncompatible('Fire', 'Grass')).toBe(true);
+    expect(areMonoTypesIncompatible('Grass', 'Normal')).toBe(false);
+
+    const monoGrassParty = [
+      { lineId: 'bulbasaur', stageIndex: 2 },
+      { lineId: 'chikorita', stageIndex: 2 },
+      { lineId: 'treecko', stageIndex: 2 },
+      { lineId: 'turtwig', stageIndex: 2 },
+      { lineId: 'snivy', stageIndex: 2 },
+      { lineId: 'grookey', stageIndex: 2 },
+    ];
+    expect(detectTeamMonoType(monoGrassParty, 'singles')).toBe('Grass');
+
+    for (let i = 1; i <= 10; i += 1) {
+      const bossGrass = buildRoguelikeBossForFloor({
+        floorNumber: 12,
+        format: 'singles',
+        seedKey: `mono-grass-guard-${i}`,
+        playerParty: monoGrassParty,
+      });
+      expect(areMonoTypesIncompatible(bossGrass.summary.dominantType, 'Grass')).toBe(false);
+    }
+
+    const monoFireParty = [
+      { lineId: 'charmander', stageIndex: 2 },
+      { lineId: 'cyndaquil', stageIndex: 2 },
+      { lineId: 'torchic', stageIndex: 2 },
+      { lineId: 'chimchar', stageIndex: 2 },
+      { lineId: 'tepig', stageIndex: 2 },
+      { lineId: 'scorbunny', stageIndex: 2 },
+    ];
+    expect(detectTeamMonoType(monoFireParty, 'singles')).toBe('Fire');
+
+    for (let i = 1; i <= 10; i += 1) {
+      const bossFire = buildRoguelikeBossForFloor({
+        floorNumber: 12,
+        format: 'singles',
+        seedKey: `mono-fire-guard-${i}`,
+        playerParty: monoFireParty,
+      });
+      expect(areMonoTypesIncompatible(bossFire.summary.dominantType, 'Fire')).toBe(false);
+    }
+  });
+
+  it('Desafio Diário gera times coerentes (sem clima órfão, sem TR em time rápido e com controle de velocidade aleatório em Doubles)', () => {
+    const WEATHER_ABUSERS = {
+      Chlorophyll: 'sun',
+      'Solar Power': 'sun',
+      'Leaf Guard': 'sun',
+      'Flower Gift': 'sun',
+      'Swift Swim': 'rain',
+      'Rain Dish': 'rain',
+      Hydration: 'rain',
+      'Sand Rush': 'sand',
+      'Sand Force': 'sand',
+      'Sand Veil': 'sand',
+      'Slush Rush': 'snow',
+      'Snow Cloak': 'snow',
+      'Ice Body': 'snow',
+    };
+    const WEATHER_SETTERS = {
+      Drought: 'sun',
+      'Orichalcum Pulse': 'sun',
+      Drizzle: 'rain',
+      'Primordial Sea': 'rain',
+      'Sand Stream': 'sand',
+      'Sand Spit': 'sand',
+      'Snow Warning': 'snow',
+    };
+    const SPEED_CTRL = new Set([
+      'fakeout',
+      'tailwind',
+      'trickroom',
+      'icywind',
+      'electroweb',
+      'thunderwave',
+      'nuzzle',
+      'glare',
+      'scaryface',
+      'bulldoze',
+      'stringshot',
+      'rocktomb',
+      'mudshot',
+      'lowsweep',
+      'cottonspore',
+    ]);
+
+    const speedControlProviders = new Set();
+
+    for (let i = 1; i <= 25; i += 1) {
+      for (const fmt of ['singles', 'doubles']) {
+        const matchup = generateDailyBalancedMatchup({
+          seedKey: `coherence-audit-${i}`,
+          format: fmt,
+        });
+        const allPastes = [
+          matchup.opponentTeamPaste,
+          ...(matchup.rentalOptions || []).map((o) => o.pokePasteText),
+        ];
+
+        for (const paste of allPastes) {
+          const team = parseTeamPreviewSummary(paste);
+          const setters = new Set();
+          for (const mon of team) {
+            const megaSp = mon.item ? getMegaFormInfoForItem(mon.species, mon.item) : null;
+            const effAb = megaSp?.abilities?.[0] || mon.ability || '';
+            if (WEATHER_SETTERS[effAb]) setters.add(WEATHER_SETTERS[effAb]);
+          }
+
+          let fastCount = 0;
+          let slowCount = 0;
+          let hasTR = false;
+          let hasSpeedCtrl = false;
+
+          for (const mon of team) {
+            const megaSp = mon.item ? getMegaFormInfoForItem(mon.species, mon.item) : null;
+            const effSp = megaSp || Dex.species.get(mon.species);
+            const effAb = megaSp?.abilities?.[0] || mon.ability || '';
+            const neededWeather = WEATHER_ABUSERS[effAb];
+            if (neededWeather) {
+              expect(
+                setters.has(neededWeather),
+                `${fmt} seed ${i}: ${mon.species} com ${effAb} sem setter de ${neededWeather}`
+              ).toBe(true);
+            }
+            const baseSpe = effSp?.baseStats?.spe || 80;
+            if (baseSpe >= 85) fastCount += 1;
+            if (baseSpe <= 75) slowCount += 1;
+            if (mon.moves.some((mv) => Dex.toID(mv) === 'trickroom')) hasTR = true;
+            if (mon.moves.some((mv) => SPEED_CTRL.has(Dex.toID(mv)))) {
+              hasSpeedCtrl = true;
+              if (fmt === 'doubles') speedControlProviders.add(mon.species);
+            }
+          }
+
+          if (hasTR) {
+            expect(fastCount, `${fmt} seed ${i}: Trick Room em time rápido demais`).toBeLessThanOrEqual(3);
+            expect(slowCount, `${fmt} seed ${i}: Trick Room sem Pokémon lentos suficientes`).toBeGreaterThanOrEqual(2);
+          }
+          if (fmt === 'doubles') {
+            expect(hasSpeedCtrl, `Doubles seed ${i}: time sem controle de velocidade`).toBe(true);
+          }
+        }
+      }
+    }
+
+    // Preserva aleatoriedade real entre as espécies responsáveis por controle de velocidade
+    expect(speedControlProviders.size).toBeGreaterThanOrEqual(15);
   });
 });
 

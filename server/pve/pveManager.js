@@ -756,6 +756,7 @@ export class PvEManager {
         tier: effectiveTier,
         laneIndex,
         allowMega,
+        playerParty: run?.party || [],
         transformMembers:
           towerMode === 'augments' && (bossAugment || extraEnemyLevelBonus !== 0)
             ? (members) =>
