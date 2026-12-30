@@ -2201,6 +2201,7 @@ function pickBalancedSingleTeam({
   format,
   rng,
   excludedSpecies,
+  softExcludedSpecies = null,
   targetPowerSum = 12,
   forbidProtect = false,
   guaranteeMega = false,
@@ -2218,7 +2219,13 @@ function pickBalancedSingleTeam({
     const remainingSlots = roleQuota.length - slotIdx;
     const idealSlotPower = (targetPowerSum - currentPower) / remainingSlots;
 
-    const availableAll = pool.filter((p) => !excludedSpecies.has(getBaseSpeciesKey(p.species)));
+    const strictAvailable = pool.filter(
+      (p) => !excludedSpecies.has(getBaseSpeciesKey(p.species))
+    );
+    const noSoftAvailable = softExcludedSpecies
+      ? strictAvailable.filter((p) => !softExcludedSpecies.has(getBaseSpeciesKey(p.species)))
+      : strictAvailable;
+    const availableAll = noSoftAvailable.length > 0 ? noSoftAvailable : strictAvailable;
     const weatherSafeAll = availableAll.filter((p) =>
       entryCanAvoidOrphanWeather(p, format, activeWeathers)
     );
@@ -2764,6 +2771,7 @@ export function generateDailyBalancedMatchup({
 
   const rentalOptions = [];
   const usedRentalSignatures = new Set();
+  const usedRentalBaseKeys = new Set();
 
   for (let optIdx = 0; optIdx < rentalCount; optIdx++) {
     let bestOption = null;
@@ -2774,22 +2782,15 @@ export function generateDailyBalancedMatchup({
         (playerSeed + (optIdx + 1) * 7919 + attempt * 2654435761) >>> 0
       );
       const poolOrder = shuffleWithRng(playerPool, optRng);
-      const excluded = new Set(opponentBaseKeys);
-
-      // Incentiva variedade entre as 3 opções evitando repetir mais de 1 espécie entre elas
-      const prevSpecies = new Set(
-        rentalOptions.flatMap((o) => o.entries.map((e) => getBaseSpeciesKey(e.species)))
-      );
-      const prioritizedPool = [
-        ...poolOrder.filter((p) => !prevSpecies.has(getBaseSpeciesKey(p.species))),
-        ...poolOrder.filter((p) => prevSpecies.has(getBaseSpeciesKey(p.species))),
-      ];
+      // Exclusão estrita: nenhum Pokémon se repete entre os 3 times selecionáveis do Desafio Diário
+      const excluded = new Set(usedRentalBaseKeys);
 
       const team = pickBalancedSingleTeam({
-        pool: prioritizedPool,
+        pool: poolOrder,
         format: normalizedFormat,
         rng: optRng,
         excludedSpecies: excluded,
+        softExcludedSpecies: opponentBaseKeys,
         targetPowerSum: opponentTeam.totalPower,
         guaranteeMega,
       });
@@ -2800,20 +2801,23 @@ export function generateDailyBalancedMatchup({
         .join('|');
       if (usedRentalSignatures.has(sig)) continue;
 
-      const overlapWithPrev = team.entries.filter((e) =>
-        prevSpecies.has(getBaseSpeciesKey(e.species))
+      const overlapWithOpponent = team.entries.filter((e) =>
+        opponentBaseKeys.has(getBaseSpeciesKey(e.species))
       ).length;
       const powerDiff = Math.abs(team.totalPower - opponentTeam.totalPower);
-      const score = -powerDiff * 4 - overlapWithPrev * 2;
+      const score = -powerDiff * 4 - overlapWithOpponent * 6;
       if (score > bestScore) {
         bestScore = score;
         bestOption = { ...team, sig };
       }
-      if (powerDiff === 0 && overlapWithPrev === 0) break;
+      if (powerDiff === 0 && overlapWithOpponent === 0) break;
     }
 
     if (bestOption) {
       usedRentalSignatures.add(bestOption.sig);
+      for (const e of bestOption.entries) {
+        usedRentalBaseKeys.add(getBaseSpeciesKey(e.species));
+      }
       rentalOptions.push({
         id: `rental-${optIdx + 1}`,
         index: optIdx,

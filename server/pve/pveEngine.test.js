@@ -5475,6 +5475,58 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(MEGA_BUILD_OVERRIDES['Glalie-Mega'].singles.nature).toBe('Naive');
     expect(MEGA_BUILD_OVERRIDES['Zygarde-Mega'].singles.moves).toContain('Core Enforcer');
   });
+
+  it('Desafio Diário nunca repete Pokémon entre os 3 times selecionáveis (padrão e temáticos)', () => {
+    const getBaseKey = (speciesName) => {
+      const sp = Dex.species.get(speciesName || '');
+      return Dex.toID(sp?.baseSpecies || speciesName || '');
+    };
+
+    // 1) 20 seeds padrão em Singles e Doubles: 18 espécies base distintas nos 3 times
+    for (let i = 1; i <= 20; i += 1) {
+      for (const fmt of ['singles', 'doubles']) {
+        const matchup = generateDailyBalancedMatchup({
+          seedKey: `daily-unique-rentals-${i}`,
+          format: fmt,
+          rentalCount: 3,
+        });
+        expect(matchup.rentalOptions).toHaveLength(3);
+        const seen = new Set();
+        for (const opt of matchup.rentalOptions) {
+          const team = parseTeamPreviewSummary(opt.pokePasteText);
+          expect(team).toHaveLength(6);
+          for (const mon of team) {
+            const key = getBaseKey(mon.species);
+            expect(seen.has(key), `${fmt} seed ${i}: repetiu ${mon.species} entre os 3 times`).toBe(false);
+            seen.add(key);
+          }
+        }
+        expect(seen.size).toBe(18);
+      }
+    }
+
+    // 2) 21 dias consecutivos em Singles e Doubles (inclui Normal, Little Cup, Mono Type e Regional)
+    for (let d = 0; d < 21; d += 1) {
+      const dateKey = new Date(Date.UTC(2026, 4, 1 + d)).toISOString().slice(0, 10);
+      for (const fmt of ['singles', 'doubles']) {
+        const daily = getDailyChallengeForDate(dateKey, fmt, `u-uniq-${d}`);
+        expect(daily.rentalOptions).toHaveLength(3);
+        const seen = new Set();
+        for (const opt of daily.rentalOptions) {
+          expect(opt.preview).toHaveLength(6);
+          for (const mon of opt.preview) {
+            const key = getBaseKey(mon.species);
+            expect(
+              seen.has(key),
+              `${dateKey} ${fmt} (${daily.theme?.id || 'normal'}): repetiu ${mon.species} entre os 3 times`
+            ).toBe(false);
+            seen.add(key);
+          }
+        }
+        expect(seen.size).toBe(18);
+      }
+    }
+  });
 });
 
 
