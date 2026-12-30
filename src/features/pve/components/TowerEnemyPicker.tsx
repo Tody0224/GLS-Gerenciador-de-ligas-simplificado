@@ -533,7 +533,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           <div className="text-xs text-[#8793A1]">
             {activeIsWorkshop ? (
               <span className="text-emerald-200">
-                Oficina de Campo · Sem combate · +{activeOption?.estimatedCoins || 0} moedas e Loja Especial aberta
+                Oficina de Campo · Sem combate · +{activeOption?.estimatedCoins || 0} moedas e 1 melhoria grátis em {activeOption?.workshopData?.freeDivisionLabel || 'Loja'}
               </span>
             ) : activeIsEvent ? (
               <span className="text-pink-200">

@@ -3258,7 +3258,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const floor3Ov = await manager.getOverviewForUser('u-graph', 'GraphTester');
     const workshopLane = floor3Ov.tower.activeRun.enemyOptions.find((o) => o.nodeKind === 'workshop');
     expect(workshopLane).toBeTruthy();
-    expect(workshopLane.workshopData?.opensSpecialShop).toBe(true);
+    expect(workshopLane.workshopData?.opensSpecialShop).toBe(false);
+    expect(workshopLane.workshopData?.bonusCoins).toBeLessThanOrEqual(45);
 
     const resolvedWs = await manager.resolveTowerSpecialNode({
       userId: 'u-graph',

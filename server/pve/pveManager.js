@@ -3981,9 +3981,9 @@ export class PvEManager {
       run.coins = currentCoins + coinsEarned;
       chosenShopDivision = workshop.freeDivision;
       routeFreeRewardClaimed = false;
-      forceMegaEvent = true;
+      forceMegaEvent = Boolean(workshop.opensSpecialShop);
       nodeLabelForHistory = workshop.title;
-      notice = `Oficina de Campo: +${coinsEarned} moedas, Loja Especial aberta e 1 melhoria grátis em ${workshop.freeDivisionLabel}.`;
+      notice = `Oficina de Campo: +${coinsEarned} moedas e 1 melhoria grátis em ${workshop.freeDivisionLabel}.`;
     } else {
       const eventData =
         run.pendingEvent?.eventData || getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);

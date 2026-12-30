@@ -3258,7 +3258,7 @@ export const TOWER_SPECIAL_NODE_META = {
     shortLabel: 'Oficina',
     subtitle: 'Parada segura · Sem batalha',
     description:
-      'Descanse antes do próximo combate: receba moedas extras, abra a Loja Especial antecipada e garanta 1 melhoria grátis na divisão da Oficina.',
+      'Parada segura antes do próximo combate: receba moedas reduzidas de provisão (30%) e 1 melhoria grátis na divisão da Oficina.',
   },
   event: {
     nodeKind: 'event',
@@ -3516,18 +3516,17 @@ export function getMysteryEventPreview() {
 export function getTowerWorkshopRewardPreview(floorNumber = 1, division = 'items') {
   const safeDiv = TOWER_SHOP_DIVISIONS.includes(division) ? division : 'items';
   const divLabel = TOWER_SHOP_DIVISION_META[safeDiv]?.label || 'Loja de Itens';
-  const bonusCoins = Math.max(45, Math.round(getTowerCoinsRewardForFloor(floorNumber, false) * 0.75));
+  const bonusCoins = Math.max(20, Math.round(getTowerCoinsRewardForFloor(floorNumber, false) * 0.3));
   return {
     title: 'Oficina de Campo',
     subtitle: 'Parada segura · Sem batalha',
     bonusCoins,
     freeDivision: safeDiv,
     freeDivisionLabel: divLabel,
-    opensSpecialShop: true,
+    opensSpecialShop: false,
     perks: [
-      `+${bonusCoins} moedas de provisão`,
+      `+${bonusCoins} moedas de provisão (30%)`,
       `1 melhoria grátis em ${divLabel}`,
-      'Loja Especial / Mega aberta neste descanso',
     ],
   };
 }
