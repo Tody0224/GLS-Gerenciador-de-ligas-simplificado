@@ -15,11 +15,13 @@ import { buildExtraRoguelikeLinesBatch13 } from './roguelikeExtraLinesBatch13.js
 import { buildExtraRoguelikeLinesBatch14 } from './roguelikeExtraLinesBatch14.js';
 import { buildRoguelikeMegaLines } from './roguelikeMegaBatch.js';
 import { buildTowerEnemyExtraLines } from './towerEnemyRoster.js';
+import { getMegaBuildOverrideForForm } from './megaBuildOverrides.js';
 import {
   ANY_PROTECT_MOVE_IDS,
   DOUBLES_ONLY_ABILITIES,
   DOUBLES_ONLY_MOVES,
   enforceFormatProtectAndSupportMoves,
+  getMegaFormInfoForItem,
   inferBuildAttackBias,
   isBadAutoMoveForSpecies,
   isItemCompatibleWithSet,
@@ -65,6 +67,12 @@ const LEARNSET_CACHE = new Map();
 
 const DISALLOWED_NONSTANDARD_MOVES = new Set(['CAP', 'Future', 'Custom', 'LGPE', 'Unobtainable']);
 
+// Golpes de formas Mega de Legends: Z-A ainda não espelhados no Learnsets base do Showdown,
+// mas válidos em Custom Game e coerentes com o novo tipo/papel da Mega (ex.: Mega Meganium Grass/Fairy).
+const ZA_MEGA_EXTRA_LEARNSET_MOVES = {
+  meganium: ['dazzlinggleam'],
+};
+
 function isAllowedNatDexMove(mv) {
   if (!mv || !mv.exists || mv.id === 'terablast' || mv.isZ || mv.isMax) return false;
   if (mv.isNonstandard && DISALLOWED_NONSTANDARD_MOVES.has(mv.isNonstandard)) return false;
@@ -106,12 +114,20 @@ export function getLearnsetMoveIdsForSpecies(speciesName) {
   const collected = new Set();
   for (const curr of chain) {
     const ls = Dex.data.Learnsets?.[curr.id]?.learnset;
-    if (!ls) continue;
-    for (const moveId of Object.keys(ls)) {
-      if (moveId === 'terablast') continue;
-      const mv = Dex.moves.get(moveId);
-      if (!isAllowedNatDexMove(mv)) continue;
-      collected.add(moveId);
+    if (ls) {
+      for (const moveId of Object.keys(ls)) {
+        if (moveId === 'terablast') continue;
+        const mv = Dex.moves.get(moveId);
+        if (!isAllowedNatDexMove(mv)) continue;
+        collected.add(moveId);
+      }
+    }
+    const extraMoves = ZA_MEGA_EXTRA_LEARNSET_MOVES[curr.id];
+    if (Array.isArray(extraMoves)) {
+      for (const moveId of extraMoves) {
+        const mv = Dex.moves.get(moveId);
+        if (isAllowedNatDexMove(mv)) collected.add(moveId);
+      }
     }
   }
 
@@ -4322,6 +4338,12 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     item = baseBuild.item === 'Eviolite' ? 'Sitrus Berry' : baseBuild.item;
   }
 
+  // Quando o Pokémon segura sua Mega Pedra compatível, adota automaticamente o build da forma Mega
+  // (moveset, Natureza, EVs e papel adequados à Mega), respeitando customizações explícitas do jogador.
+  const megaSp = item ? getMegaFormInfoForItem(stage.species, item) : null;
+  const megaOverride = megaSp ? getMegaBuildOverrideForForm(megaSp.name, normalizedFormat) : null;
+  const effectiveRole = megaOverride?.role || line.role || 'physical';
+
   let ability = baseBuild.ability;
   if (member.customAbility && isAbilityLegalForSpecies(stage.species, member.customAbility)) {
     const canonicalAbility = Dex.abilities.get(member.customAbility);
@@ -4330,7 +4352,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     }
   }
 
-  let effectiveNature = baseBuild.nature;
+  let effectiveNature = megaOverride?.nature || baseBuild.nature;
   if (member.customNature) {
     const customNat = Dex.natures.get(member.customNature);
     if (customNat && customNat.exists) {
@@ -4340,17 +4362,18 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
 
   const evKitResolved = resolveEvKitForMember({
     customEvKit: member.customEvKit || null,
-    evs: baseBuild.evs,
-    role: line.role || 'physical',
+    evs: megaOverride?.evs || baseBuild.evs,
+    role: effectiveRole,
   });
   const effectiveEvs = evKitResolved.evs;
   const legalMoveIds = getLearnsetMoveIdsForSpecies(stage.species);
   const forbidProtect = Boolean(options.forbidProtect || member.forbidProtect);
   const hasExplicitCustomMoves = Array.isArray(member.customMoves) && member.customMoves.length === 4;
+  const defaultMoves = megaOverride?.moves ? [...megaOverride.moves] : baseBuild.moves;
 
   let moves;
   if (hasExplicitCustomMoves) {
-    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, baseBuild.moves);
+    moves = sanitizeCustomMovesForStage(stage.species, member.customMoves, defaultMoves);
     if (forbidProtect) {
       moves = replaceProtectMovesForSpecies(stage.species, moves, normalizedFormat, item || '', ability, {
         nature: effectiveNature,
@@ -4365,13 +4388,13 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
         : item || '';
     moves = enforceFormatProtectAndSupportMoves({
       species: stage.species,
-      role: line.role || 'physical',
+      role: effectiveRole,
       format: normalizedFormat,
       item: ruleCheckItem,
       ability,
       nature: effectiveNature,
       evs: effectiveEvs,
-      moves: baseBuild.moves,
+      moves: defaultMoves,
       legalMoveIds,
       forbidProtect,
     });
@@ -4388,13 +4411,13 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     item = baseBuild.item !== 'Assault Vest' ? baseBuild.item : 'Sitrus Berry';
     moves = enforceFormatProtectAndSupportMoves({
       species: stage.species,
-      role: line.role || 'physical',
+      role: effectiveRole,
       format: normalizedFormat,
       item: item || '',
       ability,
       nature: effectiveNature,
       evs: effectiveEvs,
-      moves: baseBuild.moves,
+      moves: defaultMoves,
       legalMoveIds,
       forbidProtect,
     });

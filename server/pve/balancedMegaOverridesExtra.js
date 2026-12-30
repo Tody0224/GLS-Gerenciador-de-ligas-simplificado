@@ -180,8 +180,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Golisopod-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Liquidation', 'Leech Life', 'Close Combat'] },
-    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Liquidation', 'Leech Life', 'Wide Guard'] },
+    singles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Iron Head', 'Liquidation', 'Close Combat'] },
+    doubles: { evs: EV_PHYS_BULKY, nature: 'Adamant', moves: ['First Impression', 'Iron Head', 'Liquidation', 'Wide Guard'] },
   },
   'Golurk-Mega': {
     role: 'physical',
@@ -255,8 +255,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Meganium-Mega': {
     role: 'special',
-    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Energy Ball', 'Giga Drain', 'Body Press', 'Synthesis'] },
-    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Energy Ball', 'Helping Hand', 'Reflect', 'Light Screen'] },
+    singles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis'] },
+    doubles: { evs: EV_SPEC_BULKY, nature: 'Modest', moves: ['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis'] },
   },
   'Meowstic-M-Mega': {
     role: 'special',
@@ -320,8 +320,8 @@ export const EXTRA_MEGA_BUILD_OVERRIDES = {
   },
   'Starmie-Mega': {
     role: 'physical',
-    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Flip Turn', 'Rapid Spin', 'Recover'] },
-    doubles: { evs: EV_SPEC_FAST, nature: 'Timid', moves: ['Surf', 'Psyshock', 'Ice Beam', 'Icy Wind'] },
+    singles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin'] },
+    doubles: { evs: EV_PHYS_FAST, nature: 'Jolly', moves: ['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin'] },
   },
   'Steelix-Mega': {
     role: 'bulky',

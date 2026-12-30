@@ -9,13 +9,17 @@ import {
 } from './pveSetRules.js';
 import {
   BALANCED_POKEMON_POOL,
+  getMegaBuildOverrideForForm,
   getMovesetVariantsForPoolEntry,
   isLegendarySpecies,
+  MEGA_BUILD_OVERRIDES,
 } from './balancedRandomTeamBuilder.js';
 import {
   buildMemberPreview,
+  getBuildForMember,
   getCuratedShopMovesForMember,
   getEvolutionLine,
+  getLearnsetMoveIdsForSpecies,
   getLegalAbilitiesForMember,
   isRareLegendaryLine,
   ROGUELIKE_EVOLUTION_LINES,
@@ -34,7 +38,7 @@ import {
 import { PvEManager, SPECIAL_SHOP_ITEM_DISCOUNT } from './pveManager.js';
 import { createShowdownLocalServer } from '../showdownLocalServer.js';
 
-const { Dex, Teams } = showdownPkg;
+const { Dex, Teams, TeamValidator } = showdownPkg;
 
 describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Doubles, temas do Diário e Augments', () => {
   it('texto do evento Academia Tática (Campo de Evolução) é claro e conciso em PT-BR', () => {
@@ -331,6 +335,171 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
             expect(isLegendarySpecies(mon.species), `Diário ${dateKey} ${fmt} (${mon.species})`).toBe(false);
           }
         }
+      }
+    }
+  });
+
+  it('aplica builds dedicados para formas Mega na Torre e no Desafio Diário (Meganium-Mega, Starmie-Mega, Golisopod-Mega e todas as 96 Megas)', () => {
+    // 1. Meganium normal vs Meganium @ Meganiumite na Torre (Singles e Doubles)
+    const meganiumNormal = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, setIndex: 0, battlesWon: 5 },
+      'doubles'
+    );
+    expect(meganiumNormal.moves).not.toContain('Solar Beam');
+
+    const meganiumMegaSingles = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, setIndex: 0, customItem: 'Meganiumite', battlesWon: 5 },
+      'singles'
+    );
+    expect(meganiumMegaSingles.nature).toBe('Modest');
+    expect(meganiumMegaSingles.moves).toEqual(['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis']);
+    expect(
+      auditPvESetCoherence({
+        species: 'Meganium',
+        format: 'singles',
+        item: 'Meganiumite',
+        ability: meganiumMegaSingles.ability,
+        nature: meganiumMegaSingles.nature,
+        moves: meganiumMegaSingles.moves,
+      })
+    ).toEqual([]);
+
+    const meganiumMegaDoubles = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, setIndex: 0, customItem: 'Meganiumite', battlesWon: 5 },
+      'doubles'
+    );
+    expect(meganiumMegaDoubles.nature).toBe('Modest');
+    expect(meganiumMegaDoubles.moves).toEqual(['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Protect']);
+    expect(
+      auditPvESetCoherence({
+        species: 'Meganium',
+        format: 'doubles',
+        item: 'Meganiumite',
+        ability: meganiumMegaDoubles.ability,
+        nature: meganiumMegaDoubles.nature,
+        moves: meganiumMegaDoubles.moves,
+      })
+    ).toEqual([]);
+
+    // Inimigo/IA (forbidProtect: true) não recebe Protect em Doubles
+    const meganiumMegaBossDoubles = getBuildForMember(
+      { lineId: 'chikorita', stageIndex: 2, setIndex: 0, customItem: 'Meganiumite', forbidProtect: true },
+      'doubles'
+    );
+    expect(meganiumMegaBossDoubles.moves).toEqual(['Solar Beam', 'Weather Ball', 'Dazzling Gleam', 'Synthesis']);
+
+    // Valida no Showdown TeamValidator (gen9customgame / gen9doublescustomgame)
+    const valSingles = new TeamValidator('gen9customgame').validateTeam([
+      {
+        name: 'Meganium',
+        species: 'Meganium',
+        item: 'Meganiumite',
+        ability: meganiumMegaSingles.ability,
+        moves: meganiumMegaSingles.moves,
+        nature: meganiumMegaSingles.nature,
+        evs: { hp: 252, atk: 0, def: 0, spa: 252, spd: 4, spe: 0 },
+        level: 100,
+      },
+    ]);
+    expect(valSingles).toBeNull();
+    const valDoubles = new TeamValidator('gen9doublescustomgame').validateTeam([
+      {
+        name: 'Meganium',
+        species: 'Meganium',
+        item: 'Meganiumite',
+        ability: meganiumMegaDoubles.ability,
+        moves: meganiumMegaDoubles.moves,
+        nature: meganiumMegaDoubles.nature,
+        evs: { hp: 252, atk: 0, def: 0, spa: 252, spd: 4, spe: 0 },
+        level: 50,
+      },
+      {
+        name: 'Starmie',
+        species: 'Starmie',
+        item: 'Starminite',
+        ability: 'Natural Cure',
+        moves: ['Waterfall', 'Psycho Cut', 'Flip Turn', 'Protect'],
+        nature: 'Jolly',
+        evs: { hp: 0, atk: 252, def: 0, spa: 0, spd: 4, spe: 252 },
+        level: 50,
+      },
+    ]);
+    expect(valDoubles).toBeNull();
+
+    // 2. Starmie normal (Special) vs Starmie @ Starminite (Física com Huge Power em Singles e Doubles)
+    const starmieNormal = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, setIndex: 0, battlesWon: 4 },
+      'doubles'
+    );
+    expect(starmieNormal.nature).toBe('Timid');
+
+    const starmieMegaSingles = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, setIndex: 0, customItem: 'Starminite', battlesWon: 4 },
+      'singles'
+    );
+    expect(starmieMegaSingles.nature).toBe('Jolly');
+    expect(starmieMegaSingles.evs).toContain('252 Atk');
+    expect(starmieMegaSingles.moves).toEqual(['Waterfall', 'Psycho Cut', 'Flip Turn', 'Rapid Spin']);
+
+    const starmieMegaDoubles = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, setIndex: 0, customItem: 'Starminite', battlesWon: 4 },
+      'doubles'
+    );
+    expect(starmieMegaDoubles.nature).toBe('Jolly');
+    expect(starmieMegaDoubles.evs).toContain('252 Atk');
+    expect(starmieMegaDoubles.moves).toEqual(['Waterfall', 'Psycho Cut', 'Flip Turn', 'Protect']);
+
+    // Retirar a Mega Pedra restaura o build da forma normal; customMoves/customNature explícitos são preservados
+    const starmieRestored = getBuildForMember(
+      { lineId: 'staryu', stageIndex: 1, setIndex: 0, customItem: 'Leftovers', battlesWon: 4 },
+      'doubles'
+    );
+    expect(starmieRestored.nature).toBe('Timid');
+
+    const starmieCustomOverride = getBuildForMember(
+      {
+        lineId: 'staryu',
+        stageIndex: 1,
+        setIndex: 0,
+        customItem: 'Starminite',
+        customNature: 'Adamant',
+        customMoves: ['Waterfall', 'Psycho Cut', 'Avalanche', 'Recover'],
+      },
+      'singles'
+    );
+    expect(starmieCustomOverride.nature).toBe('Adamant');
+    expect(starmieCustomOverride.moves).toEqual(['Waterfall', 'Psycho Cut', 'Avalanche', 'Recover']);
+
+    // 3. Golisopod-Mega tem STAB Steel (Iron Head)
+    const golisopodMega = getMegaBuildOverrideForForm('Golisopod-Mega', 'singles');
+    expect(golisopodMega.moves).toContain('Iron Head');
+
+    // 4. Todas as 96 formas Mega em MEGA_BUILD_OVERRIDES têm golpes legais e 0 incoerências em Singles e Doubles
+    expect(Object.keys(MEGA_BUILD_OVERRIDES).length).toBeGreaterThanOrEqual(96);
+    for (const [megaName, ov] of Object.entries(MEGA_BUILD_OVERRIDES)) {
+      const megaSp = Dex.species.get(megaName);
+      const baseSp = Dex.species.get(megaSp.changesFrom || megaSp.baseSpecies);
+      const legal = getLearnsetMoveIdsForSpecies(baseSp.name);
+      const baseAbilities = Object.values(baseSp.abilities || {}).filter(Boolean);
+      const singlesAbility =
+        baseAbilities.find((ab) => !DOUBLES_ONLY_ABILITIES.has(ab)) || baseAbilities[0] || '';
+      const doublesAbility = baseAbilities[0] || '';
+
+      for (const fmt of ['singles', 'doubles']) {
+        const b = ov[fmt];
+        for (const mv of b.moves) {
+          expect(legal.has(Dex.toID(mv)), `${megaName} (${fmt}) golpe ilegal ${mv}`).toBe(true);
+        }
+        const issues = auditPvESetCoherence({
+          species: baseSp.name,
+          format: fmt,
+          item: megaSp.requiredItem || '',
+          ability: fmt === 'singles' ? singlesAbility : doublesAbility,
+          nature: b.nature,
+          evs: b.evs,
+          moves: b.moves,
+        });
+        expect(issues, `${megaName} (${fmt}): ${b.moves.join(', ')}`).toEqual([]);
       }
     }
   });

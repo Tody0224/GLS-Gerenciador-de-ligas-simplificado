@@ -242,6 +242,7 @@ export const ATE_ABILITIES = new Set([
   'Aerilate',
   'Refrigerate',
   'Galvanize',
+  'Dragonize',
   'Normalize',
 ]);
 
@@ -440,7 +441,13 @@ export function isMoveCoherentForAutoSet(moveIdOrName, { species, format = 'sing
   if (mv.id === 'fakeout' && CHOICE_ITEMS.has(item)) return false;
 
   // Bloqueia golpes que só fazem sentido em condições não presentes
-  if (mv.id === 'weatherball' && !['Drought', 'Drizzle', 'Sand Stream', 'Snow Warning', 'Orichalcum Pulse'].includes(ability)) {
+  const megaFormForAuto = getMegaFormInfoForItem(species, item);
+  const autoEffectiveAbility = megaFormForAuto?.abilities?.[0] || ability;
+  if (
+    mv.id === 'weatherball' &&
+    !['Drought', 'Drizzle', 'Sand Stream', 'Snow Warning', 'Orichalcum Pulse', 'Mega Sol'].includes(ability) &&
+    !['Drought', 'Drizzle', 'Sand Stream', 'Snow Warning', 'Orichalcum Pulse', 'Mega Sol'].includes(autoEffectiveAbility)
+  ) {
     return false;
   }
 
@@ -526,8 +533,10 @@ export function isItemCompatibleWithSet(itemName, { species, ability = '', moves
   const hasSun =
     ability === 'Drought' ||
     ability === 'Orichalcum Pulse' ||
+    ability === 'Mega Sol' ||
     effectiveAbility === 'Drought' ||
     effectiveAbility === 'Orichalcum Pulse' ||
+    effectiveAbility === 'Mega Sol' ||
     moveIds.has('sunnyday');
   if ((moveIds.has('solarbeam') || moveIds.has('solarblade')) && !hasSun && item !== 'Power Herb') {
     return false;
@@ -740,8 +749,10 @@ export function auditPvESetCoherence({ species, format = 'singles', item = '', a
   const hasSun =
     ability === 'Drought' ||
     ability === 'Orichalcum Pulse' ||
+    ability === 'Mega Sol' ||
     effectiveAbility === 'Drought' ||
     effectiveAbility === 'Orichalcum Pulse' ||
+    effectiveAbility === 'Mega Sol' ||
     moveIds.has('sunnyday');
   const hasRain =
     ability === 'Drizzle' ||
@@ -1451,10 +1462,19 @@ function pickDoublesFourthSupportMove({
   const hasNonVolatileStatus = [...keptIds].some((id) =>
     ['willowisp', 'thunderwave', 'nuzzle', 'glare', 'spore', 'sleeppowder', 'yawn', 'toxic'].includes(id)
   );
-  const hasSun = ability === 'Drought' || ability === 'Orichalcum Pulse' || keptIds.has('sunnyday');
-  const hasRain = ability === 'Drizzle' || keptIds.has('raindance');
-  const hasSand = ability === 'Sand Stream' || keptIds.has('sandstorm');
-  const hasSnow = ability === 'Snow Warning' || keptIds.has('snowscape');
+  const megaSpForSupport = getMegaFormInfoForItem(species, item);
+  const supportEffectiveAbility = megaSpForSupport?.abilities?.[0] || ability;
+  const hasSun =
+    ability === 'Drought' ||
+    ability === 'Orichalcum Pulse' ||
+    ability === 'Mega Sol' ||
+    supportEffectiveAbility === 'Drought' ||
+    supportEffectiveAbility === 'Orichalcum Pulse' ||
+    supportEffectiveAbility === 'Mega Sol' ||
+    keptIds.has('sunnyday');
+  const hasRain = ability === 'Drizzle' || supportEffectiveAbility === 'Drizzle' || keptIds.has('raindance');
+  const hasSand = ability === 'Sand Stream' || supportEffectiveAbility === 'Sand Stream' || keptIds.has('sandstorm');
+  const hasSnow = ability === 'Snow Warning' || supportEffectiveAbility === 'Snow Warning' || keptIds.has('snowscape');
 
   const candidates = [];
   for (const moveId of legalMoveIds) {
@@ -1542,14 +1562,35 @@ function injectDoublesProtectIntoMoves({
   if (!protectName) return safeMoves;
 
   const sp = Dex.species.get(species || '');
-  const types = Array.isArray(sp?.types) ? sp.types : [];
+  const megaSp = getMegaFormInfoForItem(species, item);
+  const effectiveSp = megaSp || sp;
+  const effectiveAbility = megaSp?.abilities?.[0] || ability;
+  const types = Array.isArray(effectiveSp?.types) ? effectiveSp.types : [];
+  const hasWeatherAbility = [
+    'Drought',
+    'Drizzle',
+    'Sand Stream',
+    'Snow Warning',
+    'Orichalcum Pulse',
+    'Mega Sol',
+  ].includes(effectiveAbility) || [
+    'Drought',
+    'Drizzle',
+    'Sand Stream',
+    'Snow Warning',
+    'Orichalcum Pulse',
+    'Mega Sol',
+  ].includes(ability);
+  const hasAteAbility = ATE_ABILITIES.has(effectiveAbility) || ATE_ABILITIES.has(ability);
   const moveObjs = safeMoves.map((m) => Dex.moves.get(m));
 
   const stabAttackCountByType = new Map();
   for (const mv of moveObjs) {
     if (!mv || !mv.exists || mv.category === 'Status') continue;
-    if (types.includes(mv.type)) {
-      stabAttackCountByType.set(mv.type, (stabAttackCountByType.get(mv.type) || 0) + 1);
+    const isAteStab = hasAteAbility && mv.type === 'Normal';
+    if (types.includes(mv.type) || isAteStab) {
+      const key = isAteStab ? 'ate-stab' : mv.type;
+      stabAttackCountByType.set(key, (stabAttackCountByType.get(key) || 0) + 1);
     }
   }
 
@@ -1579,16 +1620,20 @@ function injectDoublesProtectIntoMoves({
       keepValue = 12;
     } else if (mv.id === 'fakeout') {
       keepValue = 108;
+    } else if (mv.id === 'weatherball' && hasWeatherAbility) {
+      keepValue = 84;
     } else if (DOUBLES_MAJOR_STATUS_OR_CONTROL_IDS.has(mv.id)) {
       keepValue = 78;
     } else if (mv.category === 'Status') {
       keepValue = 46;
     } else {
-      const isStab = types.includes(mv.type);
+      const isAteStab = hasAteAbility && mv.type === 'Normal';
+      const isStab = types.includes(mv.type) || isAteStab;
       const isPriority = mv.priority > 0;
       const isPivot = ['uturn', 'voltswitch', 'flipturn', 'partingshot'].includes(mv.id);
       if (isStab) {
-        const sameTypeCount = stabAttackCountByType.get(mv.type) || 1;
+        const stabKey = isAteStab ? 'ate-stab' : mv.type;
+        const sameTypeCount = stabAttackCountByType.get(stabKey) || 1;
         if (sameTypeCount === 1) {
           keepValue = 92 + Math.min(28, (mv.basePower || 60) / 4);
         } else {
