@@ -26,6 +26,7 @@ import {
   UnifiedPokemonFilterState,
   createPokemonNameMatcher,
 } from '../../../domain/calculators/unifiedPokemonFilter';
+import { matchesPokemonRegions } from '../../../domain/constants/regions';
 import { GlsGeoLoader } from '../../../components/gls';
 
 interface RegulationPokemonManagerProps {
@@ -118,6 +119,7 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
     const matchesName = createPokemonNameMatcher(unifiedFilter.nameTerms, deferredLiveSearchText);
 
     return allPokemon.filter((p) => {
+      if (!matchesPokemonRegions(p, unifiedFilter.regions)) return false;
       if (typeIdSet && !typeIdSet.has(p.id)) return false;
       if (!isPokemonEligibleByMechanics(p.name, regulation)) return false;
 
@@ -127,7 +129,7 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
 
       return matchesName(p);
     });
-  }, [allPokemon, unifiedFilter.nameTerms, deferredLiveSearchText, typeIdSet, statusFilter, regulation]);
+  }, [allPokemon, unifiedFilter.regions, unifiedFilter.nameTerms, deferredLiveSearchText, typeIdSet, statusFilter, regulation]);
 
   const { statsById, isLoading: isLoadingStats, isError: isStatsError, refetch: refetchStats } =
     usePokemonBaseStats(filteredCatalog, sortBy !== 'default' && !isLoadingIndex && !isLoadingType);
@@ -299,7 +301,7 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
                 className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs font-mono text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
               />
             }
-            placeholder="Buscar por nome, nº, tipo (fogo) ou status (permitidos/banidos)..."
+            placeholder="Buscar por nome, nº, tipo (fogo), região (kanto) ou status (permitidos/banidos)..."
           />
         </div>
 

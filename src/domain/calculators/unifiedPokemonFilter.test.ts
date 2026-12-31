@@ -120,7 +120,47 @@ describe('unifiedPokemonFilter domain logic', () => {
     });
     expect(state.minBaseSpeed).toBe(100);
 
-    expect(countActiveUnifiedFilters(state)).toBe(5);
+    state = applyFilterSuggestion(state, {
+      id: 'region:hoenn',
+      kind: 'region',
+      value: 'hoenn',
+      label: 'Hoenn (Gen 3)',
+      subtitle: 'Região · #252–#386',
+      score: 955,
+    });
+    state = applyFilterSuggestion(state, {
+      id: 'region:kanto',
+      kind: 'region',
+      value: 'kanto',
+      label: 'Kanto (Gen 1)',
+      subtitle: 'Região · #1–#151',
+      score: 955,
+    });
+    expect(state.regions).toEqual(['hoenn', 'kanto']);
+
+    expect(countActiveUnifiedFilters(state)).toBe(7);
+  });
+
+  it('builds suggestions for regions by name, alias, gen and prefix', () => {
+    const kantoSuggestions = buildUnifiedFilterSuggestions({
+      query: 'kanto',
+      state: EMPTY_UNIFIED_FILTER_STATE,
+    });
+    expect(kantoSuggestions[0]?.kind).toBe('region');
+    expect(kantoSuggestions[0]?.value).toBe('kanto');
+
+    const sinohSuggestions = buildUnifiedFilterSuggestions({
+      query: 'sinoh',
+      state: EMPTY_UNIFIED_FILTER_STATE,
+    });
+    expect(sinohSuggestions.some((s) => s.kind === 'region' && s.value === 'sinnoh')).toBe(true);
+
+    const prefixedSuggestions = buildUnifiedFilterSuggestions({
+      query: 'região:',
+      state: EMPTY_UNIFIED_FILTER_STATE,
+    });
+    expect(prefixedSuggestions.every((s) => s.kind === 'region')).toBe(true);
+    expect(prefixedSuggestions.length).toBeGreaterThanOrEqual(9);
   });
 
   it('matches pokemon name and id terms', () => {

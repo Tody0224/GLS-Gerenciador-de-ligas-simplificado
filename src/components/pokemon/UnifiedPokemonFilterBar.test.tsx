@@ -10,6 +10,7 @@ it('renders UnifiedPokemonFilterBar with search input, tags button and handles a
       value={{
         ...EMPTY_UNIFIED_FILTER_STATE,
         types: ['fire'],
+        regions: ['kanto', 'hoenn'],
         moves: ['trick-room'],
         abilities: ['intimidate'],
         nameTerms: ['charizard'],
@@ -25,6 +26,8 @@ it('renders UnifiedPokemonFilterBar with search input, tags button and handles a
 
   // Verifies tags rendered in the single bar
   expect(markupWithTags).toContain('Tipo: Fogo');
+  expect(markupWithTags).toContain('Região: Kanto');
+  expect(markupWithTags).toContain('Região: Hoenn');
   expect(markupWithTags).toContain('Golpe: trick room');
   expect(markupWithTags).toContain('Hab: intimidate');
   expect(markupWithTags).toContain('Nome: charizard');

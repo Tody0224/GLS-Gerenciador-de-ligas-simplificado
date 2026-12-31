@@ -80,6 +80,7 @@ import {
 } from '../../domain/calculators/pokemonFilterFusion';
 import { getRequiredMegaStoneForSpecies } from '../../domain/constants/megaStones';
 import { UnifiedPokemonFilterBar } from '../../components/pokemon/UnifiedPokemonFilterBar';
+import { matchesPokemonRegions } from '../../domain/constants/regions';
 import {
   EMPTY_UNIFIED_FILTER_STATE,
   UnifiedPokemonFilterState,
@@ -439,6 +440,7 @@ export const TeamBuilderPage: React.FC = () => {
     const matchesName = createPokemonNameMatcher(unifiedFilter.nameTerms, deferredLiveSearchText);
 
     return allowedInRegulation.filter((p) => {
+      if (!matchesPokemonRegions(p, unifiedFilter.regions)) return false;
       if (primaryTypeIds && !primaryTypeIds.has(p.id)) return false;
       if (secondaryTypeIds && !secondaryTypeIds.has(p.id)) return false;
       if (abilityIds && !abilityIds.has(p.id)) return false;
@@ -451,6 +453,7 @@ export const TeamBuilderPage: React.FC = () => {
     });
   }, [
     allowedInRegulation,
+    unifiedFilter.regions,
     primaryTypeIds,
     secondaryTypeIds,
     abilityIds,
@@ -1103,7 +1106,7 @@ export const TeamBuilderPage: React.FC = () => {
                 Pokémon Permitidos na Regulação
               </h3>
               <p className="text-sm text-[#8793A1]">
-                Barra única com tags para <strong className="text-[#F0F2F5]">nome, nº, tipos, habilidades, golpes e velocidade</strong>.
+                Barra única com tags para <strong className="text-[#F0F2F5]">nome, nº, tipos, regiões, habilidades, golpes e velocidade</strong>.
               </p>
             </div>
 
@@ -1142,7 +1145,7 @@ export const TeamBuilderPage: React.FC = () => {
                 className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
               />
             }
-            placeholder="Buscar por nome, número, tipo, golpe, habilidade ou vel<=55..."
+            placeholder="Buscar por nome, número, tipo, região, golpe, habilidade ou vel<=55..."
           />
         </div>
 

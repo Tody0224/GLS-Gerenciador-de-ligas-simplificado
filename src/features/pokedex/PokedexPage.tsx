@@ -34,6 +34,7 @@ import {
   countActiveUnifiedFilters,
   createPokemonNameMatcher,
 } from '../../domain/calculators/unifiedPokemonFilter';
+import { matchesPokemonRegions } from '../../domain/constants/regions';
 import { GlsGlyphPokedex, GlsSectionHeader } from '../../components/gls';
 
 export const PokedexPage: React.FC = () => {
@@ -258,6 +259,7 @@ export const PokedexPage: React.FC = () => {
     const matchesName = createPokemonNameMatcher(unifiedFilter.nameTerms, deferredLiveSearchText);
 
     return allPokemon.filter((p) => {
+      if (!matchesPokemonRegions(p, unifiedFilter.regions)) return false;
       if (primaryTypeIds && !primaryTypeIds.has(p.id)) return false;
       if (secondaryTypeIds && !secondaryTypeIds.has(p.id)) return false;
       if (abilityIds && !abilityIds.has(p.id)) return false;
@@ -270,6 +272,7 @@ export const PokedexPage: React.FC = () => {
     });
   }, [
     allPokemon,
+    unifiedFilter.regions,
     primaryTypeIds,
     secondaryTypeIds,
     abilityIds,
@@ -384,7 +387,7 @@ export const PokedexPage: React.FC = () => {
               className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs font-mono text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
             />
           }
-          placeholder="Buscar por nome, número, tipo, golpe ou habilidade..."
+          placeholder="Buscar por nome, número, tipo, região, golpe ou habilidade..."
         />
       </div>
 
@@ -417,7 +420,7 @@ export const PokedexPage: React.FC = () => {
             Nenhum Pokémon encontrado com esses filtros.
           </p>
           <p className="text-xs text-[#8793A1]">
-            Tente remover algum golpe, habilidade ou tipo selecionado.
+            Tente remover algum golpe, habilidade, tipo ou região selecionada.
           </p>
         </div>
       ) : (

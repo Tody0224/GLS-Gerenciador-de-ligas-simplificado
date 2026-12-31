@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Search, X, Tag, ChevronDown, Sparkles, Zap, Shield, Swords, Gauge, Check } from 'lucide-react';
+import { Search, X, Tag, ChevronDown, Sparkles, Zap, Shield, Swords, Gauge, Check, MapPin } from 'lucide-react';
 import {
   UnifiedPokemonFilterState,
   NamedCatalogEntry,
@@ -10,6 +10,7 @@ import {
   countActiveUnifiedFilters,
 } from '../../domain/calculators/unifiedPokemonFilter';
 import { POKEMON_TYPES, getPokemonTypeLabel, TYPE_COLORS } from '../../domain/constants/types';
+import { POKEMON_REGIONS, PokemonRegionId, getPokemonRegionLabel } from '../../domain/constants/regions';
 import { SPEED_TIER_ORDER, getSpeedTierInfo, SpeedTierId } from '../../domain/calculators/speedTier';
 
 export interface UnifiedPokemonFilterBarProps {
@@ -20,6 +21,7 @@ export interface UnifiedPokemonFilterBarProps {
   placeholder?: string;
   allAbilities?: ReadonlyArray<NamedCatalogEntry>;
   allMoves?: ReadonlyArray<NamedCatalogEntry>;
+  enableRegions?: boolean;
   enableAbilities?: boolean;
   enableMoves?: boolean;
   enableSpeedFilters?: boolean;
@@ -36,9 +38,10 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
   onChange,
   liveText,
   onLiveTextChange,
-  placeholder = 'Buscar por nome, nº, tipo (fogo), golpe (trick room), habilidade...',
+  placeholder = 'Buscar por nome, nº, tipo (fogo), região (kanto), golpe ou habilidade...',
   allAbilities = [],
   allMoves = [],
+  enableRegions = true,
   enableAbilities = true,
   enableMoves = true,
   enableSpeedFilters = true,
@@ -81,6 +84,7 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
       state: value,
       allAbilities,
       allMoves,
+      enableRegions,
       enableAbilities,
       enableMoves,
       enableSpeedFilters,
@@ -92,6 +96,7 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
     value,
     allAbilities,
     allMoves,
+    enableRegions,
     enableAbilities,
     enableMoves,
     enableSpeedFilters,
@@ -202,6 +207,10 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
     onChange({ ...value, types: value.types.filter((t) => t !== type) });
   };
 
+  const removeRegion = (region: PokemonRegionId) => {
+    onChange({ ...value, regions: value.regions.filter((r) => r !== region) });
+  };
+
   const removeAbility = (ability: string) => {
     onChange({ ...value, abilities: value.abilities.filter((a) => a !== ability) });
   };
@@ -232,6 +241,7 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
 
   const hasActiveTags =
     value.types.length > 0 ||
+    value.regions.length > 0 ||
     value.abilities.length > 0 ||
     value.moves.length > 0 ||
     value.speedTiers.length > 0 ||
@@ -356,6 +366,8 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
                         ? 'bg-[#080A0E]/20 text-[#080A0E]'
                         : item.kind === 'type'
                         ? 'bg-amber-500/15 text-amber-300'
+                        : item.kind === 'region'
+                        ? 'bg-teal-500/15 text-teal-300'
                         : item.kind === 'ability'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : item.kind === 'move'
@@ -369,6 +381,8 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
                   >
                     {item.kind === 'type'
                       ? 'Tipo'
+                      : item.kind === 'region'
+                      ? 'Região'
                       : item.kind === 'ability'
                       ? 'Hab'
                       : item.kind === 'move'
@@ -439,6 +453,55 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
               })}
             </div>
           </div>
+
+          {enableRegions && (
+            <div className="pt-2.5 border-t border-[#28313C]">
+              <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-[#8793A1] mb-2">
+                <MapPin className="w-3.5 h-3.5 text-teal-300" />
+                <span>Regiões</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {POKEMON_REGIONS.map((region) => {
+                  const isSelected = value.regions.includes(region.id);
+                  return (
+                    <button
+                      key={region.id}
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) {
+                          removeRegion(region.id);
+                        } else {
+                          handleApplySuggestion({
+                            id: `region:${region.id}`,
+                            kind: 'region',
+                            value: region.id,
+                            label: `${region.label} (Gen ${region.generation})`,
+                            subtitle: `Região · #${region.dexRange[0]}–#${region.dexRange[1]}`,
+                            score: 100,
+                          });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium border transition-colors ${
+                        isSelected
+                          ? 'bg-[#38C8E8] text-[#080A0E] border-[#38C8E8] font-semibold'
+                          : 'bg-[#080A0E] hover:bg-[#1A2029] text-[#F0F2F5] border-[#28313C]'
+                      }`}
+                    >
+                      <span>{region.label}</span>
+                      <span
+                        className={`font-mono text-[10px] ${
+                          isSelected ? 'text-[#080A0E]/75' : 'text-[#8793A1]'
+                        }`}
+                      >
+                        G{region.generation}
+                      </span>
+                      {isSelected && <Check className="w-3 h-3 ml-0.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {enableSpeedFilters && (
             <div className="pt-2.5 border-t border-[#28313C]">
@@ -552,6 +615,27 @@ export const UnifiedPokemonFilterBar: React.FC<UnifiedPokemonFilterBarProps> = (
                   onClick={() => removeType(type)}
                   className="p-0.5 hover:bg-amber-800/60 rounded-sm text-amber-300 hover:text-white transition-colors"
                   aria-label={`Remover tipo ${label}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            );
+          })}
+
+          {value.regions.map((regionId) => {
+            const regionLabel = getPokemonRegionLabel(regionId);
+            return (
+              <span
+                key={`region-${regionId}`}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-sm text-xs font-mono font-medium bg-teal-950/50 text-teal-200 border border-teal-700/70"
+              >
+                <MapPin className="w-3 h-3 text-teal-300 shrink-0" />
+                <span>Região: {regionLabel}</span>
+                <button
+                  type="button"
+                  onClick={() => removeRegion(regionId)}
+                  className="p-0.5 hover:bg-teal-800/60 rounded-sm text-teal-300 hover:text-white transition-colors"
+                  aria-label={`Remover região ${regionLabel}`}
                 >
                   <X className="w-3 h-3" />
                 </button>

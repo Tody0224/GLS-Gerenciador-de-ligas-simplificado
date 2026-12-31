@@ -1,10 +1,12 @@
 import { SpeedTierId, SPEED_TIER_ORDER, getSpeedTierInfo } from './speedTier';
 import { POKEMON_TYPES, getPokemonTypeLabel } from '../constants/types';
+import { POKEMON_REGIONS, PokemonRegionId } from '../constants/regions';
 
 export type RegulationStatusFilter = 'allowed' | 'banned';
 
 export interface UnifiedPokemonFilterState {
   types: string[];
+  regions: PokemonRegionId[];
   abilities: string[];
   moves: string[];
   speedTiers: SpeedTierId[];
@@ -16,6 +18,7 @@ export interface UnifiedPokemonFilterState {
 
 export const EMPTY_UNIFIED_FILTER_STATE: UnifiedPokemonFilterState = {
   types: [],
+  regions: [],
   abilities: [],
   moves: [],
   speedTiers: [],
@@ -32,6 +35,7 @@ export interface NamedCatalogEntry {
 
 export type FilterTagSuggestion =
   | { id: string; kind: 'type'; value: string; label: string; subtitle: string; score: number }
+  | { id: string; kind: 'region'; value: PokemonRegionId; label: string; subtitle: string; score: number }
   | { id: string; kind: 'ability'; value: string; label: string; subtitle: string; score: number }
   | { id: string; kind: 'move'; value: string; label: string; subtitle: string; score: number }
   | { id: string; kind: 'speed_tier'; value: SpeedTierId; label: string; subtitle: string; score: number }
@@ -133,6 +137,7 @@ export interface BuildSuggestionsOptions {
   state: UnifiedPokemonFilterState;
   allAbilities?: ReadonlyArray<NamedCatalogEntry>;
   allMoves?: ReadonlyArray<NamedCatalogEntry>;
+  enableRegions?: boolean;
   enableAbilities?: boolean;
   enableMoves?: boolean;
   enableSpeedFilters?: boolean;
@@ -145,6 +150,7 @@ export function buildUnifiedFilterSuggestions({
   state,
   allAbilities = [],
   allMoves = [],
+  enableRegions = true,
   enableAbilities = true,
   enableMoves = true,
   enableSpeedFilters = true,
@@ -155,14 +161,17 @@ export function buildUnifiedFilterSuggestions({
   const norm = normalizeSearchText(trimmed);
   if (!norm) return [];
 
-  let scopedCategory: 'all' | 'type' | 'ability' | 'move' | 'speed' = 'all';
+  let scopedCategory: 'all' | 'type' | 'region' | 'ability' | 'move' | 'speed' = 'all';
   let effectiveNorm = norm;
 
-  const prefixMatch = norm.match(/^(tipo|type|hab|habilidade|ability|golpe|move|atk|vel|velocidade|spe|speed)\s*:\s*(.*)$/);
+  const prefixMatch = norm.match(
+    /^(tipo|type|regiao|region|reg|hab|habilidade|ability|golpe|move|atk|vel|velocidade|spe|speed)\s*:\s*(.*)$/
+  );
   if (prefixMatch) {
     const prefix = prefixMatch[1];
     effectiveNorm = prefixMatch[2].trim();
     if (prefix === 'tipo' || prefix === 'type') scopedCategory = 'type';
+    else if (prefix === 'regiao' || prefix === 'region' || prefix === 'reg') scopedCategory = 'region';
     else if (prefix === 'hab' || prefix === 'habilidade' || prefix === 'ability') scopedCategory = 'ability';
     else if (prefix === 'golpe' || prefix === 'move' || prefix === 'atk') scopedCategory = 'move';
     else scopedCategory = 'speed';
@@ -259,6 +268,40 @@ export function buildUnifiedFilterSuggestions({
           label: `${ptLabel} (${formatSlugLabel(type)})`,
           subtitle: state.types.length >= 2 ? 'Tipo (substitui o 2º tipo)' : 'Tipo',
           score: exact ? 950 : startsWith ? 580 : 460,
+        });
+      }
+    }
+  }
+
+  // 2b. Regions (Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos, Alola, Galar, Hisui, Paldea)
+  if (enableRegions && (scopedCategory === 'all' || scopedCategory === 'region')) {
+    for (const region of POKEMON_REGIONS) {
+      if (state.regions.includes(region.id)) continue;
+      const labelNorm = normalizeSearchText(region.label);
+      const matchesKeyword = region.keywords.some(
+        (kw) => kw.includes(effectiveNorm) || (effectiveNorm.length >= 3 && effectiveNorm === kw)
+      );
+      const exactLabel = labelNorm === effectiveNorm;
+      const exactKeyword = region.keywords.some((kw) => kw === effectiveNorm);
+      const startsWith = labelNorm.startsWith(effectiveNorm);
+
+      if (!effectiveNorm || labelNorm.includes(effectiveNorm) || matchesKeyword) {
+        const [minDex, maxDex] = region.dexRange;
+        suggestions.push({
+          id: `region:${region.id}`,
+          kind: 'region',
+          value: region.id,
+          label: `${region.label} (Gen ${region.generation})`,
+          subtitle: `Região · #${minDex}–#${maxDex}`,
+          score: exactLabel
+            ? 955
+            : exactKeyword
+            ? 880
+            : startsWith
+            ? 585
+            : scopedCategory === 'region'
+            ? 500
+            : 465,
         });
       }
     }
@@ -414,6 +457,10 @@ export function applyFilterSuggestion(
         types: [...state.types.slice(0, Math.max(0, maxTypes - 1)), suggestion.value],
       };
     }
+    case 'region': {
+      if (state.regions.includes(suggestion.value)) return state;
+      return { ...state, regions: [...state.regions, suggestion.value] };
+    }
     case 'ability': {
       if (state.abilities.includes(suggestion.value)) return state;
       return { ...state, abilities: [...state.abilities, suggestion.value] };
@@ -451,7 +498,11 @@ export function applyFilterSuggestion(
 export function shouldUseLiveTextAsNameFilter(liveInput: string): boolean {
   const norm = normalizeSearchText(liveInput);
   if (!norm) return false;
-  if (/^(tipo|type|hab|habilidade|ability|golpe|move|atk|vel|velocidade|spe|speed)\s*:/.test(norm)) {
+  if (
+    /^(tipo|type|regiao|region|reg|hab|habilidade|ability|golpe|move|atk|vel|velocidade|spe|speed)\s*:/.test(
+      norm
+    )
+  ) {
     return false;
   }
   if (/^(<=|>=|<|>)/.test(norm)) {
@@ -508,6 +559,7 @@ export function countActiveUnifiedFilters(
 ): number {
   return (
     state.types.length +
+    state.regions.length +
     state.abilities.length +
     state.moves.length +
     state.speedTiers.length +
