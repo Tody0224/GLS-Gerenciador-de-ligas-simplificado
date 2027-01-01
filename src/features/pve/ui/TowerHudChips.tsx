@@ -23,7 +23,7 @@ export const HudChip: React.FC<ChipProps> = ({ icon, label, value, tone = 'cyan'
     title={label}
     aria-label={`${label}: ${typeof value === 'string' || typeof value === 'number' ? value : ''}`}
     data-testid={testId}
-    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums ${TONES[tone]}`}
+    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums whitespace-nowrap shrink-0 ${TONES[tone]}`}
   >
     <span aria-hidden="true" className="shrink-0">
       {icon}
@@ -31,6 +31,13 @@ export const HudChip: React.FC<ChipProps> = ({ icon, label, value, tone = 'cyan'
     <span>{value}</span>
   </span>
 );
+
+function formatCompactBattleLabel(formatLabel: string): string {
+  const lower = formatLabel.toLowerCase();
+  if (lower.includes('doubles')) return 'Doubles VGC';
+  if (lower.includes('singles')) return 'Singles';
+  return formatLabel;
+}
 
 interface TowerStatusChipsProps {
   currentFloor: number;
@@ -51,6 +58,7 @@ export const TowerStatusChips: React.FC<TowerStatusChipsProps> = ({
   isAugments,
 }) => {
   const progress = getTowerProgressSummary(currentFloor, floorsCleared, totalFloors);
+  const compactFormat = formatCompactBattleLabel(formatLabel);
   return (
     <>
       <HudChip
@@ -68,8 +76,8 @@ export const TowerStatusChips: React.FC<TowerStatusChipsProps> = ({
       />
       <HudChip
         icon={<Layers className="w-3.5 h-3.5" />}
-        label="Formato de batalha"
-        value={formatLabel}
+        label={`Formato de batalha: ${formatLabel}`}
+        value={compactFormat}
         tone="violet"
       />
       {isAugments && (

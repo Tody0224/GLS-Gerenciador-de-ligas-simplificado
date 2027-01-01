@@ -3472,6 +3472,30 @@ app.post('/api/pve/tower/run/shop/buy', async (req, res) => {
   }
 });
 
+app.post('/api/pve/tower/run/special-event', async (req, res) => {
+  try {
+    const userId = await pveAccountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, pactId, forgeSourceIds, targetItemName } = req.body ?? {};
+    const result = await pveManager.resolveTowerSpecialEvent({
+      userId,
+      partyIndex,
+      pactId,
+      forgeSourceIds,
+      targetItemName,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível concluir o evento especial.',
+    });
+  }
+});
+
 app.post('/api/pve/tower/run/reward/skip-step', async (req, res) => {
   try {
     const userId = await pveAccountUser(req);

@@ -1,9 +1,9 @@
 import React from 'react';
 import {
   Check,
+  Gift,
   Lock,
   Package,
-  ShoppingBag,
   SkipForward,
   SlidersHorizontal,
   Sparkles,
@@ -37,7 +37,7 @@ interface TowerTabRailProps {
 
 const TAB_ICONS: Record<TowerHubTabId, React.ComponentType<{ className?: string }>> = {
   time: Users,
-  loja: ShoppingBag,
+  loja: Gift,
   moves: Wand2,
   abilities: Sparkles,
   items: Package,

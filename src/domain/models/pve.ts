@@ -505,6 +505,95 @@ export interface PvETowerMegaEvent {
   items: PvETowerMegaStoneOption[];
 }
 
+export type PvETowerSpecialEventType =
+  | 'evolution_altar'
+  | 'hidden_ability_mentor'
+  | 'mystery_trade'
+  | 'risk_pact'
+  | 'item_forge';
+
+export interface PvETowerSpecialEventEvolutionTarget {
+  partyIndex: number;
+  species: string;
+  spriteId: string;
+  dexNum: number;
+  currentBattles: number;
+  requiredBattles: number;
+  boostedBattles: number;
+  willUnlockNow: boolean;
+  nextSpeciesNames: string[];
+}
+
+export interface PvETowerSpecialEventHiddenAbilityTarget {
+  partyIndex: number;
+  species: string;
+  spriteId: string;
+  dexNum: number;
+  currentAbility: string;
+  hiddenAbility: string;
+  hiddenDesc: string;
+}
+
+export interface PvETowerSpecialEventPactOption {
+  id: string;
+  title: string;
+  rewardLabel: string;
+  rewardDetail: string;
+  penaltyLabel: string;
+  debuffType: string;
+  debuffScope: string;
+  debuffTargetFloor: number;
+  coinsGain: number;
+  itemGain: string | null;
+  evoBoostAll: number;
+}
+
+export interface PvETowerSpecialEventForgeSource {
+  id: string;
+  source: 'bag' | 'party';
+  bagIndex: number | null;
+  partyIndex: number | null;
+  itemName: string;
+  category: string;
+  ownerLabel: string;
+}
+
+export interface PvETowerSpecialEventForgeOutput {
+  name: string;
+  category: string;
+  description: string;
+  isMegaStone?: boolean;
+}
+
+export interface PvETowerSpecialEventTradeResult {
+  sentSpecies: string;
+  receivedSpecies: string;
+  receivedSpriteId: string;
+  receivedDexNum: number;
+  receivedAbility: string;
+  receivedItem: string;
+}
+
+export interface PvETowerSpecialEvent {
+  active: boolean;
+  type: PvETowerSpecialEventType;
+  title: string;
+  subtitle: string;
+  badge: string;
+  cost: number;
+  baseCost: number;
+  normalAbilityCost?: number;
+  available: boolean;
+  resolved: boolean;
+  resolvedSummary: string | null;
+  tradeResult: PvETowerSpecialEventTradeResult | null;
+  evolutionTargets: PvETowerSpecialEventEvolutionTarget[];
+  hiddenAbilityTargets: PvETowerSpecialEventHiddenAbilityTarget[];
+  pacts: PvETowerSpecialEventPactOption[];
+  forgeSources: PvETowerSpecialEventForgeSource[];
+  forgeOutputs: PvETowerSpecialEventForgeOutput[];
+}
+
 export interface PvETowerShopState {
   available: boolean;
   chosenDivision?: PvEShopDivision | null;
@@ -536,6 +625,7 @@ export interface PvETowerShopState {
   abilityPurchasesRemaining?: number;
   maxAbilityPurchasesPerFloor?: number;
   megaEvent?: PvETowerMegaEvent | null;
+  specialEvent?: PvETowerSpecialEvent | null;
   stockSize?: number;
   freeShopRerollsRemaining?: number;
   bonusShopRerolls?: number;

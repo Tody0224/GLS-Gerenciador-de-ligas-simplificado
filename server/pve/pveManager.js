@@ -51,6 +51,7 @@ import {
   isMegaStoneCompatibleWithMember,
   isMoveLegalForSpecies,
   isSignatureItemCompatibleWithMember,
+  resolveEvolvedCustomAbility,
   resolveStageFromLine,
   resolveUniqueChoicePreviews,
   resolveUniqueTeamBuilds,
@@ -70,6 +71,10 @@ import {
   TOWER_SHOP_DIVISIONS,
   TOWER_SHOP_ITEMS,
 } from './roguelikeTowerEngine.js';
+import {
+  getOrBuildSpecialEventForRun,
+  resolveSpecialEventAction,
+} from './towerSpecialEvents.js';
 import {
   applyAugmentImmediateEffects,
   applyBossAugmentToMembers,
@@ -1354,6 +1359,10 @@ export class PvEManager {
     const megaEvent = shopAvailable
       ? this.getMegaEventForRun(run, format, floorNum, mods)
       : null;
+    const specialEvent =
+      shopAvailable && !megaEvent?.active
+        ? getOrBuildSpecialEventForRun({ run, format, floorNum, mods })
+        : null;
     const shop = {
       available: shopAvailable,
       costs: mods.shopCosts,
@@ -1388,6 +1397,7 @@ export class PvEManager {
       abilityPurchasesRemaining: Math.max(0, maxShopPurchases - abilityPurchasesUsed),
       maxAbilityPurchasesPerFloor: maxShopPurchases,
       megaEvent,
+      specialEvent,
       moveOptionsByPartyIndex: shopAvailable
         ? (run.party || []).map((member) => getCuratedShopMovesForMember(member, format, 200))
         : [],
@@ -1829,6 +1839,7 @@ export class PvEManager {
                 setIndex: replacement.setIndex || 0,
                 levelOffset: 0,
                 customItem: replacement.customItem || null,
+                customAbility: replacement.customAbility || null,
               };
             }
           }
@@ -1881,6 +1892,7 @@ export class PvEManager {
                 setIndex: replacement.setIndex || 0,
                 levelOffset: Number(replacement.levelOffset) || 0,
                 customItem: TOWER_ITEMLESS_SENTINEL,
+                customAbility: replacement.customAbility || null,
               };
             }
           }
@@ -2063,6 +2075,7 @@ export class PvEManager {
         setIndex: c.setIndex || 0,
         levelOffset: 0,
         customItem: c.customItem || null,
+        customAbility: c.customAbility || null,
       })),
       pendingBranchEvolutions: [],
       pendingSignatureMoves: [],
@@ -2167,6 +2180,7 @@ export class PvEManager {
         branchId: picked.branchId || null,
         setIndex: picked.setIndex || 0,
         customItem: picked.customItem || null,
+        customAbility: picked.customAbility || null,
         levelOffset: 0,
         battlesWon: 0,
       }));
@@ -2210,6 +2224,7 @@ export class PvEManager {
         run.rewardStepsSkipped = [];
         run.currentFloorRewardModifiers = null;
         run.forceMegaEvent = false;
+        run.specialEventStock = null;
         run.lastSpecialNodeNotice = null;
         run.selectedLaneIndex = null;
         run.selectedEnemyTier = null;
@@ -2254,6 +2269,7 @@ export class PvEManager {
           branchId: picked.branchId || null,
           setIndex: picked.setIndex || 0,
           customItem: TOWER_ITEMLESS_SENTINEL,
+          customAbility: picked.customAbility || null,
           levelOffset: Number(picked.levelOffset) || 0,
           battlesWon: 0,
         };
@@ -2452,6 +2468,7 @@ export class PvEManager {
       setIndex: replacement.setIndex || 0,
       levelOffset: 0,
       customItem: replacement.customItem || null,
+      customAbility: replacement.customAbility || null,
     };
 
     run.starterRerollsUsed = nextUsed;
@@ -2642,6 +2659,7 @@ export class PvEManager {
       setIndex: c.setIndex || 0,
       levelOffset: Number(c.levelOffset) || 0,
       customItem: TOWER_ITEMLESS_SENTINEL,
+      customAbility: c.customAbility || null,
     }));
     run.updatedAt = new Date().toISOString();
 
@@ -2741,10 +2759,14 @@ export class PvEManager {
       baseBuild.moves
     );
 
-    const nextCustomAbility =
-      member.customAbility && isAbilityLegalForSpecies(targetStage.species, member.customAbility)
-        ? member.customAbility
-        : null;
+    const fromStage = resolveStageFromLine(line, member.stageIndex || 0, member.branchId);
+    const nextCustomAbility = resolveEvolvedCustomAbility(
+      fromStage.species,
+      targetStage.species,
+      member.customAbility || currentPreview?.ability || null,
+      format,
+      `${member.lineId}:${pending.targetStageIndex}:${effectiveBranchId || ''}`
+    );
 
     const nextParty = run.party.map((m, i) =>
       i === idx
@@ -3492,6 +3514,60 @@ export class PvEManager {
     }
 
     throw new Error('Ação da Loja da Torre inválida.');
+  }
+
+  async resolveTowerSpecialEvent({
+    userId,
+    partyIndex = null,
+    pactId = null,
+    forgeSourceIds = null,
+    targetItemName = null,
+  }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para resolver o evento.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || run.phase !== 'reward_draft') {
+      throw new Error('Os eventos especiais ficam disponíveis apenas após vencer um andar.');
+    }
+
+    const todayDateKey = getTodayDateKey();
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const floorNum = Math.max(1, Number(run.currentFloor) || 1);
+    const mods = this.computeEffectiveTowerModifiers(run);
+    const megaEvent = this.getMegaEventForRun(run, format, floorNum, mods);
+    if (megaEvent?.active) {
+      throw new Error('Neste andar o evento aberto é o Mercado Mega.');
+    }
+
+    const outcome = resolveSpecialEventAction({
+      run,
+      format,
+      floorNum,
+      mods,
+      maxInventorySlots: MAX_TOWER_INVENTORY_SLOTS,
+      partyIndex,
+      pactId,
+      forgeSourceIds,
+      targetItemName,
+    });
+
+    run.updatedAt = new Date().toISOString();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      eventType: outcome.eventType,
+      summary: outcome.summary,
+      tradeResult: outcome.tradeResult || null,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
   }
 
   async skipTowerRewardStep({ userId, step }) {
@@ -4364,6 +4440,7 @@ export class PvEManager {
     run.routeFreeRewardClaimed = routeFreeRewardClaimed;
     run.forceMegaEvent = forceMegaEvent;
     run.megaEventStock = null;
+    run.specialEventStock = null;
     run.itemShopStock = null;
     run.itemPurchasedThisFloor = 0;
     run.movePurchasedThisFloor = 0;
@@ -4425,6 +4502,7 @@ export class PvEManager {
         setIndex: c.setIndex || 0,
         levelOffset: Number(c.levelOffset) || 0,
         customItem: TOWER_ITEMLESS_SENTINEL,
+        customAbility: c.customAbility || null,
       }));
     } else {
       run.pendingChoices = [];
@@ -5084,6 +5162,7 @@ export class PvEManager {
           run.forceMegaEvent = false;
           run.itemPurchasedThisFloor = 0;
           run.megaEventStock = null;
+          run.specialEventStock = null;
           run.itemShopStock = null;
           run.movePurchasedThisFloor = 0;
           run.abilityPurchasedThisFloor = 0;
@@ -5168,6 +5247,7 @@ export class PvEManager {
               setIndex: c.setIndex || 0,
               levelOffset: Number(c.levelOffset) || 0,
               customItem: TOWER_ITEMLESS_SENTINEL,
+              customAbility: c.customAbility || null,
             }));
             this.ensureLockedFloorShopStocks(run, run.format === 'doubles' ? 'doubles' : 'singles', effectiveMods);
             needsRewardDraft = true;

@@ -44,7 +44,7 @@ const CHAMPIONS_DEX = typeof Dex.mod === 'function' ? Dex.mod('champions') : nul
 // Random seletivo por função/tipo + progressão evolutiva real
 // ======================================================
 
-function createSeededRng(seedInput) {
+export function createSeededRng(seedInput) {
   let state = (Number(seedInput) >>> 0) || 1;
   return function nextRandom() {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -54,7 +54,7 @@ function createSeededRng(seedInput) {
   };
 }
 
-function hashSeed(text) {
+export function hashSeed(text) {
   let h = 2166136261;
   const str = String(text || 'gls-roguelike');
   for (let i = 0; i < str.length; i++) {
@@ -4575,6 +4575,74 @@ export function getLegalAbilitiesForMember(member, format = 'singles') {
   return singlesFriendly.length > 0 ? singlesFriendly : all;
 }
 
+/**
+ * Sorteia aleatoriamente uma habilidade regular (slots '0' ou '1') legal para a espécie,
+ * evitando que todo Pokémon inicial ou recrutado venha sempre com sua melhor habilidade competitiva
+ * (especialmente Habilidades Ocultas, que ficam reservadas ao Laboratório e ao Mentor).
+ */
+export function pickRandomRegularAbilityForSpecies(
+  speciesName,
+  rng = Math.random,
+  format = 'singles',
+  fallbackAbility = null
+) {
+  const all = getLegalAbilitiesForSpecies(speciesName);
+  if (all.length === 0) return fallbackAbility || null;
+  const formatFiltered =
+    format === 'doubles'
+      ? all
+      : all.filter((ab) => !DOUBLES_ONLY_ABILITIES.has(ab?.name ?? ab));
+  const pool = formatFiltered.length > 0 ? formatFiltered : all;
+  const regularPool = pool.filter((ab) => !ab.isHidden);
+  const candidates = regularPool.length > 0 ? regularPool : pool;
+  const rand = typeof rng === 'function' ? rng() : Math.random();
+  const idx = Math.min(candidates.length - 1, Math.max(0, Math.floor(rand * candidates.length)));
+  return candidates[idx]?.name || fallbackAbility || null;
+}
+
+/**
+ * Resolve qual habilidade um Pokémon deve manter/herdar ao evoluir:
+ * - Se já desbloqueou Habilidade Oculta ('H'), preserva o status de Habilidade Oculta na evolução.
+ * - Se possuía habilidade regular ('0'/'1'), mantém a mesma habilidade se ainda for regular na evolução,
+ *   ou mapeia para o mesmo slot regular ('0'/'1') da forma evoluída (como nos jogos oficiais),
+ *   sem nunca conceder gratuitamente a Habilidade Oculta ao evoluir.
+ */
+export function resolveEvolvedCustomAbility(
+  fromSpecies,
+  toSpecies,
+  currentAbility,
+  format = 'singles',
+  seedKey = ''
+) {
+  const toAll = getLegalAbilitiesForSpecies(toSpecies);
+  if (toAll.length === 0) return null;
+  const fromAll = getLegalAbilitiesForSpecies(fromSpecies);
+  const curId = currentAbility ? Dex.toID(currentAbility) : '';
+  const fromEntry = curId ? fromAll.find((entry) => Dex.toID(entry.name) === curId) : null;
+
+  if (fromEntry?.isHidden) {
+    const toHidden = toAll.find((entry) => entry.isHidden);
+    if (toHidden) return toHidden.name;
+  }
+
+  if (curId) {
+    const sameRegular = toAll.find((entry) => !entry.isHidden && Dex.toID(entry.name) === curId);
+    if (sameRegular) return sameRegular.name;
+  }
+
+  if (fromEntry && !fromEntry.isHidden) {
+    const sameSlot = toAll.find((entry) => !entry.isHidden && entry.slot === fromEntry.slot);
+    if (sameSlot) {
+      if (format === 'doubles' || !DOUBLES_ONLY_ABILITIES.has(sameSlot.name)) {
+        return sameSlot.name;
+      }
+    }
+  }
+
+  const rng = createSeededRng(hashSeed(`evolve-ability|${seedKey}|${fromSpecies}|${toSpecies}|${curId}`));
+  return pickRandomRegularAbilityForSpecies(toSpecies, rng, format, null);
+}
+
 export function sanitizeCustomMovesForStage(speciesName, customMoves, fallbackMoves) {
   const result = [];
   const used = new Set();
@@ -5289,6 +5357,7 @@ export function resolveUniqueChoicePreviews(
         setIndex: choice.setIndex || 0,
         levelOffset: Number(choice.levelOffset) || 0,
         customItem: choice.customItem || null,
+        customAbility: choice.customAbility || null,
         battlesWon: 0,
       };
       const resolved = getBuildForMember(member, normalizedFormat);
@@ -5325,6 +5394,7 @@ export function resolveUniqueChoicePreviews(
         setIndex: choice.setIndex || 0,
         levelOffset: Number(choice.levelOffset) || 0,
         customItem: isItemlessChoice ? TOWER_ITEMLESS_SENTINEL : chosenItem,
+        customAbility: choice.customAbility || preview.ability || null,
         preview,
       };
     })
@@ -5683,8 +5753,34 @@ export function isDeferredUntilFloor3(line) {
   return false;
 }
 
+function getFirstStagePowerBst(line) {
+  const firstStage = line?.stages?.[0];
+  const sp = Dex.species.get(firstStage?.species || '');
+  if (!sp || !sp.exists || !sp.baseStats) return 0;
+  // Wishiwashi ativa Schooling (BST 620) imediatamente em batalha
+  if (sp.id === 'wishiwashi') return 620;
+  const s = sp.baseStats;
+  return (s.hp || 0) + (s.atk || 0) + (s.def || 0) + (s.spa || 0) + (s.spd || 0) + (s.spe || 0);
+}
+
 export function getPlayerLineMinFloor(line) {
-  const baseMin = isRareLegendaryLine(line) ? 11 : isDeferredUntilFloor3(line) ? 3 : 1;
+  if (isRareLegendaryLine(line)) {
+    return Math.max(11, Number(line?.minFloor) || 11);
+  }
+  let baseMin = 1;
+  if (isDeferredUntilFloor3(line)) {
+    const bst = getFirstStagePowerBst(line);
+    if (bst >= 490) {
+      // Estágio único / espécie já completa de alto poder (ex.: Dracozolt, Duraludon, Lapras, Dondozo, Rotom-W/H, Flamigo)
+      baseMin = 8;
+    } else if (bst >= 450) {
+      // Estágio único de poder intermediário (ex.: Mimikyu, Indeedee, Spiritomb, Torkoal, Skarmory, Klefki)
+      baseMin = 6;
+    } else {
+      // Estágio único de baixo/médio poder (ex.: Spinda, Delibird, Pachirisu, Morpeko, Dunsparce)
+      baseMin = 3;
+    }
+  }
   return Math.max(baseMin, Number(line?.minFloor) || 1);
 }
 
@@ -5895,6 +5991,9 @@ export function rollSelectiveRandomChoices({
       levelOffset,
     };
     const resolved = getBuildForMember(memberDraft, format);
+    const chosenAbility = resolved?.stage?.species
+      ? pickRandomRegularAbilityForSpecies(resolved.stage.species, rng, format, resolved.ability)
+      : null;
     let chosenItem = resolved?.item || 'Sitrus Berry';
     const itemId = Dex.toID(chosenItem);
     if (resolved && (!itemId || usedChoiceItemIds.has(itemId))) {
@@ -5903,7 +6002,7 @@ export function rollSelectiveRandomChoices({
     usedChoiceItemIds.add(Dex.toID(chosenItem));
 
     const preview = buildMemberPreview(
-      { ...memberDraft, customItem: chosenItem },
+      { ...memberDraft, customItem: chosenItem, customAbility: chosenAbility },
       format,
       { explicitLevelBase, teamLevelBonus, overrideItem: chosenItem }
     );
@@ -5915,9 +6014,105 @@ export function rollSelectiveRandomChoices({
       setIndex,
       levelOffset,
       customItem: chosenItem,
+      customAbility: chosenAbility,
       preview,
     };
   });
+}
+
+export function buildPendingEvolutionEntryForMember(
+  member,
+  partyIndex,
+  targetStage,
+  format = 'singles',
+  overrideBattlesWon = null
+) {
+  const line = getEvolutionLine(member?.lineId);
+  if (!line) return null;
+  const prevStage = Math.max(0, Math.min(line.stages.length - 1, member.stageIndex || 0));
+  const maxStage = line.stages.length - 1;
+  const safeTargetStage = Math.max(prevStage, Math.min(maxStage, Number(targetStage) || prevStage));
+  if (safeTargetStage <= prevStage) return null;
+
+  const nextBattles =
+    typeof overrideBattlesWon === 'number' ? overrideBattlesWon : member.battlesWon || 0;
+  const branches = getStageBranches(line, safeTargetStage);
+  const fromStageObj = resolveStageFromLine(line, prevStage, member.branchId);
+  const currentPreview = buildMemberPreview(member, format);
+  const existingMoves = currentPreview?.moves || [];
+  const fromSp = Dex.species.get(fromStageObj.species);
+  const isBranched = branches.length > 0 && !member.branchId;
+
+  const buildOptionPreview = (branchIdVal) => {
+    const effectiveBranchId = branchIdVal === '__linear__' ? null : branchIdVal;
+    const toStageObj = resolveStageFromLine(line, safeTargetStage, effectiveBranchId);
+    const targetBuild = format === 'doubles' ? toStageObj.doubles : toStageObj.singles;
+    const preservedMoves = sanitizeCustomMovesForStage(
+      toStageObj.species,
+      existingMoves,
+      targetBuild.moves
+    );
+    const nextCustomItem =
+      member.customItem === TOWER_ITEMLESS_SENTINEL
+        ? TOWER_ITEMLESS_SENTINEL
+        : member.customItem || currentPreview?.item || TOWER_ITEMLESS_SENTINEL;
+    const nextCustomAbility = resolveEvolvedCustomAbility(
+      fromStageObj.species,
+      toStageObj.species,
+      member.customAbility || currentPreview?.ability || null,
+      format,
+      `${member.lineId}:${safeTargetStage}:${effectiveBranchId || ''}`
+    );
+    return buildMemberPreview(
+      {
+        ...member,
+        stageIndex: safeTargetStage,
+        branchId: effectiveBranchId,
+        battlesWon: nextBattles,
+        customItem: nextCustomItem,
+        customMoves: preservedMoves,
+        customAbility: nextCustomAbility,
+      },
+      format
+    );
+  };
+
+  const buildOptionEntry = (branchIdVal) => {
+    const preview = buildOptionPreview(branchIdVal);
+    const isFinal = safeTargetStage >= maxStage;
+    const freeSignatureMoves =
+      isFinal && preview
+        ? getSignatureMovesForFinalSpecies(
+            preview.species,
+            fromStageObj.species,
+            preview.moves || [],
+            format,
+            3
+          ).map((m) => m.name)
+        : [];
+    return {
+      branchId: branchIdVal,
+      preview,
+      freeSignatureMoves,
+    };
+  };
+
+  const options = isBranched
+    ? branches.map(({ branchId }) => buildOptionEntry(branchId))
+    : [buildOptionEntry(member.branchId || '__linear__')];
+
+  return {
+    partyIndex,
+    lineId: member.lineId,
+    fromSpecies: fromStageObj.species,
+    fromSpriteId:
+      fromSp?.exists && fromSp.spriteid ? fromSp.spriteid : fromStageObj.species.toLowerCase(),
+    fromDexNum: fromSp?.exists ? fromSp.num : 0,
+    targetStageIndex: safeTargetStage,
+    isBranched,
+    autoTriggeredByFloor7: false,
+    options,
+  };
 }
 
 /**
@@ -5960,80 +6155,14 @@ export function advancePartyEvolutions({
     }
 
     if (targetStage > prevStage) {
-      const branches = getStageBranches(line, targetStage);
-      const fromStageObj = resolveStageFromLine(line, prevStage, member.branchId);
-      const currentPreview = buildMemberPreview(member, format);
-      const existingMoves = currentPreview?.moves || [];
-      const fromSp = Dex.species.get(fromStageObj.species);
-      const isBranched = branches.length > 0 && !member.branchId;
-
-      const buildOptionPreview = (branchIdVal) => {
-        const effectiveBranchId = branchIdVal === '__linear__' ? null : branchIdVal;
-        const toStageObj = resolveStageFromLine(line, targetStage, effectiveBranchId);
-        const targetBuild = format === 'doubles' ? toStageObj.doubles : toStageObj.singles;
-        const preservedMoves = sanitizeCustomMovesForStage(
-          toStageObj.species,
-          existingMoves,
-          targetBuild.moves
-        );
-        const nextCustomItem =
-          member.customItem === TOWER_ITEMLESS_SENTINEL
-            ? TOWER_ITEMLESS_SENTINEL
-            : member.customItem || currentPreview?.item || TOWER_ITEMLESS_SENTINEL;
-        const nextCustomAbility =
-          member.customAbility && isAbilityLegalForSpecies(toStageObj.species, member.customAbility)
-            ? member.customAbility
-            : null;
-        return buildMemberPreview(
-          {
-            ...member,
-            stageIndex: targetStage,
-            branchId: effectiveBranchId,
-            battlesWon: nextBattles,
-            customItem: nextCustomItem,
-            customMoves: preservedMoves,
-            customAbility: nextCustomAbility,
-          },
-          format
-        );
-      };
-
-      const buildOptionEntry = (branchIdVal) => {
-        const preview = buildOptionPreview(branchIdVal);
-        const isFinal = targetStage >= maxStage;
-        const freeSignatureMoves =
-          isFinal && preview
-            ? getSignatureMovesForFinalSpecies(
-                preview.species,
-                fromStageObj.species,
-                preview.moves || [],
-                format,
-                3
-              ).map((m) => m.name)
-            : [];
-        return {
-          branchId: branchIdVal,
-          preview,
-          freeSignatureMoves,
-        };
-      };
-
-      const options = isBranched
-        ? branches.map(({ branchId }) => buildOptionEntry(branchId))
-        : [buildOptionEntry(member.branchId || '__linear__')];
-
-      pendingBranchEvolutions.push({
+      const entry = buildPendingEvolutionEntryForMember(
+        member,
         partyIndex,
-        lineId: member.lineId,
-        fromSpecies: fromStageObj.species,
-        fromSpriteId:
-          fromSp?.exists && fromSp.spriteid ? fromSp.spriteid : fromStageObj.species.toLowerCase(),
-        fromDexNum: fromSp?.exists ? fromSp.num : 0,
-        targetStageIndex: targetStage,
-        isBranched,
-        autoTriggeredByFloor7: false,
-        options,
-      });
+        targetStage,
+        format,
+        nextBattles
+      );
+      if (entry) pendingBranchEvolutions.push(entry);
     }
 
     return {

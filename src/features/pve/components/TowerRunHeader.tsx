@@ -130,9 +130,9 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
       >
         <div className="h-[2px] w-full" style={barStyle} />
         <div className="p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
                 {eyebrow}
               </div>
               {title && (

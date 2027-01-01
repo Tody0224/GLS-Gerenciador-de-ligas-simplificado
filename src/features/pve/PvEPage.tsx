@@ -32,6 +32,7 @@ export const PvEPage: React.FC = () => {
   const chooseTowerBranchEvolution = usePvEStore((s) => s.chooseTowerBranchEvolution);
   const claimTowerSignatureMove = usePvEStore((s) => s.claimTowerSignatureMove);
   const buyTowerShop = usePvEStore((s) => s.buyTowerShop);
+  const resolveTowerSpecialEvent = usePvEStore((s) => s.resolveTowerSpecialEvent);
   const skipTowerRewardStep = usePvEStore((s) => s.skipTowerRewardStep);
   const swapTowerPartyItems = usePvEStore((s) => s.swapTowerPartyItems);
   const changeTowerMemberEvKit = usePvEStore((s) => s.changeTowerMemberEvKit);
@@ -203,7 +204,11 @@ export const PvEPage: React.FC = () => {
 
   return (
     <div className="h-full w-full overflow-y-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-24 lg:pb-12 space-y-5">
+      <div
+        className={`${
+          isTowerReady ? 'max-w-[1520px]' : 'max-w-7xl'
+        } mx-auto px-3 sm:px-5 pt-3 pb-24 lg:pb-12 space-y-5`}
+      >
       {/* Cabeçalho único: na Torre Roguelike é mesclado diretamente ao TowerRunHeader */}
       {!isTowerReady && (
         <>
@@ -282,6 +287,7 @@ export const PvEPage: React.FC = () => {
             onChooseBranchEvolution={(params) => void chooseTowerBranchEvolution(params)}
             onClaimSignatureMove={(params) => claimTowerSignatureMove(params)}
             onBuyShop={(params) => buyTowerShop(params)}
+            onResolveSpecialEvent={(params) => resolveTowerSpecialEvent(params)}
             onSkipRewardStep={(step) => skipTowerRewardStep(step)}
             onSwapPartyItems={(fromIndex, toIndex) => swapTowerPartyItems(fromIndex, toIndex)}
             onChangeEvKit={(partyIndex, evKitId) => changeTowerMemberEvKit(partyIndex, evKitId)}

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TowerMilestoneTrack, TowerStatusChips } from '../ui/TowerHudChips';
-import { TowerAchievementsStrip } from '../ui/TowerAchievementsStrip';
 import {
   Bookmark,
   Calendar,
@@ -94,6 +93,12 @@ interface BossTowerViewProps {
     purchasedToBag?: boolean;
     purchasedItem?: string | null;
   }>;
+  onResolveSpecialEvent?: (params: {
+    partyIndex?: number | null;
+    pactId?: string | null;
+    forgeSourceIds?: string[] | null;
+    targetItemName?: string | null;
+  }) => Promise<{ ok: boolean; error?: string; summary?: string }>;
   onSkipRewardStep?: (
     step: PvETowerRewardStep
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -373,6 +378,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   onChooseBranchEvolution,
   onClaimSignatureMove,
   onBuyShop,
+  onResolveSpecialEvent,
   onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
@@ -478,7 +484,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const landingTabs: TowerTabDefinition[] = [
       {
         id: 'loja',
-        label: 'Loja',
+        label: 'Evento',
         subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
         status: 'locked',
         badgeText: endedStatusLabel,
@@ -887,10 +893,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
     return (
       <div
-        className={`flex flex-col ${
-          hasEndedParty ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]' : ''
-        }`}
+        className={
+          hasEndedParty
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+            : 'flex flex-col'
+        }
       >
+        <div className="flex flex-col min-w-0">
         <TowerRunHeader
           attachedBottom
           accentStyle={isEndedRun ? (isVictory ? 'emerald' : 'danger') : 'rainbow'}
@@ -933,15 +942,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               </div>
             ) : undefined
           }
-          footer={
-            <TowerAchievementsStrip
-              bestFloor={bestFloor}
-              totalFloors={totalFloors}
-              currentFloorsCleared={activeRun?.floorsCleared ?? 0}
-              coins={activeRun?.coins ?? 0}
-              activeAugmentsCount={activeRun?.activeAugments?.length ?? 0}
-            />
-          }
         />
 
         <TowerTabRail
@@ -980,6 +980,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           ) : (
             <main className="min-w-0">{newRunPanel}</main>
           )}
+        </div>
         </div>
         {hasEndedParty && activeRun && (
           <TowerTeamDrawer
@@ -1027,7 +1028,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
       {
         id: 'loja',
-        label: 'Loja',
+        label: 'Evento',
         subtitle: 'Após vencer',
         status: 'locked',
         badgeText: 'Pós-luta',
@@ -1249,7 +1250,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const augmentTabs: TowerTabDefinition[] = [
       {
         id: 'loja',
-        label: 'Loja',
+        label: 'Evento',
         subtitle: 'Após vencer',
         status: 'locked',
         badgeText: 'Pós-luta',
@@ -1292,12 +1293,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
     return (
       <div
-        className={`flex flex-col ${
+        className={
           activeRun.party.length > 0
-            ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
-            : ''
-        }`}
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+            : 'flex flex-col'
+        }
       >
+        <div className="flex flex-col min-w-0">
         <TowerRunHeader
           attachedBottom
           accentStyle="rainbow"
@@ -1417,6 +1419,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </main>
           )}
         </div>
+        </div>
         {activeRun.party.length > 0 && (
           <TowerTeamDrawer
             party={activeRun.party}
@@ -1455,6 +1458,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         onRerollShop={onRerollShop}
         onRerollRecruit={onRerollRecruit}
         onBuyShop={onBuyShop}
+        onResolveSpecialEvent={onResolveSpecialEvent}
         onSkipRewardStep={onSkipRewardStep}
         onSwapPartyItems={onSwapPartyItems}
         onChangeEvKit={onChangeEvKit}
@@ -1503,7 +1507,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const readyTabs: TowerTabDefinition[] = [
     {
       id: 'loja',
-      label: 'Loja',
+      label: 'Evento',
       subtitle: 'Após vencer',
       status: 'locked',
       badgeText: 'Pós-luta',
@@ -1546,12 +1550,13 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
   return (
     <div
-      className={`flex flex-col ${
+      className={
         activeRun.party.length > 0
-          ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
-          : ''
-      }`}
+          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+          : 'flex flex-col'
+      }
     >
+      <div className="flex flex-col min-w-0">
       <TowerRunHeader
         attachedBottom
         accentStyle="rainbow"
@@ -1884,6 +1889,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </div>
           </main>
         )}
+      </div>
       </div>
       {activeRun.party.length > 0 && (
         <TowerTeamDrawer

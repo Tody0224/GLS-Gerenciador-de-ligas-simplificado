@@ -50,6 +50,7 @@ import {
   filterAndSortTowerMoves,
 } from '../../../domain/calculators/towerMoveFilter';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
+import { TowerSpecialEventPanel } from './TowerSpecialEventPanel';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerEvKitManager } from './TowerEvKitManager';
 import { TowerMoveFilterBar } from './TowerMoveFilterBar';
@@ -89,6 +90,12 @@ interface TowerRewardHubProps {
     purchasedToBag?: boolean;
     purchasedItem?: string | null;
   }>;
+  onResolveSpecialEvent?: (params: {
+    partyIndex?: number | null;
+    pactId?: string | null;
+    forgeSourceIds?: string[] | null;
+    targetItemName?: string | null;
+  }) => Promise<{ ok: boolean; error?: string; summary?: string }>;
   onSkipRewardStep?: (
     step: PvETowerRewardStep
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -193,7 +200,7 @@ const CompactChoiceCard: React.FC<{
             <div className="flex items-center justify-between gap-1.5">
               <div className="font-semibold text-sm text-[#F0F2F5] truncate">{mon.species}</div>
               <span className="text-[10px] font-mono text-[#8793A1] shrink-0">
-                Nv. {mon.level}
+                Nv. {mon.level ?? 50}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
@@ -278,8 +285,8 @@ const SKIP_REASON_BADGE: Record<TowerRewardSkipReason, string> = {
 };
 
 const REWARD_STEP_LABELS: Record<PvETowerRewardStep, string> = {
-  time: 'Time & Recrutamento',
-  loja: 'Loja · Mercado Mega',
+  time: 'Recrutamento & Evoluções',
+  loja: 'Evento Especial',
   moves: 'Dojo de Golpes',
   abilities: 'Laboratório de Habilidades',
   items: 'Itens & Mochila',
@@ -359,6 +366,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onRerollShop,
   onRerollRecruit,
   onBuyShop,
+  onResolveSpecialEvent,
   onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
@@ -489,6 +497,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const baseMoveCost = shop?.costs?.baseMoveSwap ?? moveCost;
   const baseAbilityCost = shop?.costs?.baseAbilitySwap ?? abilityCost;
   const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
+  const specialEvent = !megaEvent && shop?.specialEvent?.active ? shop.specialEvent : null;
   const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
   const baseMegaCost = megaEvent?.baseCost ?? shop?.costs?.baseMegaStone ?? megaCost;
   const megaSignatureCost = megaEvent?.signatureCost ?? shop?.costs?.signatureItem ?? 95;
@@ -586,17 +595,19 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     },
     {
       id: 'loja',
-      label: 'Loja',
+      label: 'Evento',
       subtitle:
         lojaStatus === 'done'
-          ? 'Comprado'
+          ? 'Concluído'
           : lojaStatus === 'skipped'
             ? SKIP_REASON_SUBTITLE[skipReasons.loja || 'manual']
             : freeTabs.loja
               ? 'Item grátis disponível'
               : megaEvent
                 ? 'Mega · Assinaturas · Itens'
-                : 'Fechada',
+                : specialEvent
+                  ? specialEvent.title
+                  : 'Fechado',
       status: lojaStatus,
       isFree: freeTabs.loja,
     },
@@ -876,12 +887,13 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
   return (
     <div
-      className={`flex flex-col ${
-        run.party.length > 0
-          ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
-          : ''
-      }`}
+      className={
+        run.party.length > 0 && onToggleTeamDrawer
+          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+          : 'flex flex-col'
+      }
     >
+      <div className="flex flex-col min-w-0">
       {/* Header unificado entre batalhas */}
       <TowerRunHeader
         attachedBottom
@@ -1235,21 +1247,33 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: LOJA (A CADA 3 VITÓRIAS: MEGA, ASSINATURAS E ITENS) ================= */}
+          {/* ================= ABA: EVENTO (MERCADO MEGA OU EVENTO ESPECIAL ROTATIVO) ================= */}
           {activeTab === 'loja' && (
             <div className="space-y-4">
               <StepSkipHeader
                 icon={<ShoppingBag className="w-4 h-4 text-fuchsia-300" />}
-                title="Loja · Mega Pedras, Assinaturas & Itens"
-                description={`Loja especial aberta a cada 3 vitórias e marcos (5 e 10): equipe direto em um Pokémon ou guarde na Mochila (limite de ${itemMax} itens por vitória).`}
+                title={
+                  megaEvent
+                    ? 'Evento · Mercado Mega, Assinaturas & Itens'
+                    : specialEvent
+                      ? `Evento · ${specialEvent.title}`
+                      : 'Evento Especial'
+                }
+                description={
+                  megaEvent
+                    ? `Evento especial aberto a cada 3 vitórias e marcos (5 e 10): equipe direto em um Pokémon ou guarde na Mochila (limite de ${itemMax} itens por vitória).`
+                    : specialEvent
+                      ? specialEvent.subtitle
+                      : 'Eventos especiais rotacionam a cada andar após a vitória.'
+                }
                 status={lojaStatus}
                 skipReason={skipReasons.loja}
-                doneLabel="Compra realizada"
+                doneLabel="Evento concluído"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('loja')}
               />
 
-              {itemPurchasedThisFloor && (
+              {megaEvent && itemPurchasedThisFloor && (
                 <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>
@@ -1259,16 +1283,35 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 </div>
               )}
 
-              {!megaEvent ? (
+              {!megaEvent && specialEvent && onResolveSpecialEvent ? (
+                <TowerSpecialEventPanel
+                  specialEvent={specialEvent}
+                  party={run.party}
+                  coins={coins}
+                  mutatingRun={mutatingRun}
+                  selectedPartyIndex={safeShopPartyIdx}
+                  onSelectPartyIndex={selectPartyMember}
+                  onResolveSpecialEvent={onResolveSpecialEvent}
+                  onGoToRecruitTab={() => setActiveTab('time')}
+                  onFeedback={(tone, text) => {
+                    if (tone === 'error') {
+                      setError(text);
+                      setNotice(null);
+                    } else {
+                      setNotice(text);
+                      setError(null);
+                    }
+                  }}
+                />
+              ) : !megaEvent ? (
                 <div className="rounded border border-dashed border-[#2C3745] bg-[#0B0E14] p-6 text-center space-y-3">
                   <ShoppingBag className="w-7 h-7 text-[#6E7C8C] mx-auto" />
                   <div className="space-y-1">
                     <div className="text-sm font-semibold text-[#F0F2F5]">
-                      Loja Especial fechada neste andar
+                      Evento fechado neste andar
                     </div>
                     <p className="text-xs text-[#8793A1] max-w-md mx-auto">
-                      A loja especial de Mega Pedras, Itens Assinatura e Itens reabre a cada 3 vitórias
-                      e nos marcos (5 e 10). Pule esta etapa para liberar o Combate.
+                      Nenhum evento especial disponível nesta parada. Pule esta etapa para liberar o Combate.
                     </p>
                   </div>
                   {onSkipRewardStep && lojaStatus === 'pending' && (
@@ -1279,7 +1322,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
-                      <span>Pular etapa da Loja</span>
+                      <span>Pular etapa do Evento</span>
                     </button>
                   )}
                 </div>
@@ -2369,6 +2412,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           </div>
         </div>
       )}
+      </div>
       {run.party.length > 0 && onToggleTeamDrawer && (
         <TowerTeamDrawer
           party={run.party}

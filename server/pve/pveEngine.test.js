@@ -4817,6 +4817,22 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       expect(isRareLegendaryLine(rareLine)).toBe(true);
       expect(getPlayerLineMinFloor(rareLine)).toBeGreaterThanOrEqual(11);
     }
+    // Estágio único / espécie já completa escalonada por BST (nunca Dracozolt/Duraludon no Andar 3!)
+    for (const highId of ['dracozolt', 'dracovish', 'duraludon', 'lapras', 'dondozo', 'rotom-wash', 'flamigo', 'wishiwashi']) {
+      const line = getEvolutionLine(highId);
+      expect(line, `Faltando linha forte: ${highId}`).toBeTruthy();
+      expect(getPlayerLineMinFloor(line), `${highId} não pode aparecer antes do Andar 8`).toBeGreaterThanOrEqual(8);
+    }
+    for (const midId of ['mimikyu', 'indeedee', 'spiritomb', 'torkoal', 'skarmory', 'orthworm']) {
+      const line = getEvolutionLine(midId);
+      expect(line, `Faltando linha intermediária: ${midId}`).toBeTruthy();
+      expect(getPlayerLineMinFloor(line), `${midId} não pode aparecer antes do Andar 6`).toBeGreaterThanOrEqual(6);
+    }
+    for (const lowId of ['spinda', 'delibird', 'pachirisu', 'morpeko']) {
+      const line = getEvolutionLine(lowId);
+      expect(line, `Faltando linha leve: ${lowId}`).toBeTruthy();
+      expect(getPlayerLineMinFloor(line), `${lowId} deve liberar no Andar 3`).toBe(3);
+    }
     expect(getEvolutionLine('arceus')).toBeFalsy();
   });
 

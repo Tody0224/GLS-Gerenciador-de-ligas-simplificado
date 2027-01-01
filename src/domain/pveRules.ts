@@ -389,6 +389,7 @@ export function computeTowerRewardStepsState(
   const moveCost = shop?.costs?.moveSwap ?? 90;
   const abilityCost = shop?.costs?.abilitySwap ?? 80;
   const megaEvent = shop?.megaEvent?.active ? shop.megaEvent : null;
+  const specialEvent = !megaEvent && shop?.specialEvent?.active ? shop.specialEvent : null;
   const megaCost = megaEvent?.cost ?? shop?.costs?.megaStone ?? 140;
 
   const effectiveCosts = {
@@ -463,30 +464,40 @@ export function computeTowerRewardStepsState(
     statuses.time = 'done';
   }
 
-  // 2. Loja (Mercado Mega & Assinaturas)
-  if (doneSet.has('loja')) {
+  // 2. Evento (Mercado Mega ou Evento Especial Rotativo)
+  if (doneSet.has('loja') || specialEvent?.resolved) {
     statuses.loja = 'done';
   } else if (skippedSet.has('loja')) {
     statuses.loja = 'skipped';
     skipReasons.loja = 'manual';
-  } else if (isItemShopBlocked) {
-    statuses.loja = 'skipped';
-    skipReasons.loja = 'blocked';
-  } else if (itemPurchasedThisFloor) {
-    statuses.loja = 'skipped';
-    skipReasons.loja = 'limit';
-  } else if (!megaEvent) {
-    statuses.loja = 'skipped';
-    skipReasons.loja = 'closed';
-  } else if (eligibleMegaEntries.length === 0) {
-    statuses.loja = 'skipped';
-    skipReasons.loja = 'unavailable';
-  } else {
-    const canAffordAny = eligibleMegaEntries.some((stone) => coins >= getMegaEntryCost(stone));
-    if (!canAffordAny) {
+  } else if (megaEvent) {
+    if (isItemShopBlocked) {
+      statuses.loja = 'skipped';
+      skipReasons.loja = 'blocked';
+    } else if (itemPurchasedThisFloor) {
+      statuses.loja = 'skipped';
+      skipReasons.loja = 'limit';
+    } else if (eligibleMegaEntries.length === 0) {
+      statuses.loja = 'skipped';
+      skipReasons.loja = 'unavailable';
+    } else {
+      const canAffordAny = eligibleMegaEntries.some((stone) => coins >= getMegaEntryCost(stone));
+      if (!canAffordAny) {
+        statuses.loja = 'skipped';
+        skipReasons.loja = 'no_coins';
+      }
+    }
+  } else if (specialEvent) {
+    if (!specialEvent.available) {
+      statuses.loja = 'skipped';
+      skipReasons.loja = 'unavailable';
+    } else if ((specialEvent.cost ?? 0) > coins) {
       statuses.loja = 'skipped';
       skipReasons.loja = 'no_coins';
     }
+  } else {
+    statuses.loja = 'skipped';
+    skipReasons.loja = 'closed';
   }
 
   // 3. Golpes
