@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Crown,
   Flame,
@@ -73,31 +74,85 @@ interface TowerSymbolLegendProps {
   className?: string;
 }
 
-/** Legenda compacta e clara dos símbolos da Torre (1 ícone + 1 palavra; detalhe no tooltip). */
+/** Legenda compacta e clara dos símbolos da Torre (explicação breve no card flutuante ao passar o mouse). */
 export const TowerSymbolLegend: React.FC<TowerSymbolLegendProps> = ({
   items = MAP_LEGEND_ORDER,
   className = '',
-}) => (
-  <div
-    data-testid="tower-symbol-legend"
-    aria-label="Legenda dos símbolos da Torre"
-    className={`flex flex-wrap items-center gap-1.5 ${className}`}
-  >
-    {items.map((id) => {
-      const meta = TOWER_SYMBOLS[id];
-      return (
-        <span
-          key={id}
-          title={meta.hint}
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.accentClass}`}
-        >
-          <TowerSymbolIcon id={id} className="w-3 h-3 shrink-0" />
-          <span>{meta.shortLabel}</span>
-        </span>
-      );
-    })}
-  </div>
-);
+}) => {
+  const [hovered, setHovered] = useState<{
+    id: TowerSymbolId;
+    rect: DOMRect;
+  } | null>(null);
+
+  const hoveredMeta = hovered ? TOWER_SYMBOLS[hovered.id] : null;
+  const tooltipCard =
+    hovered && hoveredMeta && typeof document !== 'undefined'
+      ? (() => {
+          const CARD_W = 216;
+          const MARGIN = 10;
+          const left = Math.max(
+            MARGIN,
+            Math.min(
+              window.innerWidth - CARD_W - MARGIN,
+              hovered.rect.left + hovered.rect.width / 2 - CARD_W / 2
+            )
+          );
+          const showBelow = hovered.rect.top < 84;
+          const top = showBelow
+            ? hovered.rect.bottom + 8
+            : Math.max(MARGIN, hovered.rect.top - 64);
+          return createPortal(
+            <div
+              data-testid="tower-symbol-hover-card"
+              role="tooltip"
+              style={{ left, top, width: CARD_W }}
+              className="fixed z-[90] pointer-events-none rounded-md border border-[#28313C] bg-[#0B0E14] shadow-[0_12px_32px_rgba(0,0,0,0.72)] px-2.5 py-2 space-y-0.5 text-[11px]"
+            >
+              <div className="flex items-center gap-1.5 font-semibold text-[#F0F2F5]">
+                <TowerSymbolIcon id={hovered.id} className="w-3.5 h-3.5 shrink-0" />
+                <span>{hoveredMeta.shortLabel}</span>
+              </div>
+              <p className="text-[10.5px] text-[#C8D1DC] leading-snug">
+                {hoveredMeta.hint}
+              </p>
+            </div>,
+            document.body
+          );
+        })()
+      : null;
+
+  return (
+    <div
+      data-testid="tower-symbol-legend"
+      aria-label="Legenda dos símbolos da Torre"
+      className={`flex flex-wrap items-center gap-1.5 ${className}`}
+    >
+      {items.map((id) => {
+        const meta = TOWER_SYMBOLS[id];
+        return (
+          <span
+            key={id}
+            tabIndex={0}
+            aria-label={`${meta.shortLabel}: ${meta.hint}`}
+            onMouseEnter={(e) =>
+              setHovered({ id, rect: e.currentTarget.getBoundingClientRect() })
+            }
+            onMouseLeave={() => setHovered(null)}
+            onFocus={(e) =>
+              setHovered({ id, rect: e.currentTarget.getBoundingClientRect() })
+            }
+            onBlur={() => setHovered(null)}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold cursor-help transition-colors ${meta.accentClass}`}
+          >
+            <TowerSymbolIcon id={id} className="w-3 h-3 shrink-0" />
+            <span>{meta.shortLabel}</span>
+          </span>
+        );
+      })}
+      {tooltipCard}
+    </div>
+  );
+};
 
 interface FloorBadgeProps {
   floor: number;

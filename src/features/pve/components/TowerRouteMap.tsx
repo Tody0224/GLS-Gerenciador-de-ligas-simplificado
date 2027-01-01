@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { TowerSymbolLegend } from '../ui/TowerDesignSystem';
 import {
   Check,
@@ -253,6 +254,11 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     floor: number;
     laneIndex: number;
   } | null>(null);
+  const [hoveredNodeState, setHoveredNodeState] = useState<{
+    floor: number;
+    laneIndex: number;
+    rect: DOMRect;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const safeNodes = mapNodes.length > 0 ? mapNodes : [];
@@ -330,9 +336,13 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
       observer.observe(container);
     }
 
+    const handleScroll = () => setHoveredNodeState(null);
+    container.addEventListener('scroll', handleScroll, { passive: true });
+
     return () => {
       window.cancelAnimationFrame(frame);
       observer?.disconnect();
+      container.removeEventListener('scroll', handleScroll);
     };
   }, [currentFloor, totalFloors, safeNodes.length, mobileOpen, FLOOR_STEP]);
 
@@ -381,21 +391,21 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     return computeForwardReachableSet(safeNodes, currentFloor, resolvedSelectedLaneIndex);
   }, [safeNodes, currentFloor, resolvedSelectedLaneIndex, activeTarget]);
 
-  const inspectedInfo = useMemo(() => {
-    const target = activeTarget;
-    if (!target) return null;
-    const node = nodeByFloor.get(target.floor) || null;
+  const hoveredInfo = useMemo(() => {
+    if (!hoveredNodeState) return null;
+    const node = nodeByFloor.get(hoveredNodeState.floor) || null;
     if (!node) return null;
     const lanes = getSafeNodeLanes(node);
-    const lane = lanes[target.laneIndex] || lanes[0];
+    const lane =
+      lanes.find((l) => l.laneIndex === hoveredNodeState.laneIndex) || lanes[0];
     if (!lane) return null;
     const enemyOpt =
       node.floor === currentFloor ? optionByLaneIndex.get(lane.laneIndex) || null : null;
     const upperNode = nodeByFloor.get(node.floor + 1) || null;
     const summary = getNodeRewardSummary(node, lane, totalFloors, enemyOpt, upperNode);
     const toneKey = resolveLaneToneKey(node, lane);
-    return { node, lane, enemyOpt, summary, toneKey };
-  }, [activeTarget, nodeByFloor, currentFloor, optionByLaneIndex, totalFloors]);
+    return { node, lane, enemyOpt, summary, toneKey, rect: hoveredNodeState.rect };
+  }, [hoveredNodeState, nodeByFloor, currentFloor, optionByLaneIndex, totalFloors]);
 
   const handleNodeClick = (node: PvETowerMapNode, lane: PvETowerMapLane) => {
     if (node.state === 'current') {
@@ -902,6 +912,22 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
                       data-visual-order={lane.visualOrder ?? lane.laneIndex}
                       aria-label={`Andar ${f} · ${theme.label}${kindAria}${statusAria}`}
                       onClick={() => handleNodeClick(node, lane)}
+                      onMouseEnter={(e) => {
+                        setHoveredNodeState({
+                          floor: f,
+                          laneIndex: lane.laneIndex,
+                          rect: e.currentTarget.getBoundingClientRect(),
+                        });
+                      }}
+                      onMouseLeave={() => setHoveredNodeState(null)}
+                      onFocus={(e) => {
+                        setHoveredNodeState({
+                          floor: f,
+                          laneIndex: lane.laneIndex,
+                          rect: e.currentTarget.getBoundingClientRect(),
+                        });
+                      }}
+                      onBlur={() => setHoveredNodeState(null)}
                       className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border flex items-center justify-center transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38C8E8] ${sizeClass} ${nodeColorClass} ${
                         isCurrent && lane.reachable && !isSelectedHere && !isFocusedHere
                           ? 'ring-2 ring-[#38C8E8]/55 ring-offset-1 ring-offset-[#0A1520]'
@@ -962,24 +988,24 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     </div>
   );
 
-  const inspectedTheme = inspectedInfo
-    ? NODE_TONE_THEME[inspectedInfo.toneKey]
+  const hoveredTheme = hoveredInfo
+    ? NODE_TONE_THEME[hoveredInfo.toneKey]
     : null;
-  const InspectedIcon = inspectedTheme?.Icon;
+  const HoveredIcon = hoveredTheme?.Icon;
 
-  const inspectedStatusLabel = inspectedInfo
-    ? inspectedInfo.node.state === 'cleared'
-      ? inspectedInfo.lane.cleared
+  const hoveredStatusLabel = hoveredInfo
+    ? hoveredInfo.node.state === 'cleared'
+      ? hoveredInfo.lane.cleared
         ? 'Concluída'
         : 'Passado'
-      : inspectedInfo.node.state === 'current'
-        ? !inspectedInfo.lane.reachable
+      : hoveredInfo.node.state === 'current'
+        ? !hoveredInfo.lane.reachable
           ? 'Bloqueada'
-          : resolvedSelectedLaneIndex === inspectedInfo.lane.laneIndex
+          : resolvedSelectedLaneIndex === hoveredInfo.lane.laneIndex
             ? 'Selecionada'
             : 'Disponível'
         : forwardReach?.immediateNextKeys.has(
-              nodeKey(inspectedInfo.node.floor, inspectedInfo.lane.laneIndex)
+              nodeKey(hoveredInfo.node.floor, hoveredInfo.lane.laneIndex)
             )
           ? 'Próximo passo'
           : 'Futura'
@@ -994,6 +1020,132 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
     if (dest.nodeKind === 'milestone') return 'milestone';
     return dest.division;
   };
+
+  const tooltipCard =
+    hoveredInfo && hoveredTheme && HoveredIcon && typeof document !== 'undefined'
+      ? (() => {
+          const CARD_W = 248;
+          const MARGIN = 12;
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const placeRight = hoveredInfo.rect.right + 10 + CARD_W <= vw - MARGIN;
+          const left = placeRight
+            ? Math.min(vw - CARD_W - MARGIN, hoveredInfo.rect.right + 10)
+            : Math.max(MARGIN, hoveredInfo.rect.left - CARD_W - 10);
+          const estimatedH = 126;
+          const idealTop = hoveredInfo.rect.top + hoveredInfo.rect.height / 2 - estimatedH / 2;
+          const top = Math.max(MARGIN, Math.min(vh - estimatedH - MARGIN, idealTop));
+
+          return createPortal(
+            <div
+              data-testid="tower-map-hover-card"
+              role="tooltip"
+              style={{ left, top, width: CARD_W }}
+              className="fixed z-[90] pointer-events-none rounded-md border border-[#28313C] bg-[#0B0E14] shadow-[0_12px_32px_rgba(0,0,0,0.72)] p-2.5 space-y-1.5 text-[11px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`font-semibold truncate inline-flex items-center gap-1.5 ${hoveredTheme.textClass}`}
+                >
+                  <HoveredIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    Andar {String(hoveredInfo.node.floor).padStart(2, '0')} ·{' '}
+                    {hoveredInfo.summary.rewardHeadline}
+                  </span>
+                </span>
+                <span
+                  className={`font-mono text-[9px] uppercase tracking-[0.04em] shrink-0 ${
+                    hoveredStatusLabel === 'Selecionada'
+                      ? 'text-[#67E8F9]'
+                      : hoveredStatusLabel === 'Concluída'
+                        ? 'text-emerald-300'
+                        : hoveredStatusLabel === 'Bloqueada'
+                          ? 'text-[#697687]'
+                          : 'text-[#96A3B2]'
+                  }`}
+                >
+                  {hoveredStatusLabel}
+                </span>
+              </div>
+
+              <div className="text-[10.5px] text-[#C8D1DC] leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span>{hoveredInfo.summary.rewardDetail}</span>
+                {hoveredInfo.summary.coinsText && (
+                  <>
+                    <span aria-hidden="true" className="text-[#4F5D6E]">
+                      ·
+                    </span>
+                    <span className="font-mono text-amber-300 tabular-nums">
+                      {hoveredInfo.summary.coinsText}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {(hoveredInfo.summary.bonusCues.includes('elite') ||
+                hoveredInfo.summary.bonusCues.includes('milestone') ||
+                hoveredInfo.summary.bonusCues.includes('augment')) && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+                  {hoveredInfo.summary.bonusCues.includes('elite') && (
+                    <span className="inline-flex items-center gap-0.5 text-rose-300 font-medium">
+                      <Flame className="w-2.5 h-2.5 text-rose-400 shrink-0" />
+                      <span>Elite · +moedas</span>
+                    </span>
+                  )}
+                  {hoveredInfo.summary.bonusCues.includes('milestone') && (
+                    <span className="inline-flex items-center gap-1 text-fuchsia-300 font-medium">
+                      <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                      <span>Chefe Único · Mega</span>
+                    </span>
+                  )}
+                  {hoveredInfo.summary.bonusCues.includes('augment') && (
+                    <span className="inline-flex items-center gap-1 text-emerald-300 font-medium">
+                      <Layers className="w-2.5 h-2.5 shrink-0" />
+                      <span>Augment</span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="pt-1 border-t border-[#1A222E] flex items-center gap-1.5 flex-wrap text-[10px]">
+                {hoveredInfo.summary.isFinalFloor ? (
+                  <span className="text-amber-300 font-medium inline-flex items-center gap-1">
+                    <Crown className="w-3 h-3 shrink-0" />
+                    <span>Topo da Torre · Batalha Final</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-[#7E8C9D] whitespace-nowrap">
+                      Libera no {String(hoveredInfo.node.floor + 1).padStart(2, '0')}:
+                    </span>
+                    {hoveredInfo.summary.nextDestinations.map((dest, idx) => {
+                      const destTone = resolveDestinationTone(dest);
+                      const nextTheme = NODE_TONE_THEME[destTone];
+                      const NextIcon = nextTheme.Icon;
+                      return (
+                        <React.Fragment key={`next-${dest.laneIndex}-${idx}`}>
+                          {idx > 0 && (
+                            <span aria-hidden="true" className="text-[#495768]">
+                              ·
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium whitespace-nowrap ${nextTheme.textClass}`}
+                          >
+                            <NextIcon className="w-2.5 h-2.5 shrink-0" />
+                            <span>{dest.shortLabel}</span>
+                          </span>
+                        </React.Fragment>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            </div>,
+            document.body
+          );
+        })()
+      : null;
 
   return (
     <aside className="gls-panel overflow-hidden flex flex-col xl:h-full">
@@ -1065,142 +1217,8 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
         </div>
 
         {mapBody}
-
-        {/* Descriptive Node Inspector */}
-        {inspectedInfo && inspectedTheme && InspectedIcon ? (
-          <div
-            className="px-3.5 py-2.5 border-t border-[#222B36] bg-[#0A0E15] space-y-1.5 text-[11px] shrink-0"
-            data-testid="tower-map-inspector"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`font-semibold truncate inline-flex items-center gap-1.5 ${inspectedTheme.textClass}`}
-              >
-                <InspectedIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  Andar {String(inspectedInfo.node.floor).padStart(2, '0')} ·{' '}
-                  {inspectedInfo.summary.rewardHeadline}
-                </span>
-              </span>
-              <span
-                className={`font-mono text-[9.5px] uppercase tracking-[0.04em] shrink-0 ${
-                  inspectedStatusLabel === 'Selecionada'
-                    ? 'text-[#67E8F9]'
-                    : inspectedStatusLabel === 'Concluída'
-                      ? 'text-emerald-300'
-                      : inspectedStatusLabel === 'Bloqueada'
-                        ? 'text-[#697687]'
-                        : 'text-[#96A3B2]'
-                }`}
-              >
-                {inspectedStatusLabel}
-              </span>
-            </div>
-
-            <div className="text-[10.5px] text-[#C8D1DC] leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span>{inspectedInfo.summary.rewardDetail}</span>
-              {inspectedInfo.summary.coinsText && (
-                <>
-                  <span aria-hidden="true" className="text-[#4F5D6E]">
-                    ·
-                  </span>
-                  <span className="font-mono text-amber-300 tabular-nums">
-                    {inspectedInfo.summary.coinsText}
-                  </span>
-                </>
-              )}
-              {inspectedInfo.summary.bonusCues.includes('elite') && (
-                <>
-                  <span aria-hidden="true" className="text-[#4F5D6E]">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 text-rose-300 font-medium">
-                    <Flame className="w-2.5 h-2.5 text-rose-400 shrink-0" />
-                    <span>Elite · +moedas</span>
-                  </span>
-                </>
-              )}
-              {inspectedInfo.summary.bonusCues.includes('milestone') && (
-                <>
-                  <span aria-hidden="true" className="text-[#4F5D6E]">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-fuchsia-300 font-medium">
-                    <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                    <span>Chefe Único · Mega</span>
-                  </span>
-                </>
-              )}
-              {inspectedInfo.summary.bonusCues.includes('augment') && (
-                <>
-                  <span aria-hidden="true" className="text-[#4F5D6E]">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-emerald-300 font-medium">
-                    <Layers className="w-2.5 h-2.5 shrink-0" />
-                    <span>Augment</span>
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="pt-1 border-t border-[#1A222E] flex items-center justify-between gap-2 text-[10px]">
-              {inspectedInfo.summary.isFinalFloor ? (
-                <span className="text-amber-300 font-medium inline-flex items-center gap-1">
-                  <Crown className="w-3 h-3 shrink-0" />
-                  <span>Topo da Torre · Batalha Final</span>
-                </span>
-              ) : (
-                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                  <span className="text-[#7E8C9D] whitespace-nowrap">
-                    Libera no {String(inspectedInfo.node.floor + 1).padStart(2, '0')}:
-                  </span>
-                  {inspectedInfo.summary.nextDestinations.map((dest, idx) => {
-                    const destTone = resolveDestinationTone(dest);
-                    const nextTheme = NODE_TONE_THEME[destTone];
-                    const NextIcon = nextTheme.Icon;
-                    return (
-                      <React.Fragment key={`next-${dest.laneIndex}-${idx}`}>
-                        {idx > 0 && (
-                          <span aria-hidden="true" className="text-[#495768]">
-                            ·
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 font-medium whitespace-nowrap ${nextTheme.textClass}`}
-                        >
-                          <NextIcon className="w-2.5 h-2.5 shrink-0" />
-                          <span>{dest.shortLabel}</span>
-                        </span>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {/* Minimal Footer Symbol Legend */}
-        <div className="px-3.5 py-1.5 border-t border-[#1A222E] bg-[#080B10] flex items-center justify-between gap-2 text-[9.5px] font-mono text-[#7E8C9D] shrink-0">
-          <span className="inline-flex items-center gap-1">
-            <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-            <span>Concluída</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-            <span>Chefe Único</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Layers className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
-            <span>Augment</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Lock className="w-2.5 h-2.5 text-[#586575] shrink-0" />
-            <span>Fechada</span>
-          </span>
-        </div>
       </div>
+      {tooltipCard}
     </aside>
   );
 };

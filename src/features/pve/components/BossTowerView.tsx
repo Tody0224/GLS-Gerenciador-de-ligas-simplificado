@@ -16,6 +16,7 @@ import {
   Swords,
   Trash2,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -410,7 +411,20 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [rerollingChoiceId, setRerollingChoiceId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteSaveId, setConfirmDeleteSaveId] = useState<string | null>(null);
+  const [isSavesModalOpen, setIsSavesModalOpen] = useState(false);
   const [selectedPartyIndex, setSelectedPartyIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isSavesModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsSavesModalOpen(false);
+        setConfirmDeleteSaveId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSavesModalOpen]);
   const [isTeamDrawerOpen, setIsTeamDrawerOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= 1280;
@@ -827,148 +841,182 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </div>
           </div>
         )}
-
-        {/* SAVES SALVOS DA TORRE */}
-        <div className="border-t border-[#28313C] pt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Bookmark className="w-4 h-4 text-[#38C8E8]" />
-              <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F0F2F5]">
-                Saves da Torre ({savesCount}/{maxSaves})
-              </span>
-            </div>
-            <span className="text-[11px] text-[#8793A1]">
-              {isLocalBrowserSave
-                ? 'Salvo automaticamente neste navegador.'
-                : 'Salvo automaticamente na conta.'}
-            </span>
-          </div>
-
-          {savedRuns.length === 0 ? (
-            <div className="rounded border border-dashed border-[#28313C] bg-[#0B0E14]/70 px-4 py-3 text-xs text-[#6E7C8C]">
-              Nenhum save em andamento (limite de {maxSaves}).
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {savedRuns.map((save) => {
-                const isConfirmingDelete = confirmDeleteSaveId === save.runId;
-                return (
-                  <div
-                    key={save.runId}
-                    className="rounded border border-[#28313C] bg-[#0B0E14] p-3.5 flex flex-col justify-between gap-3"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
-                            save.isToday
-                              ? 'text-[#38C8E8] border-[#38C8E8]/40 bg-[#38C8E8]/10'
-                              : 'text-amber-300 border-amber-400/40 bg-amber-500/10'
-                          }`}
-                        >
-                          {save.isToday ? `Hoje · ${save.dateLabel}` : `Dia ${save.dateLabel}`}
-                        </span>
-                        <span className="font-mono text-[10px] text-[#8793A1]">
-                          {save.towerMode === 'augments' ? (
-                            <span className="text-amber-300">
-                              Augments ({save.activeAugmentsCount ?? 0}/3)
-                            </span>
-                          ) : (
-                            'Clássica'
-                          )}{' '}
-                          · {save.format === 'doubles' ? 'Doubles' : 'Singles'}
-                        </span>
-                      </div>
-
-                      <div>
-                        <div className="text-sm font-bold text-[#F0F2F5] flex items-center justify-between gap-2">
-                          <span>
-                            Andar {String(save.currentFloor).padStart(2, '0')}/{save.totalFloors}
-                          </span>
-                          <span className="font-mono text-[11px] font-normal text-amber-300 inline-flex items-center gap-1 tabular-nums">
-                            <Coins className="w-3 h-3" />
-                            <span>{save.coins}</span>
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#8793A1] truncate">
-                          {getSavePhaseLabel(save.phase)} · {save.themeName}
-                        </div>
-                      </div>
-
-                      {save.party.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {save.party.map((mon, idx) => (
-                            <div key={`${save.runId}-${mon.species}-${idx}`} title={mon.species}>
-                              <SpriteBox
-                                dexNum={mon.dexNum}
-                                species={mon.species}
-                                spriteId={mon.spriteId}
-                                size="sm"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-[11px] font-mono text-[#6E7C8C]">
-                          Aguardando escolha dos 4 iniciais
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#1D2430]">
-                      {isConfirmingDelete ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteSaveId(null)}
-                            className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() => {
-                              setConfirmDeleteSaveId(null);
-                              onDeleteSave(save.runId);
-                            }}
-                            className="flex-1 py-1.5 px-2.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
-                          >
-                            Apagar
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() => onLoadSave(save.runId)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                            <span>Continuar</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={mutatingRun}
-                            onClick={() => setConfirmDeleteSaveId(save.runId)}
-                            title="Apagar este save"
-                            aria-label={`Apagar save do dia ${save.dateLabel}`}
-                            className="inline-flex items-center justify-center p-1.5 rounded text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
       </section>
     );
+
+    const savesModal = isSavesModalOpen ? (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Saves da Torre (${savesCount}/${maxSaves})`}
+        onClick={() => {
+          setIsSavesModalOpen(false);
+          setConfirmDeleteSaveId(null);
+        }}
+      >
+        <div
+          className="gls-panel w-full max-w-3xl overflow-hidden border border-[#28313C] bg-[#0D1117] shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="h-[2px] w-full gls-rainbow-line" />
+          <div className="px-4 py-3 border-b border-[#222B36] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bookmark className="w-4 h-4 text-[#38C8E8] shrink-0" />
+              <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F0F2F5] truncate">
+                Saves da Torre ({savesCount}/{maxSaves})
+              </span>
+              <span className="hidden sm:inline text-[11px] text-[#8793A1]">
+                ·{' '}
+                {isLocalBrowserSave
+                  ? 'Salvo automaticamente neste navegador.'
+                  : 'Salvo automaticamente na conta.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsSavesModalOpen(false);
+                setConfirmDeleteSaveId(null);
+              }}
+              aria-label="Fechar saves"
+              className="p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#1A2029] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-4 max-h-[75vh] overflow-y-auto">
+            {savedRuns.length === 0 ? (
+              <div className="rounded border border-dashed border-[#28313C] bg-[#0B0E14]/70 px-4 py-6 text-center text-xs text-[#8793A1]">
+                Nenhum save em andamento (limite de {maxSaves}).
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {savedRuns.map((save) => {
+                  const isConfirmingDelete = confirmDeleteSaveId === save.runId;
+                  return (
+                    <div
+                      key={save.runId}
+                      className="rounded border border-[#28313C] bg-[#0B0E14] p-3.5 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
+                              save.isToday
+                                ? 'text-[#38C8E8] border-[#38C8E8]/40 bg-[#38C8E8]/10'
+                                : 'text-amber-300 border-amber-400/40 bg-amber-500/10'
+                            }`}
+                          >
+                            {save.isToday ? `Hoje · ${save.dateLabel}` : `Dia ${save.dateLabel}`}
+                          </span>
+                          <span className="font-mono text-[10px] text-[#8793A1]">
+                            {save.towerMode === 'augments' ? (
+                              <span className="text-amber-300">
+                                Augments ({save.activeAugmentsCount ?? 0}/3)
+                              </span>
+                            ) : (
+                              'Clássica'
+                            )}{' '}
+                            · {save.format === 'doubles' ? 'Doubles' : 'Singles'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <div className="text-sm font-bold text-[#F0F2F5] flex items-center justify-between gap-2">
+                            <span>
+                              Andar {String(save.currentFloor).padStart(2, '0')}/{save.totalFloors}
+                            </span>
+                            <span className="font-mono text-[11px] font-normal text-amber-300 inline-flex items-center gap-1 tabular-nums">
+                              <Coins className="w-3 h-3" />
+                              <span>{save.coins}</span>
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#8793A1] truncate">
+                            {getSavePhaseLabel(save.phase)} · {save.themeName}
+                          </div>
+                        </div>
+
+                        {save.party.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {save.party.map((mon, idx) => (
+                              <div key={`${save.runId}-${mon.species}-${idx}`} title={mon.species}>
+                                <SpriteBox
+                                  dexNum={mon.dexNum}
+                                  species={mon.species}
+                                  spriteId={mon.spriteId}
+                                  size="sm"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] font-mono text-[#6E7C8C]">
+                            Aguardando escolha dos 4 iniciais
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2 border-t border-[#1D2430]">
+                        {isConfirmingDelete ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSaveId(null)}
+                              className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#1A2029] border border-[#28313C] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              onClick={() => {
+                                setConfirmDeleteSaveId(null);
+                                onDeleteSave(save.runId);
+                              }}
+                              className="flex-1 py-1.5 px-2.5 rounded text-xs font-semibold text-white bg-red-600 hover:bg-red-500 cursor-pointer disabled:opacity-50"
+                            >
+                              Apagar
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              onClick={() => {
+                                setIsSavesModalOpen(false);
+                                setConfirmDeleteSaveId(null);
+                                onLoadSave(save.runId);
+                              }}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                              <span>Continuar</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutatingRun}
+                              onClick={() => setConfirmDeleteSaveId(save.runId)}
+                              title="Apagar este save"
+                              aria-label={`Apagar save do dia ${save.dateLabel}`}
+                              className="inline-flex items-center justify-center p-1.5 rounded text-[#8793A1] bg-[#141A24] border border-[#28313C] hover:text-red-300 hover:border-red-500/45 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    ) : null;
 
     return (
       <div
@@ -1011,15 +1059,31 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           }
           topRightSlot={topBarRightSlot}
           rightSlot={
-            !topBarRightSlot ? (
-              <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
-                <Trophy className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
-                <span className="text-[#8793A1]">Recorde</span>
-                <span className="font-bold text-[#38C8E8] tabular-nums">
-                  {bestFloor}/{totalFloors}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!topBarRightSlot && (
+                <div className="rounded border border-[#28313C] bg-[#0B0E14] px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
+                  <Trophy className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+                  <span className="text-[#8793A1]">Recorde</span>
+                  <span className="font-bold text-[#38C8E8] tabular-nums">
+                    {bestFloor}/{totalFloors}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                data-testid="tower-header-saves-btn"
+                onClick={() => {
+                  setConfirmDeleteSaveId(null);
+                  setIsSavesModalOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[#C3CCD6] bg-[#0B0E14] border border-[#28313C] hover:text-[#F0F2F5] hover:border-[#38C8E8]/60 cursor-pointer whitespace-nowrap"
+              >
+                <Bookmark className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
+                <span>
+                  Saves ({savesCount}/{maxSaves})
                 </span>
-              </div>
-            ) : undefined
+              </button>
+            </div>
           }
         />
 
@@ -1075,6 +1139,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             readOnly
           />
         )}
+        {savesModal}
       </div>
     );
   }
