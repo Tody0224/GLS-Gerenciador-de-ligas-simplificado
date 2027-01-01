@@ -199,7 +199,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
   const activeIsEvent = activeOption?.nodeKind === 'event';
 
   return (
-    <section className="gls-panel overflow-hidden flex flex-col">
+    <section className="gls-panel overflow-hidden flex flex-col h-full">
       {isMilestoneFloor && (
         <div className="h-[2px] w-full shrink-0" style={{ background: 'var(--gls-rainbow)' }} />
       )}
@@ -527,7 +527,7 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
           />
         )}
 
-        <div className="border-t border-[#222B36] pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mt-auto border-t border-[#222B36] pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-[#8793A1]">
             {activeIsWorkshop ? (
               <span className="text-emerald-200">

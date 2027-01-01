@@ -1677,7 +1677,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         isRewardPhase={false}
       />
 
-      <div className="mt-4 space-y-4">
+      <div className="mt-4 flex flex-col gap-4 flex-1 min-w-0">
         {errorBanner}
         {isAugmentsMode && activeRun.lastAugmentNotice && (
         <div className="rounded border border-[#38C8E8]/35 bg-[#0E1822] px-4 py-3 flex items-center gap-2.5 text-xs text-[#D7DFE8]">
@@ -1827,7 +1827,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       )}
 
         {readyViewTab === 'items' ? (
-          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0 flex-1">
             <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
               <Package className="w-4 h-4 text-amber-300" />
               <span>Itens & Mochila</span>
@@ -1844,7 +1844,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             />
           </main>
         ) : readyViewTab === 'evs' ? (
-          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
+          <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0 flex-1">
             <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
               <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
               <span>EVs &amp; Natureza</span>
@@ -1869,7 +1869,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </main>
         ) : (
           <main
-            className="grid grid-cols-1 xl:grid-cols-[356px_minmax(0,1fr)] gap-4 items-stretch min-w-0"
+            className="grid grid-cols-1 xl:grid-cols-[356px_minmax(0,1fr)] gap-4 items-stretch min-w-0 flex-1"
             data-testid="tower-focused-combat-view"
           >
             <div className="order-2 xl:order-1 min-w-0 xl:relative">
@@ -1892,7 +1892,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               </div>
             </div>
 
-            <div className="order-1 xl:order-2 min-w-0">
+            <div className="order-1 xl:order-2 min-w-0 flex flex-col">
               {isEventChoicePhase && activeRun.pendingEvent && onResolveSpecialNode ? (
                 <TowerEventChoicePanel
                   pendingEvent={activeRun.pendingEvent}

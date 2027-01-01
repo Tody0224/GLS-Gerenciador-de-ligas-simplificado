@@ -140,7 +140,7 @@ export const TowerTabRail: React.FC<TowerTabRailProps> = ({
               onClick={() => {
                 if (!isLocked) onSelectTab(tab.id);
               }}
-              className={`relative shrink-0 lg:flex-auto min-w-[116px] lg:min-w-0 h-10 rounded-sm border px-2.5 text-left transition-colors flex items-center justify-between gap-1.5 ${
+              className={`relative shrink-0 lg:shrink lg:flex-1 lg:basis-0 min-w-[116px] lg:min-w-0 h-10 rounded-sm border px-2.5 text-left transition-colors flex items-center justify-between gap-1.5 ${
                 isLocked ? '' : 'cursor-pointer'
               } ${containerClasses}`}
             >
