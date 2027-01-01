@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   PvEEnemyTier,
+  PvEFormat,
   PvEShopDivision,
   PvETowerEnemyOption,
   PvETowerMapLane,
@@ -43,6 +44,7 @@ interface TowerRouteMapProps {
   currentFloor: number;
   totalFloors: number;
   floorsCleared: number;
+  format?: PvEFormat;
   enemyOptions?: PvETowerEnemyOption[];
   selectedLaneIndex?: number | null;
   selectedDivision?: PvEShopDivision | null;
@@ -226,6 +228,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
   currentFloor,
   totalFloors,
   floorsCleared,
+  format,
   enemyOptions = [],
   selectedLaneIndex = null,
   selectedDivision = null,
@@ -1000,10 +1003,25 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
       <div className="px-3.5 py-2.5 border-b border-[#222B36] flex items-center justify-between gap-2 shrink-0 bg-[#0D1219]">
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-xs font-semibold text-[#F0F2F5] truncate">
-              Mapa da Escalada
-            </span>
-            <span className="font-mono text-[11px] font-semibold text-[#67E8F9] tabular-nums whitespace-nowrap">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-display text-xs font-semibold text-[#F0F2F5] truncate">
+                Mapa da Escalada
+              </span>
+              {format && (
+                <span
+                  className={`font-mono text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap ${
+                    format === 'doubles' ? 'text-violet-300' : 'text-[#67E8F9]'
+                  }`}
+                >
+                  · {format === 'doubles' ? 'Doubles' : 'Singles'}
+                </span>
+              )}
+            </div>
+            <span
+              className={`font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                format === 'doubles' ? 'text-violet-300' : 'text-[#67E8F9]'
+              }`}
+            >
               {isVictory
                 ? `${totalFloors}/${totalFloors}`
                 : `Andar ${String(currentFloor).padStart(2, '0')}/${totalFloors}`}

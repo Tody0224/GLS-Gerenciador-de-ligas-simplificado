@@ -64,6 +64,11 @@ export function hashSeed(text) {
   return h >>> 0;
 }
 
+export function getTowerDailySeedKey(cycleKey, format = 'doubles') {
+  const normalizedFormat = format === 'singles' ? 'singles' : 'doubles';
+  return `daily-tower-${cycleKey}-${normalizedFormat}`;
+}
+
 const LEARNSET_CACHE = new Map();
 
 const DISALLOWED_NONSTANDARD_MOVES = new Set(['CAP', 'Future', 'Custom', 'LGPE', 'Unobtainable']);
@@ -3096,7 +3101,13 @@ export function rollTowerShopItems({
     }
   }
 
-  let pool = TOWER_SHOP_ITEMS.slice();
+  const SINGLES_ONLY_EXCLUDED_IN_DOUBLES = new Set(['heavydutyboots', 'redcard']);
+  let pool = TOWER_SHOP_ITEMS.filter((it) => {
+    const id = Dex.toID(it.name);
+    if (format === 'singles' && it.category === 'Doubles') return false;
+    if (format === 'doubles' && SINGLES_ONLY_EXCLUDED_IN_DOUBLES.has(id)) return false;
+    return true;
+  });
   const nonDuplicate = pool.filter((it) => !ownedItemIds.has(Dex.toID(it.name)));
   if (nonDuplicate.length > 0) {
     pool = nonDuplicate;
@@ -5452,7 +5463,7 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
  * - A partir do Andar 7 (ou antes com Augments), apenas Pokémon totalmente evoluídos (estágio final)
  * - Sorteia também variante de moveset (setIndex) e ramo evolutivo quando já no estágio final
  */
-const STARTER_ARCHETYPE_SLOT_ORDER = [
+const DOUBLES_STARTER_ARCHETYPE_SLOT_ORDER = [
   'trick_room',
   'fake_out',
   'tailwind',
@@ -5460,6 +5471,62 @@ const STARTER_ARCHETYPE_SLOT_ORDER = [
   'support',
   'random',
 ];
+
+const SINGLES_STARTER_ARCHETYPE_SLOT_ORDER = [
+  'hazards',
+  'pivot',
+  'setup',
+  'support',
+  'priority',
+  'random',
+];
+
+const STARTER_HAZARDS_MOVE_IDS = new Set(
+  [
+    'stealthrock',
+    'spikes',
+    'toxicspikes',
+    'stickyweb',
+    'rapidspin',
+    'defog',
+    'mortalspin',
+    'tidyup',
+    'courtchange',
+  ].map((m) => Dex.toID(m))
+);
+
+const STARTER_PIVOT_MOVE_IDS = new Set(
+  [
+    'uturn',
+    'voltswitch',
+    'flipturn',
+    'partingshot',
+    'teleport',
+    'chillyreception',
+    'shedtail',
+    'batonpass',
+  ].map((m) => Dex.toID(m))
+);
+
+const STARTER_PRIORITY_MOVE_IDS = new Set(
+  [
+    'suckerpunch',
+    'iceshard',
+    'aquajet',
+    'bulletpunch',
+    'machpunch',
+    'shadowsneak',
+    'extremespeed',
+    'quickattack',
+    'vacuumwave',
+    'firstimpression',
+    'accelerock',
+    'jetpunch',
+    'grassyglide',
+    'watershuriken',
+    'thunderclap',
+  ].map((m) => Dex.toID(m))
+);
 
 const STARTER_SETUP_MOVE_IDS = new Set(
   [
@@ -5574,6 +5641,9 @@ function doesMoveMatchStarterArchetype(moveId, archetype) {
   if (archetype === 'tailwind') return moveId === 'tailwind';
   if (archetype === 'trick_room') return moveId === 'trickroom';
   if (archetype === 'fake_out') return moveId === 'fakeout';
+  if (archetype === 'hazards') return STARTER_HAZARDS_MOVE_IDS.has(moveId);
+  if (archetype === 'pivot') return STARTER_PIVOT_MOVE_IDS.has(moveId);
+  if (archetype === 'priority') return STARTER_PRIORITY_MOVE_IDS.has(moveId);
   if (archetype === 'setup') return STARTER_SETUP_MOVE_IDS.has(moveId);
   if (archetype === 'support') return STARTER_SUPPORT_MOVE_IDS.has(moveId);
   return false;
@@ -5801,7 +5871,7 @@ export function rollSelectiveRandomChoices({
   requireEvolution = null,
 }) {
   if (count <= 0) return [];
-  const rng = createSeededRng(hashSeed(`${seedKey}:${floorNumber}:${party.length}`));
+  const rng = createSeededRng(hashSeed(`${seedKey}:${format}:${floorNumber}:${party.length}`));
   const mustHaveEvolution =
     typeof requireEvolution === 'boolean'
       ? requireEvolution
@@ -5849,10 +5919,12 @@ export function rollSelectiveRandomChoices({
       : party.length === 0 && count === 6;
 
   if (applyStarterArchetypes) {
-    // Escolhe implicitamente 1 Tailwind, 1 Trick Room, 1 Fake Out, 1 Setup, 1 Support e 1 aleatório
-    // (Trick Room / Fake Out / Tailwind primeiro por terem pools menores) e embaralha a ordem final.
+    const slotArchetypes =
+      format === 'singles'
+        ? SINGLES_STARTER_ARCHETYPE_SLOT_ORDER
+        : DOUBLES_STARTER_ARCHETYPE_SLOT_ORDER;
     for (let i = 0; i < count; i++) {
-      const archetype = STARTER_ARCHETYPE_SLOT_ORDER[i] || 'random';
+      const archetype = slotArchetypes[i] || 'random';
       const baseRemaining = available.filter(
         (l) =>
           !chosenEntries.some((c) => c.line.lineId === l.lineId) &&
@@ -6282,29 +6354,47 @@ export function buildRoguelikeBossForFloor({
         ? tier
         : 'normal';
   const tierConfig = TOWER_ENEMY_TIER_CONFIG[effectiveTier] || TOWER_ENEMY_TIER_CONFIG.normal;
+  const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
   const tierSalt =
     effectiveTier === 'normal' || effectiveTier === 'milestone' ? '' : `:t-${effectiveTier}`;
   const laneSalt = typeof laneIndex === 'number' && effectiveTier !== 'milestone' ? `:l-${laneIndex}` : '';
-  const rng = createSeededRng(hashSeed(`boss:${seedKey}:f${floorNumber}${tierSalt}${laneSalt}`));
+  const rng = createSeededRng(
+    hashSeed(`boss:${seedKey}:${normalizedFormat}:f${floorNumber}${tierSalt}${laneSalt}`)
+  );
   const teamSize = Math.min(6, Math.max(4, floorNumber + 3));
   const excluded = new Set(excludeLineIds);
   const baseRolePools =
-    effectiveTier === 'hard'
-      ? [
-          ['physical', 'special', 'bulky', 'support', 'physical', 'special'],
-          ['special', 'bulky', 'support', 'physical', 'special', 'bulky'],
-          ['physical', 'support', 'special', 'bulky', 'physical', 'support'],
-          ['bulky', 'physical', 'support', 'special', 'bulky', 'physical'],
-        ]
-      : effectiveTier === 'easy'
+    normalizedFormat === 'singles'
+      ? effectiveTier === 'hard'
         ? [
-            ['bulky', 'support', 'physical', 'special', 'bulky', 'support'],
-            ['support', 'physical', 'bulky', 'special', 'support', 'physical'],
+            ['bulky', 'physical', 'special', 'physical', 'support', 'special'],
+            ['physical', 'bulky', 'special', 'bulky', 'physical', 'special'],
+            ['special', 'physical', 'bulky', 'support', 'special', 'physical'],
           ]
-        : [
-            ['physical', 'special', 'bulky', 'support', 'physical', 'special'],
-            ['special', 'physical', 'support', 'bulky', 'special', 'physical'],
-          ];
+        : effectiveTier === 'easy'
+          ? [
+              ['bulky', 'physical', 'special', 'support', 'bulky', 'physical'],
+              ['physical', 'special', 'bulky', 'support', 'physical', 'special'],
+            ]
+          : [
+              ['physical', 'bulky', 'special', 'support', 'physical', 'special'],
+              ['bulky', 'special', 'physical', 'support', 'bulky', 'special'],
+            ]
+      : effectiveTier === 'hard'
+        ? [
+            ['support', 'physical', 'special', 'support', 'bulky', 'special'],
+            ['special', 'support', 'bulky', 'physical', 'support', 'special'],
+            ['physical', 'support', 'special', 'bulky', 'physical', 'support'],
+          ]
+        : effectiveTier === 'easy'
+          ? [
+              ['support', 'bulky', 'physical', 'special', 'support', 'bulky'],
+              ['bulky', 'support', 'special', 'physical', 'bulky', 'support'],
+            ]
+          : [
+              ['support', 'special', 'physical', 'bulky', 'support', 'physical'],
+              ['physical', 'support', 'special', 'bulky', 'special', 'support'],
+            ];
   const roleOrder = baseRolePools[Math.floor(rng() * baseRolePools.length)];
 
   let pickedMembers = [];

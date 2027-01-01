@@ -573,16 +573,36 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
         {/* Faixa da Rotação Diária da Torre */}
         {weekly && (
-          <div className="rounded border border-[#38C8E8]/30 bg-[#0B0E14] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div
+            className={`rounded border bg-[#0B0E14] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs transition-colors ${
+              newRunFormat === 'doubles'
+                ? 'border-violet-400/35'
+                : 'border-[#38C8E8]/35'
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-2">
-              <Calendar className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
-              <span className="font-mono font-semibold text-[#38C8E8]">
-                Torre do Dia ({weekly.dateRangeLabel})
+              <Calendar
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  newRunFormat === 'doubles' ? 'text-violet-300' : 'text-[#38C8E8]'
+                }`}
+              />
+              <span
+                className={`font-mono font-semibold ${
+                  newRunFormat === 'doubles' ? 'text-violet-300' : 'text-[#38C8E8]'
+                }`}
+              >
+                {newRunFormat === 'doubles'
+                  ? `Torre Doubles · VGC (${weekly.dateRangeLabel})`
+                  : `Torre Singles · 1v1 (${weekly.dateRangeLabel})`}
               </span>
               <span className="text-[#6E7C8C]" aria-hidden="true">
                 ·
               </span>
-              <span className="font-semibold text-[#F0F2F5]">{weekly.themeName}</span>
+              <span className="font-semibold text-[#F0F2F5]">
+                {newRunFormat === 'doubles'
+                  ? weekly.doublesThemeName || weekly.themeName
+                  : weekly.singlesThemeName || weekly.themeName}
+              </span>
             </div>
             <span className="font-mono text-[11px] text-[#8793A1] shrink-0">
               {weekly.resetLabel}
@@ -649,22 +669,22 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                     role="tab"
                     aria-selected={newRunFormat === 'singles'}
                     onClick={() => setNewRunFormat('singles')}
-                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                       newRunFormat === 'singles'
-                        ? 'bg-[#1A2029] text-[#F0F2F5] border border-[#38C8E8]/50'
+                        ? 'bg-[#102129] text-[#67E8F9] border border-[#38C8E8]/55'
                         : 'text-[#8793A1] hover:text-[#F0F2F5] border border-transparent'
                     }`}
                   >
-                    Singles
+                    Singles (1v1)
                   </button>
                   <button
                     type="button"
                     role="tab"
                     aria-selected={newRunFormat === 'doubles'}
                     onClick={() => setNewRunFormat('doubles')}
-                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                       newRunFormat === 'doubles'
-                        ? 'bg-[#1A2029] text-[#F0F2F5] border border-[#38C8E8]/50'
+                        ? 'bg-[#1A1428] text-violet-200 border border-violet-400/55'
                         : 'text-[#8793A1] hover:text-[#F0F2F5] border border-transparent'
                     }`}
                   >
@@ -727,27 +747,50 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           )}
         </div>
 
-        {/* 3 regras-chave compactas */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">1. Draft Inicial</div>
-            <p className="text-xs text-[#8793A1] leading-relaxed">
-              Escolha 4 de 6 iniciais. Começa 4v4, vai a 5v5 no Andar 2 e 6v6 no Andar 3.
-            </p>
+        {/* 3 regras-chave compactas por formato */}
+        {newRunFormat === 'doubles' ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="border border-violet-400/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-violet-200">1. Draft VGC (2v2)</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Escolha 4 de 6 iniciais focados em Trick Room, Tailwind, Fake Out e suporte. Leve até 6 e escolha 4 no Team Preview.
+              </p>
+            </div>
+            <div className="border border-violet-400/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-violet-200">2. Rota e Chefes VGC</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Mapa diário, treinadores e chefes exclusivos de Doubles, com sinergia de controle de velocidade e duplas.
+              </p>
+            </div>
+            <div className="border border-violet-400/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-violet-200">3. Loja e Cláusulas VGC</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Itens de Doubles (Clear Amulet, Covert Cloak, Safety Goggles), Item Clause ativa e sem Tera.
+              </p>
+            </div>
           </div>
-          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">2. Evoluções</div>
-            <p className="text-xs text-[#8793A1] leading-relaxed">
-              Evolua ao vencer ou mantenha a forma. No Andar 10+, todos os inimigos são finais.
-            </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="border border-[#38C8E8]/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-[#67E8F9]">1. Draft Singles (1v1)</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Escolha 4 de 6 iniciais focados em Hazards, Pivots, Setup e Prioridade. Time completo: 4v4, 5v5 no Andar 2 e 6v6 no Andar 3.
+              </p>
+            </div>
+            <div className="border border-[#38C8E8]/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-[#67E8F9]">2. Rota e Chefes 1v1</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Mapa diário, treinadores e chefes próprios de Singles, priorizando wallbreakers, sweepers e trocas táticas.
+              </p>
+            </div>
+            <div className="border border-[#38C8E8]/25 rounded bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="text-xs font-semibold text-[#67E8F9]">3. Loja e Cláusulas 1v1</div>
+              <p className="text-xs text-[#8793A1] leading-relaxed">
+                Itens de Singles (Heavy-Duty Boots, Leftovers, Choice e Life Orb), Sleep Clause ativa e sem Tera.
+              </p>
+            </div>
           </div>
-          <div className="border border-[#28313C] rounded bg-[#0B0E14] p-3.5 space-y-1">
-            <div className="text-xs font-semibold text-[#F0F2F5]">3. Melhorias</div>
-            <p className="text-xs text-[#8793A1] leading-relaxed">
-              Por vitória: até 3 itens, 3 golpes, 3 habilidades e +1 Pokémon (sem Tera).
-            </p>
-          </div>
-        </div>
+        )}
 
         {/* SAVES SALVOS DA TORRE */}
         <div className="border-t border-[#28313C] pt-4 space-y-3">
@@ -968,6 +1011,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                     currentFloor={activeRun.currentFloor}
                     totalFloors={activeRun.totalFloors}
                     floorsCleared={activeRun.floorsCleared}
+                    format={activeRun.format}
                     isVictory={isVictory}
                     isDefeated={!isVictory}
                     compactOnMobile={false}
@@ -1845,6 +1889,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                   currentFloor={activeRun.currentFloor}
                   totalFloors={activeRun.totalFloors}
                   floorsCleared={activeRun.floorsCleared}
+                  format={activeRun.format}
                   enemyOptions={enemyOptions}
                   selectedLaneIndex={selectedLaneIndex}
                   selectedDivision={selectedShopDivision}

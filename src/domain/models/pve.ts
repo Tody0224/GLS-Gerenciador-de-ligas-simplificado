@@ -666,6 +666,8 @@ export interface PvEWeeklyTowerInfo {
   year: number;
   weekNumber: number;
   themeName: string;
+  singlesThemeName?: string;
+  doublesThemeName?: string;
   dateRangeLabel: string;
   resetLabel: string;
 }

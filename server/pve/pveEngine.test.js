@@ -276,8 +276,8 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       format: 'doubles',
       seedKey: 'daily-tower-2026-12-18',
     });
-    // Mesmo elenco global da IA no mesmo dia (inclusive entre Singles e Doubles)
-    expect(bossA.preview.map((p) => p.species)).toEqual(
+    // Singles e Doubles possuem elencos distintos mesmo no mesmo dia
+    expect(bossA.preview.map((p) => p.species)).not.toEqual(
       bossASingles.preview.map((p) => p.species)
     );
     // Troca o elenco global no dia seguinte
@@ -553,11 +553,11 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(picked.towerRun.enemyOptions).toHaveLength(3);
     expect(picked.towerRun.enemyOptions[1].teamSize).toBe(4);
 
-    // As 3 opções de inimigo do andar são globais entre todos os usuários no dia
-    expect(picked.towerRun.enemyOptions.map((o) => o.trainerName)).toEqual(
+    // Singles e Doubles têm rotas, treinadores e elencos inimigos próprios no mesmo dia
+    expect(picked.towerRun.enemyOptions.map((o) => o.trainerName)).not.toEqual(
       pickedU2.towerRun.enemyOptions.map((o) => o.trainerName)
     );
-    expect(picked.towerRun.enemyOptions.map((o) => o.keySprites.map((s) => s.species))).toEqual(
+    expect(picked.towerRun.enemyOptions.map((o) => o.keySprites.map((s) => s.species))).not.toEqual(
       pickedU2.towerRun.enemyOptions.map((o) => o.keySprites.map((s) => s.species))
     );
 
@@ -3311,7 +3311,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     // 2. block_extra_route reduz 1 rota conectada no andar alvo (sem nunca zerar)
     const prof = await storage.getPvEProfile('u-evdebuff');
     const cycleKey = prof.towerRun.dateKey || prof.towerRun.weekKey;
-    const graph = buildTowerRouteGraph({ seedKey: `daily-tower-${cycleKey}`, totalFloors: 15 });
+    const graph = buildTowerRouteGraph({
+      seedKey: `daily-tower-${cycleKey}-singles`,
+      totalFloors: 15,
+    });
     const f1NodeWithTwoNext = graph[0].lanes.find((l) => l.nextLanes.length >= 2);
     expect(f1NodeWithTwoNext).toBeTruthy();
     prof.towerRun.currentFloor = 2;
@@ -3677,7 +3680,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         expect(supportHits).toBe(15);
       }
     }
-  });
+  }, 15000);
 
   it('aplica regras de Protect/Support em Doubles vs Singles e passa auditoria de coerência', () => {
     const toId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');

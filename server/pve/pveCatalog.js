@@ -411,6 +411,17 @@ const WEEKLY_TOWER_THEMES = [
   'Rota dos Veteranos',
 ];
 
+const SINGLES_TOWER_THEMES = [
+  'Arena dos Duelos',
+  'Circuito Solo',
+  'Trilha dos Estrategistas',
+  'Torneio das Sombras',
+  'Desafio 1v1',
+  'Rota dos Campeões',
+  'Bastilha dos Hazards',
+  'Cúpula do Duelo',
+];
+
 function getIsoWeekMondayUtc(year, week) {
   const jan4 = new Date(Date.UTC(year, 0, 4));
   const jan4Day = jan4.getUTCDay() || 7;
@@ -424,7 +435,7 @@ function parseDayIndexFromDateKey(dateKey) {
   return Math.floor(utcMs / 86400000);
 }
 
-export function getDailyTowerSummary(dateKey = getTodayDateKey()) {
+export function getDailyTowerSummary(dateKey = getTodayDateKey(), format = 'doubles') {
   const safeDateKey = isValidDateKey(dateKey) ? dateKey : getTodayDateKey();
   const [yearStr, monthStr, dayStr] = safeDateKey.split('-');
   const year = Number(yearStr) || 2026;
@@ -434,7 +445,16 @@ export function getDailyTowerSummary(dateKey = getTodayDateKey()) {
   const dayIndex = parseDayIndexFromDateKey(safeDateKey);
   const yearStartIndex = Math.floor(Date.UTC(year, 0, 1) / 86400000);
   const dayOfYear = Math.max(1, dayIndex - yearStartIndex + 1);
-  const themeIndex = ((dayIndex % WEEKLY_TOWER_THEMES.length) + WEEKLY_TOWER_THEMES.length) % WEEKLY_TOWER_THEMES.length;
+  const doublesThemeIndex =
+    ((dayIndex % WEEKLY_TOWER_THEMES.length) + WEEKLY_TOWER_THEMES.length) %
+    WEEKLY_TOWER_THEMES.length;
+  const singlesThemeIndex =
+    (((dayIndex + 3) % SINGLES_TOWER_THEMES.length) + SINGLES_TOWER_THEMES.length) %
+    SINGLES_TOWER_THEMES.length;
+
+  const doublesThemeName = WEEKLY_TOWER_THEMES[doublesThemeIndex];
+  const singlesThemeName = SINGLES_TOWER_THEMES[singlesThemeIndex];
+  const normalizedFormat = format === 'singles' ? 'singles' : 'doubles';
 
   return {
     dateKey: safeDateKey,
@@ -442,7 +462,9 @@ export function getDailyTowerSummary(dateKey = getTodayDateKey()) {
     year,
     dayOfYear,
     weekNumber: dayOfYear,
-    themeName: WEEKLY_TOWER_THEMES[themeIndex],
+    themeName: normalizedFormat === 'singles' ? singlesThemeName : doublesThemeName,
+    singlesThemeName,
+    doublesThemeName,
     dateRangeLabel: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`,
     resetLabel: 'Renova todos os dias à meia-noite',
   };
@@ -558,12 +580,12 @@ export function getTowerFloor(floorNumber, dateKey = getTodayDateKey()) {
   return floors.find((f) => f.floor === num) || null;
 }
 
-export function getTowerFloorMeta(floorNumber, cycleKey = getTodayDateKey()) {
+export function getTowerFloorMeta(floorNumber, cycleKey = getTodayDateKey(), format = 'doubles') {
   const num = Math.max(1, Math.min(TOWER_FLOOR_DEFS.length, Number(floorNumber) || 1));
   const def = TOWER_FLOOR_DEFS.find((d) => d.floor === num) || TOWER_FLOOR_DEFS[0];
   const sector = TOWER_SECTORS.find((s) => s.id === def.sectorId) || TOWER_SECTORS[0];
 
-  // Rotaciona os chefes dentro de cada setor todo dia
+  // Rotaciona os chefes dentro de cada setor todo dia, com deslocamento próprio entre Singles e Doubles
   const sectorDefs = TOWER_FLOOR_DEFS.filter((d) => d.sectorId === sector.id);
   const localIdx = sectorDefs.findIndex((d) => d.floor === num);
   const summary = getWeeklyTowerSummary(cycleKey);
@@ -571,7 +593,11 @@ export function getTowerFloorMeta(floorNumber, cycleKey = getTodayDateKey()) {
   const rotationCounter = isValidDateKey(summary.dateKey)
     ? parseDayIndexFromDateKey(summary.dateKey)
     : summary.year * 53 + summary.weekNumber;
-  const shift = (((rotationCounter + Math.max(0, sectorIdx)) % sectorDefs.length) + sectorDefs.length) % sectorDefs.length;
+  const formatOffset = format === 'singles' ? 2 : 0;
+  const shift =
+    (((rotationCounter + Math.max(0, sectorIdx) + formatOffset) % sectorDefs.length) +
+      sectorDefs.length) %
+    sectorDefs.length;
   const rotatedBossDef =
     localIdx >= 0 ? sectorDefs[(localIdx + shift) % sectorDefs.length] : def;
 

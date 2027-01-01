@@ -39,6 +39,7 @@ import {
   getMysteryEventPreview,
   getTowerCoinsRewardForFloor,
   getTowerCoinsRewardForTier,
+  getTowerDailySeedKey,
   getTowerEventForNode,
   getTowerItemSellValue,
   getTowerMegaStoneByName,
@@ -383,7 +384,7 @@ export class PvEManager {
     if (!run || !run.runId) return null;
     const format = run.format === 'doubles' ? 'doubles' : 'singles';
     const cycleKey = run.dateKey || run.weekKey || todayDateKey;
-    const dailyInfo = getDailyTowerSummary(cycleKey);
+    const dailyInfo = getDailyTowerSummary(cycleKey, format);
     const party = (run.party || [])
       .map((member) => buildMemberPreview(member, format))
       .filter(Boolean)
@@ -666,8 +667,9 @@ export class PvEManager {
 
   resolveEffectiveLaneIndex(run, floorMeta, laneIndexOverride = null, tierOverride = null) {
     const cycleKey = run?.dateKey || run?.weekKey || getTodayDateKey();
+    const format = run?.format === 'doubles' ? 'doubles' : 'singles';
     const floorNum = Math.max(1, Number(floorMeta?.floor || run?.currentFloor) || 1);
-    const seedKey = `daily-tower-${cycleKey}`;
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
     const floorRow = routeGraph.find((r) => r.floor === floorNum);
@@ -711,8 +713,9 @@ export class PvEManager {
       return tierOverride;
     }
     const cycleKey = run?.dateKey || run?.weekKey || getTodayDateKey();
+    const format = run?.format === 'doubles' ? 'doubles' : 'singles';
     const floorNum = Math.max(1, Number(floorMeta?.floor || run?.currentFloor) || 1);
-    const seedKey = `daily-tower-${cycleKey}`;
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const laneIdx = this.resolveEffectiveLaneIndex(run, floorMeta, null, tierOverride);
     const laneNode = getRouteNodeForFloor(routeGraph, floorNum, { laneIndex: laneIdx });
@@ -722,9 +725,10 @@ export class PvEManager {
 
   buildFloorLaneBossDataList({ run, floorNum, format, cycleKey }) {
     const towerMode = run?.towerMode === 'augments' ? 'augments' : 'classic';
+    const normalizedFormat = format === 'doubles' ? 'doubles' : 'singles';
     const mods = computeAugmentModifiers(run);
-    const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
-    const seedKey = `daily-tower-${cycleKey}`;
+    const floorMeta = getTowerFloorMeta(floorNum, cycleKey, normalizedFormat);
+    const seedKey = getTowerDailySeedKey(cycleKey, normalizedFormat);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const floorRow = routeGraph.find((r) => r.floor === floorNum);
     const assignments = floorRow?.lanes || getFloorShopDivisionAssignments(seedKey, floorNum);
@@ -866,7 +870,7 @@ export class PvEManager {
   }
 
   buildBossDataForRun({ run, floorNum, format, cycleKey, tierOverride = null, laneIndexOverride = null }) {
-    const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
+    const floorMeta = getTowerFloorMeta(floorNum, cycleKey, format);
     const effectiveLaneIdx = this.resolveEffectiveLaneIndex(
       run,
       floorMeta,
@@ -891,7 +895,7 @@ export class PvEManager {
   }
 
   buildFloorEnemyOptions({ run, floorNum, format, cycleKey }) {
-    const floorMeta = getTowerFloorMeta(floorNum, cycleKey);
+    const floorMeta = getTowerFloorMeta(floorNum, cycleKey, format);
     const mods = computeAugmentModifiers(run);
     const interestCoins =
       mods.interestRatePct > 0
@@ -901,7 +905,7 @@ export class PvEManager {
           )
         : 0;
 
-    const seedKey = `daily-tower-${cycleKey}`;
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
     const laneResults = this.buildFloorLaneBossDataList({ run, floorNum, format, cycleKey });
@@ -994,7 +998,8 @@ export class PvEManager {
 
   buildTowerMapNodes({ run, cycleKey, currentFloor, phase }) {
     const towerMode = run?.towerMode === 'augments' ? 'augments' : 'classic';
-    const seedKey = `daily-tower-${cycleKey}`;
+    const format = run?.format === 'doubles' ? 'doubles' : 'singles';
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const historyByFloor = new Map(
       (Array.isArray(run?.routeHistory) ? run.routeHistory : []).map((entry) => [
@@ -1019,7 +1024,7 @@ export class PvEManager {
 
     const nodes = [];
     for (let floor = 1; floor <= TOWER_TOTAL_FLOORS; floor += 1) {
-      const meta = getTowerFloorMeta(floor, cycleKey);
+      const meta = getTowerFloorMeta(floor, cycleKey, format);
       const historyEntry = historyByFloor.get(floor) || null;
       const floorRow = routeGraph.find((r) => r.floor === floor);
       let state = 'upcoming';
@@ -1257,7 +1262,7 @@ export class PvEManager {
     const selectedShopDivision = selectedLaneObj
       ? selectedLaneObj.division
       : selectedEnemyTier && selectedEnemyTier !== 'milestone'
-        ? getShopDivisionForTier(`daily-tower-${cycleKey}`, floorNum, selectedEnemyTier)
+        ? getShopDivisionForTier(getTowerDailySeedKey(cycleKey, format), floorNum, selectedEnemyTier)
         : null;
     const chosenShopDivision =
       run.phase === 'reward_draft' && TOWER_SHOP_DIVISIONS.includes(run.chosenShopDivision)
@@ -1327,7 +1332,7 @@ export class PvEManager {
         floorNumber: draft.floor,
         cycleKey,
       });
-      const upcomingMeta = getTowerFloorMeta(draft.floor, cycleKey);
+      const upcomingMeta = getTowerFloorMeta(draft.floor, cycleKey, format);
       pendingAugmentDraft = {
         floor: draft.floor,
         pickIndex: activeAugments.length + 1,
@@ -1406,7 +1411,7 @@ export class PvEManager {
         : [],
     };
 
-    const dailyInfo = getDailyTowerSummary(cycleKey);
+    const dailyInfo = getDailyTowerSummary(cycleKey, format);
     return {
       runId: run.runId,
       dateKey: cycleKey,
@@ -4092,9 +4097,10 @@ export class PvEManager {
       throw new Error('Só é possível escolher a rota antes de iniciar o andar.');
     }
     const todayDateKey = getTodayDateKey();
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
     const cycleKey = run.dateKey || run.weekKey || todayDateKey;
     const floorNum = Math.max(1, Math.min(TOWER_TOTAL_FLOORS, Number(run.currentFloor) || 1));
-    const seedKey = `daily-tower-${cycleKey}`;
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
 
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const reachableSet = this.getReachableLanesSetForFloor(run, floorNum, routeGraph);
@@ -4170,9 +4176,10 @@ export class PvEManager {
 
     const todayDateKey = getTodayDateKey();
     const now = new Date().toISOString();
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
     const cycleKey = run.dateKey || run.weekKey || todayDateKey;
     const floorNum = Math.max(1, Math.min(TOWER_TOTAL_FLOORS, Number(run.currentFloor) || 1));
-    const seedKey = `daily-tower-${cycleKey}`;
+    const seedKey = getTowerDailySeedKey(cycleKey, format);
     const routeGraph = buildTowerRouteGraph({ seedKey, totalFloors: TOWER_TOTAL_FLOORS });
     const floorRow = routeGraph.find((r) => r.floor === floorNum);
     const floorLanes = Array.isArray(floorRow?.lanes) ? floorRow.lanes : [];
@@ -4259,7 +4266,6 @@ export class PvEManager {
 
     const mods = computeAugmentModifiers(run);
     const currentCoins = Number(run.coins) || 0;
-    const format = run.format === 'doubles' ? 'doubles' : 'singles';
     let coinsEarned = 0;
     let chosenShopDivision = null;
     let routeFreeRewardClaimed = true;
@@ -5074,7 +5080,12 @@ export class PvEManager {
       let runEnded = false;
       let nextBest = prevBest;
 
-      const floorMeta = getTowerFloorMeta(floorNum, run?.dateKey || run?.weekKey || getTodayDateKey());
+      const runFormat = run?.format === 'doubles' ? 'doubles' : 'singles';
+      const floorMeta = getTowerFloorMeta(
+        floorNum,
+        run?.dateKey || run?.weekKey || getTodayDateKey(),
+        runFormat
+      );
       let coinsEarned = 0;
       let chosenShopDivision = null;
       let pendingBranchEvolutionsCount = 0;
@@ -5111,7 +5122,8 @@ export class PvEManager {
               ? session.enemyTier
               : 'normal';
           const cycleKeyForReward = run.dateKey || run.weekKey || getTodayDateKey();
-          const rewardSeedKey = `daily-tower-${cycleKeyForReward}`;
+          const rewardFormat = run.format === 'doubles' ? 'doubles' : 'singles';
+          const rewardSeedKey = getTowerDailySeedKey(cycleKeyForReward, rewardFormat);
           const routeGraph = buildTowerRouteGraph({
             seedKey: rewardSeedKey,
             totalFloors: TOWER_TOTAL_FLOORS,
