@@ -129,14 +129,14 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
         }`}
       >
         <div className="h-[2px] w-full" style={barStyle} />
-        <div className="p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="px-4 py-3 sm:px-5 sm:py-3 space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
                 {eyebrow}
               </div>
               {title && (
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F0F2F5] tracking-tight">
+                <h1 className="font-display text-lg sm:text-xl font-bold text-[#F0F2F5] tracking-tight leading-snug">
                   {title}
                 </h1>
               )}
@@ -150,32 +150,34 @@ export const TowerRunHeader: React.FC<TowerRunHeaderProps> = ({
             {topRightSlot ? topRightSlot : runActionsNode}
           </div>
 
-          {topRightSlot && (hasProgress || hasRunActions) ? (
-            <div className="pt-2.5 border-t border-[#1D2430] flex flex-col sm:flex-row sm:items-center gap-3">
-              {hasProgress ? (
-                <div className="flex-1 min-w-0 h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
+          {topRightSlot && (hasProgress || footer || hasRunActions) ? (
+            <div className="pt-2 border-t border-[#1D2430] flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <div className="flex-1 min-w-0 space-y-1.5">
+                {hasProgress && (
+                  <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
+                    <div
+                      className="h-full bg-[#38C8E8] transition-all"
+                      style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
+                    />
+                  </div>
+                )}
+                {footer}
+              </div>
+              {runActionsNode}
+            </div>
+          ) : (
+            <>
+              {hasProgress && (
+                <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
                   <div
                     className="h-full bg-[#38C8E8] transition-all"
                     style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
                   />
                 </div>
-              ) : (
-                <div className="hidden sm:block flex-1" />
               )}
-              {runActionsNode}
-            </div>
-          ) : (
-            hasProgress && (
-              <div className="w-full h-1.5 bg-[#0B0E14] border border-[#222B36] rounded overflow-hidden">
-                <div
-                  className="h-full bg-[#38C8E8] transition-all"
-                  style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
-                />
-              </div>
-            )
+              {footer && <div className="pt-2 border-t border-[#1D2430]">{footer}</div>}
+            </>
           )}
-
-          {footer && <div className="pt-2 border-t border-[#1D2430]">{footer}</div>}
         </div>
       </header>
       {alertSlot}
