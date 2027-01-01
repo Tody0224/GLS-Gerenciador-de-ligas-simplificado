@@ -167,9 +167,7 @@ export const TowerEventChoicePanel: React.FC<TowerEventChoicePanelProps> = ({
                   <span className="text-rose-300">− {selectedOption.debuffLabel}</span>
                 </div>
               </div>
-            ) : (
-              <span>Selecione uma das 3 cartas acima para prosseguir.</span>
-            )}
+            ) : null}
           </div>
 
           <button

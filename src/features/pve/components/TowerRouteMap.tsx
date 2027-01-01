@@ -1179,15 +1179,7 @@ export const TowerRouteMap: React.FC<TowerRouteMapProps> = ({
               )}
             </div>
           </div>
-        ) : (
-          <div
-            className="px-3.5 py-2.5 border-t border-[#222B36] bg-[#0A0E15] text-[10.5px] text-[#8E9BAA] shrink-0"
-            data-testid="tower-map-inspector"
-          >
-            Clique em qualquer nó do mapa para ver recompensas e destinos, ou escolha sua rota no Andar{' '}
-            {String(currentFloor).padStart(2, '0')}.
-          </div>
-        )}
+        ) : null}
 
         {/* Minimal Footer Symbol Legend */}
         <div className="px-3.5 py-1.5 border-t border-[#1A222E] bg-[#080B10] flex items-center justify-between gap-2 text-[9.5px] font-mono text-[#7E8C9D] shrink-0">

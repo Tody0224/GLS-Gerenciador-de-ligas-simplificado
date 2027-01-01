@@ -377,13 +377,6 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto xl:overflow-visible p-2.5 space-y-2.5">
             {/* 1. Lista do time (seleção + drag-and-drop de ordem de entrada) */}
             <div className="space-y-1">
-              {canReorderParty && (
-                <div className="px-0.5 flex items-center justify-between text-[9.5px] font-mono text-[#6E7C8C]">
-                  <span>Arraste para mudar a ordem</span>
-                  <span>Clique para inspecionar</span>
-                </div>
-              )}
-
               <div className="space-y-1" data-testid="tower-drawer-roster">
                 {party.map((mon, idx) => {
                   const isSelected = idx === safeIdx;
@@ -768,7 +761,6 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
               <div className="border-t border-[#1C2532] pt-2 space-y-1.5">
                 <div className="flex items-center justify-between text-[9.5px] font-mono text-[#6E7C8C]">
                   <span>Golpes</span>
-                  {canReorderMoves && <span>Arraste p/ reordenar</span>}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {selectedMovesList.map((mv, slotIdx) => {

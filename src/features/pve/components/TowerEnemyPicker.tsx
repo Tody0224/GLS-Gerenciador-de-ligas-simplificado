@@ -220,13 +220,13 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
               </span>
               {isMilestoneFloor && <Crown className="w-4 h-4 text-amber-400 shrink-0" />}
             </h2>
-            <p className="text-xs text-[#8793A1]">
-              {isSingleBossShowcase
-                ? isFinalFloor
+            {isSingleBossShowcase && (
+              <p className="text-xs text-[#8793A1]">
+                {isFinalFloor
                   ? 'Convergência final do Ato III. O Campeão lidera com Mega Evolução.'
-                  : 'Todos os caminhos convergem para o Chefe do Ato antes de abrir o próximo setor.'
-                : 'Apenas as rotas conectadas ao seu caminho atual aparecem abaixo.'}
-            </p>
+                  : 'Todos os caminhos convergem para o Chefe do Ato antes de abrir o próximo setor.'}
+              </p>
+            )}
           </div>
           <span className="text-[11px] font-mono text-[#6E7C8C]">
             {isSingleBossShowcase

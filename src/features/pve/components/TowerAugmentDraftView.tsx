@@ -273,9 +273,7 @@ export const TowerAugmentDraftView: React.FC<TowerAugmentDraftViewProps> = ({
                 <span className="text-[#8793A1]">({selectedAugment.summary})</span>
               </span>
             ) : (
-              <span className="text-[#8793A1]">
-                Selecione uma das 3 cartas acima para confirmar seu Augment #{draft.pickIndex}.
-              </span>
+              <span className="text-[#8793A1]">Augment #{draft.pickIndex}</span>
             )}
           </div>
 

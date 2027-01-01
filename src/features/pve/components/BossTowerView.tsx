@@ -1402,14 +1402,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
           {augmentViewTab === 'items' ? (
             <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                  <Package className="w-4 h-4 text-amber-300" />
-                  <span>Itens & Mochila</span>
-                </div>
-                <p className="text-xs text-[#8793A1]">
-                  Arraste itens entre os Pokémon ou clique na imagem de um Pokémon / slot da Mochila para equipar ou guardar gratuitamente.
-                </p>
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <Package className="w-4 h-4 text-amber-300" />
+                <span>Itens & Mochila</span>
               </div>
               <TowerVisualItemManager
                 party={activeRun.party}
@@ -1424,14 +1419,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             </main>
           ) : augmentViewTab === 'evs' ? (
             <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                  <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                  <span>EVs &amp; Natureza</span>
-                </div>
-                <p className="text-xs text-[#8793A1]">
-                  Troque EVs e natureza de graça. IVs sempre 31.
-                </p>
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
+                <span>EVs &amp; Natureza</span>
               </div>
               <TowerEvKitManager
                 party={activeRun.party}
@@ -1833,14 +1823,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
         {readyViewTab === 'items' ? (
           <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                <Package className="w-4 h-4 text-amber-300" />
-                <span>Itens & Mochila</span>
-              </div>
-              <p className="text-xs text-[#8793A1]">
-                Arraste itens entre os Pokémon ou clique na imagem de um Pokémon / slot da Mochila para equipar ou guardar gratuitamente.
-              </p>
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+              <Package className="w-4 h-4 text-amber-300" />
+              <span>Itens & Mochila</span>
             </div>
             <TowerVisualItemManager
               party={activeRun.party}
@@ -1855,14 +1840,9 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           </main>
         ) : readyViewTab === 'evs' ? (
           <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                <span>EVs &amp; Natureza</span>
-              </div>
-              <p className="text-xs text-[#8793A1]">
-                Troque EVs e natureza de graça. IVs sempre 31.
-              </p>
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+              <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
+              <span>EVs &amp; Natureza</span>
             </div>
             <TowerEvKitManager
               party={activeRun.party}

@@ -1687,16 +1687,9 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
               {shopMember && (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-                        2. Qual golpe de <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
-                        substituir?
-                      </div>
-                      {onReorderMoves && (
-                        <span className="text-[11px] font-mono text-[#6E7C8C]">
-                          Arraste os slots para trocar a ordem dos golpes
-                        </span>
-                      )}
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
+                      2. Qual golpe de <span className="text-[#F0F2F5]">{shopMember.species}</span>{' '}
+                      substituir?
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {shopMember.moves.map((mv, slotIdx) => {
@@ -2037,8 +2030,8 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 title={`Itens & Mochila (${itemUsed}/${itemMax} compras por vitória)`}
                 description={
                   isFreeFor('items')
-                    ? `Bônus da rota vencida: sua 1ª compra de item é GRÁTIS (${itemMax - itemUsed} restantes) e trocas na equipe são ilimitadas.`
-                    : `Compre até ${itemMax} itens competitivos neste andar (${itemCost} moedas cada) ou troque gratuitamente na Mochila.`
+                    ? `1ª compra grátis (${itemMax - itemUsed} restantes)`
+                    : `${itemCost} moedas cada`
                 }
                 status={itemsStatus}
                 skipReason={skipReasons.items}

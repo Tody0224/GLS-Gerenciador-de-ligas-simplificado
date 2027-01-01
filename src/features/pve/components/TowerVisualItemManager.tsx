@@ -3,9 +3,7 @@ import {
   Archive,
   ArrowLeftRight,
   Backpack,
-  CheckCircle2,
   GripVertical,
-  MousePointerClick,
   Trash2,
   X,
 } from 'lucide-react';
@@ -382,19 +380,13 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
 
   return (
     <div className="space-y-3" data-testid="tower-visual-item-manager">
-      {/* Guia visual curta + botão cancelar seleção */}
-      <div className="rounded border border-[#242E3B] bg-[#0B0E14] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-2 min-w-0 text-[#C3CCD6]">
-          {activeSource ? (
+      {/* Barra contextual apenas quando há seleção ativa para mover/trocar */}
+      {selected && (
+        <div className="rounded border border-[#38C8E8]/45 bg-[#102030] px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2 min-w-0 text-[#67E8F9] font-medium">
             <ArrowLeftRight className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
-          ) : (
-            <MousePointerClick className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          )}
-          <span className={activeSource ? 'text-[#38C8E8] font-medium' : 'text-[#9AA6B4]'}>
-            {sourceHint}
-          </span>
-        </div>
-        {selected && (
+            <span className="truncate">{sourceHint}</span>
+          </div>
           <button
             type="button"
             onClick={() => setSelected(null)}
@@ -403,23 +395,12 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
             <X className="w-3 h-3" />
             <span>Cancelar</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {feedback && (
-        <div
-          className={`rounded border px-3 py-2 flex items-center justify-between gap-2 text-xs ${
-            feedback.type === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-              : 'border-red-500/40 bg-red-500/10 text-red-200'
-          }`}
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            {feedback.type === 'success' && (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            )}
-            <span className="truncate">{feedback.text}</span>
-          </span>
+      {feedback && feedback.type === 'error' && (
+        <div className="rounded border border-red-500/40 bg-red-500/10 text-red-200 px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+          <span className="truncate">{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
@@ -440,8 +421,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
         {/* Cards visuais dos Pokémon */}
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
-            <span>Equipe · Clique na imagem ou arraste ({party.length}/6)</span>
-            <span className="text-[#6E7C8C]">Troca grátis</span>
+            <span>Equipe ({party.length}/6)</span>
           </div>
 
           <div
@@ -689,9 +669,7 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
               >
                 {shopTargetBackpack && !activeSource ? 'Alvo da Vitrine' : 'Comprar p/ Mochila'}
               </button>
-            ) : (
-              <span className="text-[10px] text-[#6E7C8C]">Livre</span>
-            )}
+            ) : null}
           </div>
 
           <div className="grid grid-cols-3 xl:grid-cols-2 gap-2">
@@ -766,12 +744,6 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
               );
             })}
           </div>
-
-          <p className="text-[10px] text-[#7D8A99] leading-snug">
-            {backpackDropState.allowed
-              ? 'Solte ou clique num slot vazio para guardar o item selecionado.'
-              : 'Arraste para a equipe para equipar ou clique na lixeira para vender por 30% do valor.'}
-          </p>
         </section>
       </div>
     </div>
