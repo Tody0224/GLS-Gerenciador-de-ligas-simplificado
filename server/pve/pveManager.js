@@ -3750,7 +3750,9 @@ export class PvEManager {
         ok: true,
         unchanged: true,
         cost: 0,
+        usedMemberFreeSwap: false,
         usedFreeVoucher: false,
+        freeEvSwapUsed: Boolean(currentMember.freeEvSwapUsed),
         freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
         evKitId: kit.id,
         evKitLabel: kit.label,
@@ -3764,8 +3766,11 @@ export class PvEManager {
     const availableFree = Math.max(0, Number(run.freeEvSwaps) || 0);
     const currentCoins = Math.max(0, Number(run.coins) || 0);
     let cost = 0;
+    let usedMemberFreeSwap = false;
     let usedFreeVoucher = false;
-    if (availableFree > 0) {
+    if (!currentMember.freeEvSwapUsed) {
+      usedMemberFreeSwap = true;
+    } else if (availableFree > 0) {
       run.freeEvSwaps = availableFree - 1;
       usedFreeVoucher = true;
     } else {
@@ -3784,6 +3789,7 @@ export class PvEManager {
             ...member,
             customEvKit: kit.id,
             customSp: null,
+            freeEvSwapUsed: true,
           }
         : member
     );
@@ -3795,7 +3801,9 @@ export class PvEManager {
     return {
       ok: true,
       cost,
+      usedMemberFreeSwap,
       usedFreeVoucher,
+      freeEvSwapUsed: true,
       freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
       evKitId: kit.id,
       evKitLabel: kit.label,
@@ -3854,7 +3862,9 @@ export class PvEManager {
         ok: true,
         unchanged: true,
         cost: 0,
+        usedMemberFreeSwap: false,
         usedFreeVoucher: false,
+        freeEvSwapUsed: Boolean(currentMember.freeEvSwapUsed),
         freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
         spMap: sanitized,
         towerRun: this.serializeTowerRun(run, todayDateKey),
@@ -3867,8 +3877,11 @@ export class PvEManager {
     const availableFree = Math.max(0, Number(run.freeEvSwaps) || 0);
     const currentCoins = Math.max(0, Number(run.coins) || 0);
     let cost = 0;
+    let usedMemberFreeSwap = false;
     let usedFreeVoucher = false;
-    if (availableFree > 0) {
+    if (!currentMember.freeEvSwapUsed) {
+      usedMemberFreeSwap = true;
+    } else if (availableFree > 0) {
       run.freeEvSwaps = availableFree - 1;
       usedFreeVoucher = true;
     } else {
@@ -3886,6 +3899,7 @@ export class PvEManager {
         ? {
             ...member,
             customSp: sanitized,
+            freeEvSwapUsed: true,
           }
         : member
     );
@@ -3897,7 +3911,9 @@ export class PvEManager {
     return {
       ok: true,
       cost,
+      usedMemberFreeSwap,
       usedFreeVoucher,
+      freeEvSwapUsed: true,
       freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
       spMap: sanitized,
       towerRun: this.serializeTowerRun(run, todayDateKey),

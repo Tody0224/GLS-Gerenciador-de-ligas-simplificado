@@ -28,7 +28,7 @@ Este arquivo otimiza o trabalho de agentes Gemini no GLS, mantendo qualidade má
 
 ## 3. Contratos e invariantes que não podem quebrar
 
-- **UI limpa em PT-BR:** zero jargão técnico (sem menções a banco, API, cache, SHA, IA ou telemetria) no texto voltado ao jogador.
+- **UI essencial e símbolos padronizados (PT-BR):** **proibido** exibir detalhes de backend, banco, API, cache, SHA, IA, telemetria, melhorias internas ou frases de preenchimento na interface — mostre apenas o que o jogador realmente precisa para usar cada funcionalidade. Substitua palavras/textos longos por **símbolos padronizados** com significado único e imediato ao olhar (explicações breves só em cards/tooltips no hover).
 - **Modo Convidado + Banco opcional:** `Regulações`, `Pokédex`, `Equipes` e `PvE` funcionam sem conta; quando o banco está offline, login fica oculto e abas dependentes do banco exibem aviso limpo (`DatabaseFeatureGate`).
 - **Persistência:** mantenha compatibilidade das chaves Zustand (`localStorage`) e do schema entre PostgreSQL e `server/data/db.json`.
 - **Torre Roguelike:** 531 linhas únicas; raros (`isRareLegendary: true`) só a partir do Andar 11 (`minFloor: 11`); os 24 Lendários Restritos, `Arceus` e gimmicks (`Ditto`, `Smeargle`, `Unown`, `Wynaut`) ficam fora do pool do jogador.

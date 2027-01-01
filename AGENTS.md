@@ -34,7 +34,7 @@ Fluxo padrão: `features/` → `store/` ou `services/` → lógica pura em `doma
 
 ## Invariantes do projeto
 
-- **Idioma e copy:** interface 100% em português (PT-BR), limpa e voltada ao jogador — sem termos técnicos de backend, banco, IA ou telemetria na UI.
+- **Idioma, copy essencial e símbolos:** interface 100% em português (PT-BR). **Proibido** escrever textos de backend, melhorias internas, avisos técnicos, jargões de banco/API/cache/IA/telemetria ou textos de preenchimento na UI — exiba **apenas** informações indispensáveis para o jogador usar a funcionalidade. Prefira **símbolos padronizados** pelo site em vez de palavras/frases: cada ícone deve ter um único significado imediato ao olhar (explicações breves ficam somente em cards/tooltips ao passar o mouse).
 - **TypeScript `strict`:** reutilize tipos/validadores de `domain/`; evite `any` e casts que mascarem erros.
 - **Persistência:** não altere chaves `localStorage` dos stores Zustand sem migração compatível; preserve formatos da API entre PostgreSQL e `db.json`.
 - **Modo Convidado e Banco:** respeite `src/domain/authAccess.ts` — abas locais (`Regulações`, `Pokédex`, `Equipes`, `PvE`) funcionam sem login; recursos dependentes do banco pedem login se o banco estiver online ou exibem `DatabaseFeatureGate` se offline.

@@ -143,6 +143,7 @@ export interface PvERoguelikeMemberPreview extends PvEPokemonPreview {
   role: PvERoguelikeRole;
   evKitId?: PvEEvKitId;
   evKitLabel?: string;
+  freeEvSwapUsed?: boolean;
   stageIndex: number;
   maxStageIndex: number;
   isFinalStage: boolean;

@@ -5310,6 +5310,7 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     role: line.role,
     evKitId: resolved.evKitId,
     evKitLabel: resolved.evKitLabel,
+    freeEvSwapUsed: Boolean(member.freeEvSwapUsed),
     stageIndex: stageIdx,
     maxStageIndex: line.stages.length - 1,
     isFinalStage: stageIdx >= line.stages.length - 1,

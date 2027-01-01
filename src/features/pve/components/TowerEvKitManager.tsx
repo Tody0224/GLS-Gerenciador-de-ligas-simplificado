@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Coins, Lock, Search, Sparkles, Users, X } from 'lucide-react';
+import { Check, Coins, Gift, Lock, Search, Sparkles, Users, X } from 'lucide-react';
 import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey, PvEStatMap } from '../../../domain/models/pve';
 import {
   filterTowerNatures,
@@ -173,7 +173,10 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   const level = 50;
   const displayedStats = selectedMon.stats ?? null;
   const displayedMegaStats = selectedMon.megaForm?.stats ?? null;
-  const hasFreeEv = freeEvSwaps > 0;
+  const hasMemberFreeEv = !selectedMon.freeEvSwapUsed;
+  const hasVoucherEv = freeEvSwaps > 0;
+  const hasFreeEv = hasMemberFreeEv || hasVoucherEv;
+  const totalFreeEvDisplay = (hasMemberFreeEv ? 1 : 0) + freeEvSwaps;
   const hasFreeNature = freeNatureSwaps > 0;
   const canAffordEv = hasFreeEv || typeof coins !== 'number' || coins >= evKitSwapCost;
   const canAffordNature = hasFreeNature || typeof coins !== 'number' || coins >= natureSwapCost;
@@ -243,8 +246,17 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#F0F2F5] truncate">
-                        {mon.species}
+                      <span className="text-xs font-bold text-[#F0F2F5] truncate inline-flex items-center gap-1">
+                        <span className="truncate">{mon.species}</span>
+                        {!mon.freeEvSwapUsed && (
+                          <span
+                            className="inline-flex items-center shrink-0"
+                            aria-label="1 troca grátis de EV"
+                            title="1 troca grátis de EV"
+                          >
+                            <Gift className="w-3 h-3 text-emerald-400" />
+                          </span>
+                        )}
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded border text-[9px] font-mono leading-none shrink-0 ${kit.badgeClass}`}
@@ -473,13 +485,22 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   hasFreeEv ? (
                     <span
                       data-testid="ev-swap-cost-badge"
+                      title={
+                        hasMemberFreeEv
+                          ? hasVoucherEv
+                            ? `1 grátis deste Pokémon + ${freeEvSwaps} de evento`
+                            : '1 troca grátis de EV deste Pokémon'
+                          : `${freeEvSwaps} troca(s) grátis de evento`
+                      }
                       className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-emerald-300 tabular-nums"
                     >
-                      Grátis ({freeEvSwaps})
+                      <Gift className="w-3 h-3 shrink-0" />
+                      <span>{totalFreeEvDisplay}</span>
                     </span>
                   ) : (
                     <span
                       data-testid="ev-swap-cost-badge"
+                      title={`Custa ${evKitSwapCost} moedas`}
                       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-mono font-semibold tabular-nums ${
                         canAffordEv
                           ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
@@ -487,7 +508,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                       }`}
                     >
                       <Coins className="w-3 h-3 shrink-0" />
-                      <span>{evKitSwapCost} moedas</span>
+                      <span>{evKitSwapCost}</span>
                     </span>
                   )
                 )}
@@ -508,12 +529,14 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                         data-testid={`ev-tab-kit-${kit.id}`}
                         title={
                           isCurrent
-                            ? 'Kit ativo'
-                            : hasFreeEv
-                              ? `Usar 1 troca grátis (${freeEvSwaps} disponíveis)`
-                              : cantAfford
-                                ? `Precisa de ${evKitSwapCost} moedas`
-                                : `Custa ${evKitSwapCost} moedas`
+                            ? 'Ativo'
+                            : hasMemberFreeEv
+                              ? '1ª troca grátis deste Pokémon'
+                              : hasVoucherEv
+                                ? `Grátis (${freeEvSwaps} restantes)`
+                                : cantAfford
+                                  ? `${evKitSwapCost} moedas`
+                                  : `${evKitSwapCost} moedas`
                         }
                         onClick={() => void handleApplyKit(kit.id)}
                         className={`rounded border p-2.5 text-left transition-colors flex flex-col justify-between gap-1.5 ${
@@ -558,13 +581,16 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
               {hasFreeNature ? (
                 <span
                   data-testid="nature-swap-cost-badge"
+                  title={`${freeNatureSwaps} troca(s) grátis`}
                   className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-mono font-semibold normal-case text-emerald-300 tabular-nums"
                 >
-                  Grátis ({freeNatureSwaps})
+                  <Gift className="w-3 h-3 shrink-0" />
+                  <span>{freeNatureSwaps}</span>
                 </span>
               ) : (
                 <span
                   data-testid="nature-swap-cost-badge"
+                  title={`Custa ${natureSwapCost} moedas`}
                   className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-mono font-semibold normal-case tabular-nums ${
                     canAffordNature
                       ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
@@ -572,7 +598,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   }`}
                 >
                   <Coins className="w-3 h-3 shrink-0" />
-                  <span>{natureSwapCost} moedas</span>
+                  <span>{natureSwapCost}</span>
                 </span>
               )}
             </div>

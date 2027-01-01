@@ -367,17 +367,31 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
     expect(natRes.usedFreeVoucher).toBe(false);
     expect(natRes.towerRun.coins).toBe(10);
 
-    // 3. Sem moedas nem vouchers, trocar EVs falha com erro claro e não altera run
+    // 3. A 1ª troca de EVs de cada Pokémon é grátis (não gasta moedas nem voucher)
+    const firstMemberFreeEv = await manager.changeTowerMemberEvKit({
+      userId,
+      partyIndex: 0,
+      evKitId: 'special_fast',
+    });
+    expect(firstMemberFreeEv.ok).toBe(true);
+    expect(firstMemberFreeEv.cost).toBe(0);
+    expect(firstMemberFreeEv.usedMemberFreeSwap).toBe(true);
+    expect(firstMemberFreeEv.usedFreeVoucher).toBe(false);
+    expect(firstMemberFreeEv.freeEvSwapUsed).toBe(true);
+    expect(firstMemberFreeEv.towerRun.party[0].freeEvSwapUsed).toBe(true);
+    expect(firstMemberFreeEv.towerRun.coins).toBe(10);
+
+    // 4. Sem a troca grátis do Pokémon, sem moedas nem vouchers, trocar EVs falha
     await expect(
       manager.changeTowerMemberEvKit({
         userId,
         partyIndex: 0,
-        evKitId: 'special_fast',
+        evKitId: 'defensive_special',
       })
     ).rejects.toThrow(/Moedas insuficientes para trocar os EVs/);
     expect((await storage.getPvEProfile(userId)).towerRun.coins).toBe(10);
 
-    // 4. Com voucher grátis de evento, troca de EVs e Natureza custa 0 moedas e decrementa o contador
+    // 5. Com voucher grátis de evento, troca de EVs e Natureza custa 0 moedas e decrementa o contador
     const prof2 = await storage.getPvEProfile(userId);
     prof2.towerRun.freeEvSwaps = 1;
     prof2.towerRun.freeNatureSwaps = 1;
@@ -386,10 +400,11 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
     const freeEv = await manager.changeTowerMemberEvKit({
       userId,
       partyIndex: 0,
-      evKitId: 'special_fast',
+      evKitId: 'defensive_special',
     });
     expect(freeEv.ok).toBe(true);
     expect(freeEv.cost).toBe(0);
+    expect(freeEv.usedMemberFreeSwap).toBe(false);
     expect(freeEv.usedFreeVoucher).toBe(true);
     expect(freeEv.freeEvSwaps).toBe(0);
     expect(freeEv.towerRun.freeEvSwaps).toBe(0);
