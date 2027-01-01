@@ -484,7 +484,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const landingTabs: TowerTabDefinition[] = [
       {
         id: 'loja',
-        label: 'Evento',
+        label: 'Eventos',
         subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
         status: 'locked',
         badgeText: endedStatusLabel,
@@ -1072,7 +1072,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
       {
         id: 'loja',
-        label: 'Evento',
+        label: 'Eventos',
         subtitle: 'Após vencer',
         status: 'locked',
         badgeText: 'Pós-luta',
@@ -1294,7 +1294,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const augmentTabs: TowerTabDefinition[] = [
       {
         id: 'loja',
-        label: 'Evento',
+        label: 'Eventos',
         subtitle: 'Após vencer',
         status: 'locked',
         badgeText: 'Pós-luta',
@@ -1546,7 +1546,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const readyTabs: TowerTabDefinition[] = [
     {
       id: 'loja',
-      label: 'Evento',
+      label: 'Eventos',
       subtitle: 'Após vencer',
       status: 'locked',
       badgeText: 'Pós-luta',

@@ -595,7 +595,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     },
     {
       id: 'loja',
-      label: 'Evento',
+      label: 'Eventos',
       subtitle:
         lojaStatus === 'done'
           ? 'Concluído'
