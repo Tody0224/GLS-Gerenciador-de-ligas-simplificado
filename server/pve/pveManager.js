@@ -59,6 +59,7 @@ import {
   rollTowerMegaEventForFloor,
   rollTowerShopItems,
   sanitizeCustomMovesForStage,
+  sanitizeTowerSpMap,
   TOWER_ENEMY_TIER_CONFIG,
   TOWER_ENEMY_TIERS,
   TOWER_EV_KITS,
@@ -3650,6 +3651,7 @@ export class PvEManager {
         ? {
             ...member,
             customEvKit: kit.id,
+            customSp: null,
           }
         : member
     );
@@ -3663,6 +3665,51 @@ export class PvEManager {
       ok: true,
       evKitId: kit.id,
       evKitLabel: kit.label,
+      towerRun: this.serializeTowerRun(run, todayDateKey),
+      savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
+      maxSaves: MAX_TOWER_SAVES,
+    };
+  }
+
+  async changeTowerMemberSp({ userId, partyIndex, spMap }) {
+    if (!userId) {
+      throw new Error('Sessão inválida para alterar os SPs.');
+    }
+
+    const profile =
+      (await this.storage.getPvEProfile(userId)) || this.createDefaultProfile(userId);
+    const run = profile.towerRun ? { ...profile.towerRun } : null;
+    if (!run || !['ready', 'reward_draft', 'augment_draft'].includes(run.phase)) {
+      throw new Error('Só é possível ajustar SPs durante uma escalada ativa na Torre.');
+    }
+
+    const idx = Number(partyIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= (run.party?.length || 0)) {
+      throw new Error('Selecione um Pokémon válido da equipe para ajustar os SPs.');
+    }
+
+    if (!spMap || typeof spMap !== 'object') {
+      throw new Error('Distribuição de SP inválida.');
+    }
+
+    const sanitized = sanitizeTowerSpMap(spMap);
+    run.party = run.party.map((member, memberIdx) =>
+      memberIdx === idx
+        ? {
+            ...member,
+            customSp: sanitized,
+          }
+        : member
+    );
+    run.updatedAt = new Date().toISOString();
+
+    const todayDateKey = getTodayDateKey();
+    const nextProfile = this.applyTowerRunState(profile, run);
+    await this.storage.savePvEProfile(nextProfile);
+
+    return {
+      ok: true,
+      spMap: sanitized,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
       maxSaves: MAX_TOWER_SAVES,

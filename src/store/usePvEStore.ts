@@ -8,6 +8,7 @@ import {
   PvEOverviewResponse,
   PvERoguelikeRun,
   PvEShopDivision,
+  PvEStatMap,
   PvETowerMode,
   PvETowerRewardStep,
   PvETowerSaveSummary,
@@ -113,6 +114,10 @@ interface PvEState {
   changeTowerMemberEvKit: (
     partyIndex: number,
     evKitId: PvEEvKitId
+  ) => Promise<{ ok: boolean; error?: string }>;
+  changeTowerMemberSp: (
+    partyIndex: number,
+    spMap: PvEStatMap
   ) => Promise<{ ok: boolean; error?: string }>;
   changeTowerMemberNature: (
     partyIndex: number,
@@ -836,7 +841,55 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       }
       return { ok: true };
     } catch {
-      const msg = 'Falha de rede ao trocar o kit de EVs.';
+      const msg = 'Falha de rede ao trocar o kit de SP.';
+      set({ mutatingRun: false, error: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  changeTowerMemberSp: async (partyIndex, spMap) => {
+    set({ mutatingRun: true, error: null });
+    try {
+      const res = await pveFetch('/api/pve/tower/run/party/sp', {
+        method: 'POST',
+        body: JSON.stringify({ partyIndex, spMap }),
+      });
+      if (!res) {
+        const msg = 'Não foi possível iniciar a sessão da Arena PvE.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.towerRun) {
+        const msg = data?.error || 'Não foi possível ajustar os SPs.';
+        set({ mutatingRun: false, error: msg });
+        return { ok: false, error: msg };
+      }
+
+      const prevOverview = get().overview;
+      if (prevOverview) {
+        set({
+          overview: {
+            ...prevOverview,
+            tower: {
+              ...prevOverview.tower,
+              activeRun: data.towerRun as PvERoguelikeRun,
+              savedRuns: Array.isArray(data.savedRuns)
+                ? (data.savedRuns as PvETowerSaveSummary[])
+                : prevOverview.tower.savedRuns,
+              maxSaves: typeof data.maxSaves === 'number' ? data.maxSaves : prevOverview.tower.maxSaves,
+            },
+          },
+          mutatingRun: false,
+          error: null,
+        });
+      } else {
+        set({ mutatingRun: false, error: null });
+        await get().fetchOverview(true);
+      }
+      return { ok: true };
+    } catch {
+      const msg = 'Falha de rede ao ajustar os SPs.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

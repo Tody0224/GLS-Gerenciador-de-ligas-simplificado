@@ -1,4 +1,9 @@
-import { getNatureMultiplier } from './statCalculator';
+import {
+  CHAMPIONS_FIXED_LEVEL,
+  getNatureMultiplier,
+  MAX_SINGLE_STAT_SP,
+} from './statCalculator';
+import { StatTrainingSystem } from '../models/regulation';
 
 export type SpeedTierId = 'S+' | 'S' | 'A' | 'B' | 'TR';
 
@@ -79,7 +84,17 @@ function calcBenchmarkSpeed(
 ): number {
   const safeLevel = Math.max(1, Math.min(100, level));
   const raw = Math.floor(((2 * baseSpeed + iv + Math.floor(ev / 4)) * safeLevel) / 100) + 5;
-  return Math.floor(raw * natureMult);
+  if (natureMult > 1) return Math.floor((raw * 11) / 10);
+  if (natureMult < 1) return Math.floor((raw * 9) / 10);
+  return raw;
+}
+
+function calcChampionsSpeed(baseSpeed: number, sp: number, natureMult: number): number {
+  const safeSp = Math.max(0, Math.min(MAX_SINGLE_STAT_SP, Math.floor(Number(sp) || 0)));
+  const raw = baseSpeed + 20 + safeSp;
+  if (natureMult > 1) return Math.floor((raw * 11) / 10);
+  if (natureMult < 1) return Math.floor((raw * 9) / 10);
+  return raw;
 }
 
 const HALVING_SPEED_ITEMS = new Set<string>([
@@ -102,6 +117,7 @@ export function calculateEffectiveBattleSpeed(params: {
   heldItem: string | null;
   pokemonId?: number;
   generation?: number;
+  statSystem?: StatTrainingSystem;
 }): EffectiveBattleSpeedResult {
   const {
     baseSpeed,
@@ -112,12 +128,16 @@ export function calculateEffectiveBattleSpeed(params: {
     heldItem,
     pokemonId,
     generation = 9,
+    statSystem = 'ev',
   } = params;
 
-  const safeLevel = Math.max(1, Math.min(100, level));
+  const isChampions = statSystem === 'champions_sp';
+  const safeLevel = isChampions ? CHAMPIONS_FIXED_LEVEL : Math.max(1, Math.min(100, level));
   let rawSpeed: number;
 
-  if (generation <= 2) {
+  if (isChampions) {
+    rawSpeed = calcChampionsSpeed(baseSpeed, ev, getNatureMultiplier(nature, 'speed'));
+  } else if (generation <= 2) {
     rawSpeed =
       Math.floor(
         (((baseSpeed + iv) * 2 + Math.floor(Math.ceil(Math.sqrt(ev * 256)) / 4)) * safeLevel) /
@@ -126,7 +146,13 @@ export function calculateEffectiveBattleSpeed(params: {
   } else {
     const preNature =
       Math.floor(((2 * baseSpeed + iv + Math.floor(ev / 4)) * safeLevel) / 100) + 5;
-    rawSpeed = Math.floor(preNature * getNatureMultiplier(nature, 'speed'));
+    const mult = getNatureMultiplier(nature, 'speed');
+    rawSpeed =
+      mult > 1
+        ? Math.floor((preNature * 11) / 10)
+        : mult < 1
+        ? Math.floor((preNature * 9) / 10)
+        : preNature;
   }
 
   let effectiveSpeed = rawSpeed;
@@ -145,10 +171,18 @@ export function calculateEffectiveBattleSpeed(params: {
     itemModifierLabel = 'Quick Powder (2.0x)';
   }
 
-  const bench120Max = calcBenchmarkSpeed(120, safeLevel, 252, 31, 1.1);
-  const bench100Max = calcBenchmarkSpeed(100, safeLevel, 252, 31, 1.1);
-  const bench80Max = calcBenchmarkSpeed(80, safeLevel, 252, 31, 1.1);
-  const bench55Neutral = calcBenchmarkSpeed(55, safeLevel, 0, 31, 1.0);
+  const bench120Max = isChampions
+    ? calcChampionsSpeed(120, MAX_SINGLE_STAT_SP, 1.1)
+    : calcBenchmarkSpeed(120, safeLevel, 252, 31, 1.1);
+  const bench100Max = isChampions
+    ? calcChampionsSpeed(100, MAX_SINGLE_STAT_SP, 1.1)
+    : calcBenchmarkSpeed(100, safeLevel, 252, 31, 1.1);
+  const bench80Max = isChampions
+    ? calcChampionsSpeed(80, MAX_SINGLE_STAT_SP, 1.1)
+    : calcBenchmarkSpeed(80, safeLevel, 252, 31, 1.1);
+  const bench55Neutral = isChampions
+    ? calcChampionsSpeed(55, 0, 1.0)
+    : calcBenchmarkSpeed(55, safeLevel, 0, 31, 1.0);
 
   let tierId: SpeedTierId;
   let benchmarkText: string;
@@ -226,11 +260,68 @@ export const OPPONENT_SPEED_BENCHMARKS: OpponentBenchmarkMeta[] = [
   },
 ];
 
+export const CHAMPIONS_OPPONENT_SPEED_BENCHMARKS: OpponentBenchmarkMeta[] = [
+  {
+    id: 'max-positive',
+    label: 'Velocidade máxima (+natureza, 32 SP, 31 IV)',
+    shortLabel: '32+ SP',
+    description: 'Padrão ofensivo veloz no modo Champions (Jolly / Timid 32 SP)',
+  },
+  {
+    id: 'scarf-positive',
+    label: 'Choice Scarf (+natureza, 32 SP + 1,5x)',
+    shortLabel: '32+ Scarf',
+    description: 'Oponentes com Choice Scarf no modo Champions (1,5x Velocidade)',
+  },
+  {
+    id: 'max-neutral',
+    label: 'Máximo neutro (natureza neutra, 32 SP, 31 IV)',
+    shortLabel: '32 SP Neutro',
+    description: 'Atacantes com natureza neutra para velocidade (Adamant / Modest, 32 SP)',
+  },
+  {
+    id: 'uninvested-neutral',
+    label: 'Sem investimento (natureza neutra, 0 SP, 31 IV)',
+    shortLabel: '0 SP Neutro',
+    description: 'Pokémon defensivos ou de suporte sem SP em velocidade',
+  },
+  {
+    id: 'min-trick-room',
+    label: 'Mínimo para Trick Room (-natureza, 0 SP, 31 IV fixo)',
+    shortLabel: '0- SP (31 IV)',
+    description: 'Menor velocidade possível no modo Champions (IVs fixos em 31)',
+  },
+];
+
+export function getOpponentSpeedBenchmarks(
+  statSystem: StatTrainingSystem = 'ev'
+): OpponentBenchmarkMeta[] {
+  return statSystem === 'champions_sp'
+    ? CHAMPIONS_OPPONENT_SPEED_BENCHMARKS
+    : OPPONENT_SPEED_BENCHMARKS;
+}
+
 export function calculateOpponentBenchmarkSpeed(
   baseSpeed: number,
   level: number,
-  benchmark: OpponentSpeedBenchmark
+  benchmark: OpponentSpeedBenchmark,
+  statSystem: StatTrainingSystem = 'ev'
 ): number {
+  if (statSystem === 'champions_sp') {
+    switch (benchmark) {
+      case 'max-positive':
+        return calcChampionsSpeed(baseSpeed, MAX_SINGLE_STAT_SP, 1.1);
+      case 'scarf-positive':
+        return Math.floor(calcChampionsSpeed(baseSpeed, MAX_SINGLE_STAT_SP, 1.1) * 1.5);
+      case 'max-neutral':
+        return calcChampionsSpeed(baseSpeed, MAX_SINGLE_STAT_SP, 1.0);
+      case 'uninvested-neutral':
+        return calcChampionsSpeed(baseSpeed, 0, 1.0);
+      case 'min-trick-room':
+        return calcChampionsSpeed(baseSpeed, 0, 0.9);
+    }
+  }
+
   const safeLevel = Math.max(1, Math.min(100, level));
 
   switch (benchmark) {

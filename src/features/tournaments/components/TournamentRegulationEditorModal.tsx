@@ -8,7 +8,12 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { BattleFormat, Regulation, RegulationRuleType } from '../../../domain/models/regulation';
+import {
+  BattleFormat,
+  Regulation,
+  RegulationRuleType,
+  StatTrainingSystem,
+} from '../../../domain/models/regulation';
 import { Tournament } from '../../../domain/models/tournament';
 import { GAME_VERSION_OPTIONS } from '../../../domain/constants/versionGroups';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
@@ -345,6 +350,47 @@ export const TournamentRegulationEditorModal: React.FC<
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8793A1]">
+                  Sistema de Treinamento (EVs / SP)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {([
+                    {
+                      value: 'ev' as StatTrainingSystem,
+                      title: 'EVs Clássicos',
+                      subtitle: '0–252 EV por atributo • 510 EV total • IVs livres',
+                    },
+                    {
+                      value: 'champions_sp' as StatTrainingSystem,
+                      title: 'Champions SP',
+                      subtitle: '0–32 SP por atributo • 66 SP total • IVs 31 • Nv. 50',
+                    },
+                  ]).map((opt) => {
+                    const selected = (draft.statSystem ?? 'ev') === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          const next: Regulation = { ...draft, statSystem: opt.value };
+                          draftRef.current = next;
+                          setDraft(next);
+                        }}
+                        className={`p-3 rounded-sm border text-left transition-colors ${
+                          selected
+                            ? 'bg-[#38C8E8]/15 border-[#38C8E8] text-[#F0F2F5]'
+                            : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40'
+                        }`}
+                      >
+                        <div className="font-semibold text-sm text-[#F0F2F5]">{opt.title}</div>
+                        <p className="text-xs text-[#8793A1] mt-0.5">{opt.subtitle}</p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

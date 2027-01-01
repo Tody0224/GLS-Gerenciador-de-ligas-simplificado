@@ -2632,6 +2632,7 @@ app.post('/api/friendly-battles/invite', async (req, res) => {
       battleFormat,
       generation,
       customRules,
+      statSystem,
       regulationSnapshot,
       teamSnapshot,
     } = req.body ?? {};
@@ -2668,6 +2669,12 @@ app.post('/api/friendly-battles/invite', async (req, res) => {
     const safeFormat = battleFormat === 'singles' ? 'singles' : 'doubles';
     const parsedGen = Number(generation);
     const safeGen = Number.isInteger(parsedGen) && parsedGen >= 1 && parsedGen <= 9 ? parsedGen : 9;
+    const safeStatSystem =
+      statSystem === 'champions_sp'
+        ? 'champions_sp'
+        : statSystem === 'ev'
+        ? 'ev'
+        : undefined;
 
     const session = showdownBridge.createFriendlyBattle({
       challenger: { id: challenger.id, username: challenger.username },
@@ -2675,6 +2682,7 @@ app.post('/api/friendly-battles/invite', async (req, res) => {
       battleFormat: safeFormat,
       generation: safeGen,
       customRules,
+      statSystem: safeStatSystem,
       regulationSnapshot: regulationSnapshot ?? null,
       teamSnapshot,
     });
@@ -3524,7 +3532,29 @@ app.post('/api/pve/tower/run/party/ev-kit', async (req, res) => {
   } catch (err) {
     return res.status(400).json({
       ok: false,
-      error: err instanceof Error ? err.message : 'Não foi possível trocar o kit de EVs.',
+      error: err instanceof Error ? err.message : 'Não foi possível trocar o kit de SP.',
+    });
+  }
+});
+
+app.post('/api/pve/tower/run/party/sp', async (req, res) => {
+  try {
+    const userId = await pveAccountUser(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    }
+    presenceTracker.markOnline(userId);
+    const { partyIndex, spMap } = req.body ?? {};
+    const result = await pveManager.changeTowerMemberSp({
+      userId,
+      partyIndex,
+      spMap,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Não foi possível ajustar os SPs.',
     });
   }
 });

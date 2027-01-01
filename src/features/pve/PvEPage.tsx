@@ -35,6 +35,7 @@ export const PvEPage: React.FC = () => {
   const skipTowerRewardStep = usePvEStore((s) => s.skipTowerRewardStep);
   const swapTowerPartyItems = usePvEStore((s) => s.swapTowerPartyItems);
   const changeTowerMemberEvKit = usePvEStore((s) => s.changeTowerMemberEvKit);
+  const changeTowerMemberSp = usePvEStore((s) => s.changeTowerMemberSp);
   const changeTowerMemberNature = usePvEStore((s) => s.changeTowerMemberNature);
   const reorderTowerParty = usePvEStore((s) => s.reorderTowerParty);
   const reorderTowerMoves = usePvEStore((s) => s.reorderTowerMoves);
@@ -284,6 +285,7 @@ export const PvEPage: React.FC = () => {
             onSkipRewardStep={(step) => skipTowerRewardStep(step)}
             onSwapPartyItems={(fromIndex, toIndex) => swapTowerPartyItems(fromIndex, toIndex)}
             onChangeEvKit={(partyIndex, evKitId) => changeTowerMemberEvKit(partyIndex, evKitId)}
+            onChangeSp={(partyIndex, spMap) => changeTowerMemberSp(partyIndex, spMap)}
             onChangeNature={(partyIndex, nature) => changeTowerMemberNature(partyIndex, nature)}
             onReorderParty={(fromIndex, toIndex) => reorderTowerParty(fromIndex, toIndex)}
             onReorderMoves={(partyIndex, fromSlotIndex, toSlotIndex) =>

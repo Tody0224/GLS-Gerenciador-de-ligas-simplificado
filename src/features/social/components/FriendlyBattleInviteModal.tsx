@@ -32,6 +32,8 @@ import {
 } from '../../../domain/friendlyBattleRules';
 import { useFriendlyBattlesStore } from '../../../store/useFriendlyBattlesStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
+import { StatTrainingSystem } from '../../../domain/models/regulation';
+import { normalizeStatSystem } from '../../../domain/calculators/statCalculator';
 
 export const FriendlyBattleInviteModal: React.FC = () => {
   const session = useAuthStore((s) => s.session);
@@ -46,6 +48,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedRegulationId, setSelectedRegulationId] = useState('');
   const [battleFormat, setBattleFormat] = useState<FriendlyBattleFormat>('doubles');
+  const [statSystem, setStatSystem] = useState<StatTrainingSystem>('ev');
   const [presetRules, setPresetRules] = useState<string[]>([...DEFAULT_DOUBLES_CUSTOM_RULES]);
   const [extraRulesText, setExtraRulesText] = useState('');
   const [showCustomRulesPanel, setShowCustomRulesPanel] = useState(false);
@@ -162,6 +165,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
     setSelectedUserId(inviteModal.prefilledUserId);
     setSelectedRegulationId('');
     setBattleFormat('doubles');
+    setStatSystem('ev');
     setPresetRules([...DEFAULT_DOUBLES_CUSTOM_RULES]);
     setExtraRulesText('');
     setShowCustomRulesPanel(false);
@@ -199,6 +203,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
     const reg = userRegulations.find((r) => r.id === regId);
     if (reg) {
       setBattleFormat(reg.battleFormat);
+      setStatSystem(normalizeStatSystem(reg.statSystem));
       setPresetRules(getDefaultRulesForFormat(reg.battleFormat));
       setExtraRulesText('');
     }
@@ -257,6 +262,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
       battleFormat,
       generation: selectedRegulation?.generation ?? 9,
       customRules: activeCustomRules,
+      statSystem,
       regulationSnapshot: selectedRegulation
         ? {
             id: selectedRegulation.id,
@@ -265,6 +271,7 @@ export const FriendlyBattleInviteModal: React.FC = () => {
             versionGroup: selectedRegulation.versionGroup,
             battleFormat: selectedRegulation.battleFormat,
             ruleType: selectedRegulation.ruleType,
+            statSystem: normalizeStatSystem(selectedRegulation.statSystem),
             allowedPokemonIds: [...selectedRegulation.allowedPokemonIds],
             bannedPokemonIds: [...selectedRegulation.bannedPokemonIds],
           }
@@ -524,6 +531,55 @@ export const FriendlyBattleInviteModal: React.FC = () => {
                 <div className="font-display text-xs font-bold text-[#F0F2F5]">Singles Custom</div>
                 <div className="text-[11px] text-[#8793A1] mt-0.5">
                   1v1 • Equipe livre ou regras customizadas
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Sistema de Treinamento (EVs / Champions SP) */}
+          <div className="space-y-2">
+            <span className="block font-mono text-[11px] uppercase tracking-wider font-semibold text-[#8793A1]">
+              Sistema de Atributos (EVs / SP)
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatSystem('ev');
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                className={`p-3 rounded-sm border text-left transition-colors ${
+                  statSystem === 'ev'
+                    ? 'bg-[#38C8E8]/10 border-[#38C8E8] text-[#F0F2F5]'
+                    : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40'
+                }`}
+              >
+                <div className="font-display text-xs font-bold text-[#F0F2F5]">EVs Clássicos</div>
+                <div className="text-[11px] text-[#8793A1] mt-0.5">
+                  0–252 EV por atributo • Máx. 510 EV • IVs livres
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatSystem('champions_sp');
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                className={`p-3 rounded-sm border text-left transition-colors ${
+                  statSystem === 'champions_sp'
+                    ? 'bg-[#38C8E8]/10 border-[#38C8E8] text-[#F0F2F5]'
+                    : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-xs font-bold text-[#F0F2F5]">Champions SP</span>
+                  <span className="font-mono text-[10px] uppercase font-bold px-1.5 py-0.5 rounded-sm bg-[#38C8E8]/15 border border-[#38C8E8]/40 text-[#38C8E8]">
+                    66 SP
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#8793A1] mt-0.5">
+                  0–32 SP por atributo • Máx. 66 SP • IVs 31 • Nv. 50
                 </div>
               </button>
             </div>

@@ -1,4 +1,9 @@
-import { BattleFormat, Regulation, RegulationRuleType } from '../models/regulation';
+import {
+  BattleFormat,
+  Regulation,
+  RegulationRuleType,
+  StatTrainingSystem,
+} from '../models/regulation';
 import { GAME_VERSION_OPTIONS, normalizeVersionGroup } from '../constants/versionGroups';
 
 export type PortableRegulationInput = Omit<
@@ -29,6 +34,7 @@ export function serializeRegulationsToJson(regulations: Regulation[]): string {
       generation: reg.generation,
       versionGroup: reg.versionGroup,
       battleFormat: reg.battleFormat,
+      ...(reg.statSystem ? { statSystem: reg.statSystem } : {}),
       ruleType: reg.ruleType,
       allowedPokemonIds: reg.ruleType === 'only_selected' ? [...reg.allowedPokemonIds] : [],
       bannedPokemonIds:
@@ -132,6 +138,11 @@ function validateSingleRegulation(
   const allowedPokemonIds = ruleType === 'only_selected' ? allowedRaw : [];
   const bannedPokemonIds = ruleType === 'allow_all_except_banned' ? bannedRaw : [];
 
+  const statSystem: StatTrainingSystem | undefined =
+    raw.statSystem === 'champions_sp' || raw.statSystem === 'ev'
+      ? raw.statSystem
+      : undefined;
+
   return {
     ok: true,
     value: {
@@ -140,6 +151,7 @@ function validateSingleRegulation(
       generation: matchedGame.generation,
       versionGroup: matchedGame.versionGroup,
       battleFormat,
+      ...(statSystem ? { statSystem } : {}),
       ruleType,
       allowedPokemonIds,
       bannedPokemonIds,

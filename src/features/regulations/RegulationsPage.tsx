@@ -257,6 +257,20 @@ export const RegulationsPage: React.FC = () => {
                           {reg.battleFormat}
                         </span>
                       </p>
+                      <p>
+                        Treinamento:{' '}
+                        <span
+                          className={
+                            reg.statSystem === 'champions_sp'
+                              ? 'font-semibold text-[#38C8E8]'
+                              : 'text-[#F0F2F5]'
+                          }
+                        >
+                          {reg.statSystem === 'champions_sp'
+                            ? 'Champions SP (66 SP)'
+                            : 'EVs Clássicos (510 EV)'}
+                        </span>
+                      </p>
                     </div>
                   </div>
 

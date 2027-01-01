@@ -16,8 +16,13 @@ import {
   X,
 } from 'lucide-react';
 import { CompetitiveTeam, TeamMember } from '../../../domain/models/team';
-import { Regulation } from '../../../domain/models/regulation';
+import { Regulation, StatTrainingSystem } from '../../../domain/models/regulation';
 import { MoveDetail, PokemonDetail, PokemonIndexItem } from '../../../domain/models/pokemon';
+import {
+  CHAMPIONS_FIXED_IVS,
+  CHAMPIONS_FIXED_LEVEL,
+  resolveStatSystem,
+} from '../../../domain/calculators/statCalculator';
 import {
   CHAMPIONS_FALLBACK_VERSION_GROUP,
   CHAMPIONS_VERSION_GROUP,
@@ -81,15 +86,21 @@ const DEFAULT_RUIN_AURAS: RuinAuraToggles = {
   beads: false,
 };
 
-function createEmptyCombatantState(pokemonId: number | null = null, level = 50): CombatantCalcState {
+function createEmptyCombatantState(
+  pokemonId: number | null = null,
+  level = 50,
+  statSystem: StatTrainingSystem = 'ev'
+): CombatantCalcState {
+  const isChampions = statSystem === 'champions_sp';
   return {
     pokemonId,
-    level,
+    level: isChampions ? CHAMPIONS_FIXED_LEVEL : level,
+    statSystem,
     nature: 'Serious',
     ability: '',
     heldItem: '',
     evs: { ...ZERO_CALC_EVS },
-    ivs: { ...DEFAULT_CALC_IVS },
+    ivs: isChampions ? { ...CHAMPIONS_FIXED_IVS } : { ...DEFAULT_CALC_IVS },
     statStages: { ...DEFAULT_CALC_STAGES },
     status: 'none',
     currentHpPercent: 100,
@@ -100,15 +111,20 @@ function createEmptyCombatantState(pokemonId: number | null = null, level = 50):
   };
 }
 
-function createStateFromTeamMember(member: TeamMember): CombatantCalcState {
+function createStateFromTeamMember(
+  member: TeamMember,
+  statSystem: StatTrainingSystem = 'ev'
+): CombatantCalcState {
+  const isChampions = statSystem === 'champions_sp';
   return {
     pokemonId: member.pokemonId,
-    level: member.level,
+    level: isChampions ? CHAMPIONS_FIXED_LEVEL : member.level,
+    statSystem,
     nature: member.nature,
     ability: member.ability,
     heldItem: member.heldItem ?? '',
     evs: { ...member.evs },
-    ivs: { ...member.ivs },
+    ivs: isChampions ? { ...CHAMPIONS_FIXED_IVS } : { ...member.ivs },
     statStages: { ...DEFAULT_CALC_STAGES },
     status: 'none',
     currentHpPercent: 100,
@@ -181,8 +197,10 @@ function formatCombatantSetToPokePaste(
   if (state.ability) {
     lines.push(`Ability: ${formatPokeApiSlugToShowdown(state.ability)}`);
   }
-  if (state.level !== 100) {
-    lines.push(`Level: ${state.level}`);
+  const isChampions = state.statSystem === 'champions_sp';
+  const effectiveLevel = isChampions ? CHAMPIONS_FIXED_LEVEL : state.level;
+  if (effectiveLevel !== 100) {
+    lines.push(`Level: ${effectiveLevel}`);
   }
   if (state.teraType) {
     lines.push(`Tera Type: ${formatPokeApiSlugToShowdown(state.teraType)}`);
@@ -198,15 +216,17 @@ function formatCombatantSetToPokePaste(
     lines.push(`EVs: ${evParts.join(' / ')}`);
   }
   lines.push(`${state.nature} Nature`);
-  const ivParts: string[] = [];
-  if (state.ivs.hp < 31) ivParts.push(`${state.ivs.hp} HP`);
-  if (state.ivs.attack < 31) ivParts.push(`${state.ivs.attack} Atk`);
-  if (state.ivs.defense < 31) ivParts.push(`${state.ivs.defense} Def`);
-  if (state.ivs.specialAttack < 31) ivParts.push(`${state.ivs.specialAttack} SpA`);
-  if (state.ivs.specialDefense < 31) ivParts.push(`${state.ivs.specialDefense} SpD`);
-  if (state.ivs.speed < 31) ivParts.push(`${state.ivs.speed} Spe`);
-  if (ivParts.length > 0) {
-    lines.push(`IVs: ${ivParts.join(' / ')}`);
+  if (!isChampions) {
+    const ivParts: string[] = [];
+    if (state.ivs.hp < 31) ivParts.push(`${state.ivs.hp} HP`);
+    if (state.ivs.attack < 31) ivParts.push(`${state.ivs.attack} Atk`);
+    if (state.ivs.defense < 31) ivParts.push(`${state.ivs.defense} Def`);
+    if (state.ivs.specialAttack < 31) ivParts.push(`${state.ivs.specialAttack} SpA`);
+    if (state.ivs.specialDefense < 31) ivParts.push(`${state.ivs.specialDefense} SpD`);
+    if (state.ivs.speed < 31) ivParts.push(`${state.ivs.speed} Spe`);
+    if (ivParts.length > 0) {
+      lines.push(`IVs: ${ivParts.join(' / ')}`);
+    }
   }
   for (const mv of state.moves) {
     if (mv) lines.push(`- ${formatPokeApiSlugToShowdown(mv)}`);
@@ -662,10 +682,15 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
     activeMembers[0]?.slot ?? null
   );
 
+  const initialStatSystem = resolveStatSystem(activeTeam, activeRegulation);
   const [side1, setSide1] = useState<CombatantCalcState>(() =>
-    activeMembers[0] ? createStateFromTeamMember(activeMembers[0]) : createEmptyCombatantState()
+    activeMembers[0]
+      ? createStateFromTeamMember(activeMembers[0], initialStatSystem)
+      : createEmptyCombatantState(null, 50, initialStatSystem)
   );
-  const [side2, setSide2] = useState<CombatantCalcState>(() => createEmptyCombatantState());
+  const [side2, setSide2] = useState<CombatantCalcState>(() =>
+    createEmptyCombatantState(null, 50, initialStatSystem)
+  );
 
   // Global field conditions
   const [isDoubles, setIsDoubles] = useState<boolean>(
@@ -723,20 +748,26 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
     setIsDoubles((currentRegulation?.battleFormat ?? 'doubles') === 'doubles');
   }, [currentRegulation?.id, currentRegulation?.battleFormat]);
 
+  const resolvedStatSystem = useMemo(
+    () => resolveStatSystem(activeTeam, currentRegulation),
+    [activeTeam, currentRegulation]
+  );
+
   // Sync Side 1 when activeTeam changes or user clicks a team member slot
   const lastSyncedTeamMemberKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const member =
       activeMembers.find((m) => m.slot === selectedTeamSlot) ?? activeMembers[0] ?? null;
     if (!member) return;
-    const key = `${activeTeam.id}:${member.slot}:${member.pokemonId}:${member.nature}:${member.ability}:${member.heldItem ?? ''}:${member.moves.join(',')}`;
+    const evSig = `${member.evs.hp},${member.evs.attack},${member.evs.defense},${member.evs.specialAttack},${member.evs.specialDefense},${member.evs.speed}`;
+    const key = `${activeTeam.id}:${resolvedStatSystem}:${member.slot}:${member.pokemonId}:${member.nature}:${member.ability}:${member.heldItem ?? ''}:${evSig}:${member.moves.join(',')}`;
     if (lastSyncedTeamMemberKeyRef.current !== key) {
       lastSyncedTeamMemberKeyRef.current = key;
       setSelectedTeamSlot(member.slot);
-      setSide1(createStateFromTeamMember(member));
+      setSide1(createStateFromTeamMember(member, resolvedStatSystem));
       setMoveOverrides({});
     }
-  }, [activeTeam.id, activeMembers, selectedTeamSlot]);
+  }, [activeTeam.id, activeMembers, selectedTeamSlot, resolvedStatSystem]);
 
   // Catalogs
   const { data: pokemonIndex = [], isLoading: isLoadingPokemonIndex } = useQuery({
@@ -864,7 +895,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
     setSelectedTeamSlot(null);
     prevSide1IdRef.current = null;
     setSide1((prev) => ({
-      ...createEmptyCombatantState(pokemonId, prev.level),
+      ...createEmptyCombatantState(pokemonId, prev.level, prev.statSystem ?? resolvedStatSystem),
     }));
     setMoveOverrides({});
   };
@@ -872,7 +903,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
   const handleSelectSide2Species = (pokemonId: number) => {
     prevSide2IdRef.current = null;
     setSide2((prev) => ({
-      ...createEmptyCombatantState(pokemonId, prev.level),
+      ...createEmptyCombatantState(pokemonId, prev.level, prev.statSystem ?? resolvedStatSystem),
     }));
     setMoveOverrides({});
   };
@@ -911,6 +942,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
       types: side1Detail.types,
       baseStats: side1Detail.baseStats,
       level: side1.level,
+      statSystem: side1.statSystem ?? resolvedStatSystem,
       nature: side1.nature,
       evs: side1.evs,
       ivs: side1.ivs,
@@ -927,7 +959,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
       weightKg: side1Detail.weightKg,
       alliesFainted: side1.alliesFainted,
     };
-  }, [side1Detail, side1]);
+  }, [side1Detail, side1, resolvedStatSystem]);
 
   const combatant2: DamageCombatantInput | null = useMemo(() => {
     if (!side2Detail) return null;
@@ -937,6 +969,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
       types: side2Detail.types,
       baseStats: side2Detail.baseStats,
       level: side2.level,
+      statSystem: side2.statSystem ?? resolvedStatSystem,
       nature: side2.nature,
       evs: side2.evs,
       ivs: side2.ivs,
@@ -953,7 +986,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
       weightKg: side2Detail.weightKg,
       alliesFainted: side2.alliesFainted,
     };
-  }, [side2Detail, side2]);
+  }, [side2Detail, side2, resolvedStatSystem]);
 
   // Speed comparison
   const speedComparison = useMemo(() => {
@@ -1140,12 +1173,17 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
     if (!importText.trim() || !importSide) return;
     setIsImporting(true);
     try {
+      const targetSystem =
+        importSide === 'side1'
+          ? (side1.statSystem ?? resolvedStatSystem)
+          : (side2.statSystem ?? resolvedStatSystem);
       const parsed = parsePokePasteText(importText);
       const res = await resolvePokePasteToTeamMembers({
         parsed,
         catalog: { pokemonIndex, abilitiesIndex, movesIndex, itemsIndex },
         fetchPokemonDetailFn: fetchPokemonDetail,
         generation: currentRegulation?.generation ?? 9,
+        targetStatSystem: targetSystem,
       });
 
       if (res.members.length === 0) {
@@ -1158,7 +1196,7 @@ export const DamageCalculatorView: React.FC<DamageCalculatorViewProps> = ({
       }
 
       const imported = res.members[0];
-      const importedState = createStateFromTeamMember(imported);
+      const importedState = createStateFromTeamMember(imported, targetSystem);
 
       if (importSide === 'side1') {
         prevSide1IdRef.current = imported.pokemonId;

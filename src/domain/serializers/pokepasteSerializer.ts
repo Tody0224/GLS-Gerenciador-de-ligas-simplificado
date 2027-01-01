@@ -6,15 +6,38 @@ import {
   StatKey,
 } from '../models/pokemon';
 import { CompetitiveTeam, StatSpread, TeamMember } from '../models/team';
+import { StatTrainingSystem } from '../models/regulation';
 import { getAvailablePokemonGenders } from '../validators/pokemonGender';
 import { getRequiredMegaStoneForSpecies } from '../constants/megaStones';
+import {
+  CHAMPIONS_FIXED_IVS,
+  CHAMPIONS_FIXED_LEVEL,
+  convertChampionsSpSpreadToEv,
+  convertEvSpreadToChampionsSp,
+  getTotalEvs,
+  MAX_SINGLE_STAT_SP,
+  MAX_TOTAL_SP,
+} from '../calculators/statCalculator';
 
 export interface ExportPokePasteOptions {
   /**
-   * Quando true (padrão), inclui apelido, shiny, Nature, EVs e IVs.
+   * Quando true (padrão), inclui apelido, shiny, Nature, EVs/SP e IVs.
    * Quando false, exporta no formato Open Team Sheet (OTS), omitindo dados privados.
    */
   includePrivateStats?: boolean;
+  /** Sistema de treinamento da equipe/regulação (padrão: 'ev'). */
+  statSystem?: StatTrainingSystem;
+  /**
+   * No modo Champions SP, controla se os valores saem em SP nativo ('native', padrão)
+   * ou convertidos para EVs tradicionais ('ev', limitado a 510 EVs).
+   */
+  exportFormat?: 'native' | 'ev';
+}
+
+export interface ChampionsExportToEvAnalysis {
+  hasOverflow: boolean;
+  affectedNames: string[];
+  totalTrimmedEvs: number;
 }
 
 export interface ParsedPokePasteSet {
@@ -29,6 +52,7 @@ export interface ParsedPokePasteSet {
   nature: string | null;
   evs: Partial<StatSpread>;
   ivs: Partial<StatSpread>;
+  spreadSourceLabel?: 'ev' | 'sp';
   movesRaw: string[];
   warnings: string[];
 }
@@ -231,11 +255,36 @@ function toCompactKey(raw: string): string {
   return normalizeShowdownTokenToSlug(raw).replace(/-/g, '');
 }
 
+export function analyzeChampionsExportToEv(
+  team: Pick<CompetitiveTeam, 'members'>
+): ChampionsExportToEvAnalysis {
+  const affectedNames: string[] = [];
+  let totalTrimmedEvs = 0;
+
+  for (const member of team.members) {
+    if (!member) continue;
+    const result = convertChampionsSpSpreadToEv(member.evs, { fitTraditionalCap: true });
+    if (result.overflowDetected) {
+      affectedNames.push(formatPokeApiSlugToShowdown(member.speciesName));
+      totalTrimmedEvs += result.trimmedEvs;
+    }
+  }
+
+  return {
+    hasOverflow: affectedNames.length > 0,
+    affectedNames,
+    totalTrimmedEvs,
+  };
+}
+
 export function exportMemberToPokePaste(
   member: TeamMember,
   options: ExportPokePasteOptions = {}
 ): string {
   const includePrivateStats = options.includePrivateStats !== false;
+  const statSystem = options.statSystem ?? 'ev';
+  const isChampions = statSystem === 'champions_sp';
+  const exportAsEvs = isChampions && options.exportFormat === 'ev';
   const lines: string[] = [];
 
   const displaySpecies = formatPokeApiSlugToShowdown(member.speciesName);
@@ -257,8 +306,9 @@ export function exportMemberToPokePaste(
     lines.push(`Ability: ${formatPokeApiSlugToShowdown(member.ability)}`);
   }
 
-  if (member.level && member.level !== 100) {
-    lines.push(`Level: ${member.level}`);
+  const effectiveLevel = isChampions ? CHAMPIONS_FIXED_LEVEL : member.level;
+  if (effectiveLevel && effectiveLevel !== 100) {
+    lines.push(`Level: ${effectiveLevel}`);
   }
 
   if (includePrivateStats) {
@@ -266,8 +316,12 @@ export function exportMemberToPokePaste(
       lines.push('Shiny: Yes');
     }
 
-    const evParts = ORDERED_STAT_KEYS.filter((key) => (member.evs[key] ?? 0) > 0).map(
-      (key) => `${member.evs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`
+    const spreadToExport: StatSpread = exportAsEvs
+      ? convertChampionsSpSpreadToEv(member.evs, { fitTraditionalCap: true }).evs
+      : member.evs;
+
+    const evParts = ORDERED_STAT_KEYS.filter((key) => (spreadToExport[key] ?? 0) > 0).map(
+      (key) => `${spreadToExport[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`
     );
     if (evParts.length > 0) {
       lines.push(`EVs: ${evParts.join(' / ')}`);
@@ -279,11 +333,13 @@ export function exportMemberToPokePaste(
       lines.push(`${formattedNature} Nature`);
     }
 
-    const ivParts = ORDERED_STAT_KEYS.filter((key) => (member.ivs[key] ?? 31) !== 31).map(
-      (key) => `${member.ivs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`
-    );
-    if (ivParts.length > 0) {
-      lines.push(`IVs: ${ivParts.join(' / ')}`);
+    if (!isChampions) {
+      const ivParts = ORDERED_STAT_KEYS.filter((key) => (member.ivs[key] ?? 31) !== 31).map(
+        (key) => `${member.ivs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`
+      );
+      if (ivParts.length > 0) {
+        lines.push(`IVs: ${ivParts.join(' / ')}`);
+      }
     }
   }
 
@@ -300,9 +356,13 @@ export function exportTeamToPokePaste(
   team: CompetitiveTeam,
   options: ExportPokePasteOptions = {}
 ): string {
+  const effectiveOptions: ExportPokePasteOptions = {
+    ...options,
+    statSystem: options.statSystem ?? team.statSystem ?? 'ev',
+  };
   return team.members
     .filter((member): member is TeamMember => member !== null)
-    .map((member) => exportMemberToPokePaste(member, options))
+    .map((member) => exportMemberToPokePaste(member, effectiveOptions))
     .join('\n\n');
 }
 
@@ -395,6 +455,7 @@ export function parsePokePasteText(rawText: string): ParsePokePasteResult {
     let shiny = false;
     let evs: Partial<StatSpread> = {};
     let ivs: Partial<StatSpread> = {};
+    let spreadSourceLabel: 'ev' | 'sp' | undefined;
     const movesRaw: string[] = [];
 
     for (let i = 1; i < lines.length; i++) {
@@ -423,7 +484,17 @@ export function parsePokePasteText(rawText: string): ParsePokePasteResult {
         continue;
       }
 
+      if (/^SPs?\s*:/i.test(line)) {
+        spreadSourceLabel = 'sp';
+        evs = {
+          ...evs,
+          ...parseStatSpreadLine(line.replace(/^SPs?\s*:/i, ''), MAX_SINGLE_STAT_SP),
+        };
+        continue;
+      }
+
       if (/^EVs\s*:/i.test(line)) {
+        spreadSourceLabel = spreadSourceLabel ?? 'ev';
         evs = {
           ...evs,
           ...parseStatSpreadLine(line.replace(/^EVs\s*:/i, ''), 252),
@@ -477,6 +548,7 @@ export function parsePokePasteText(rawText: string): ParsePokePasteResult {
       nature,
       evs,
       ivs,
+      ...(spreadSourceLabel ? { spreadSourceLabel } : {}),
       movesRaw,
       warnings: setWarnings,
     });
@@ -538,8 +610,15 @@ export async function resolvePokePasteToTeamMembers(params: {
   catalog: PokePasteLookupCatalog;
   fetchPokemonDetailFn: (idOrName: number | string) => Promise<PokemonDetail>;
   generation?: number;
+  targetStatSystem?: StatTrainingSystem;
 }): Promise<ResolvedPokePasteResult> {
-  const { parsed, catalog, fetchPokemonDetailFn, generation = 9 } = params;
+  const {
+    parsed,
+    catalog,
+    fetchPokemonDetailFn,
+    generation = 9,
+    targetStatSystem = 'ev',
+  } = params;
   const maxIv = generation <= 2 ? 15 : 31;
 
   const warnings: string[] = [...parsed.warnings];
@@ -638,7 +717,7 @@ export async function resolvePokePasteToTeamMembers(params: {
       }
     });
 
-    const evs: StatSpread = {
+    const rawSpread: StatSpread = {
       hp: set.evs.hp ?? 0,
       attack: set.evs.attack ?? 0,
       defense: set.evs.defense ?? 0,
@@ -647,7 +726,7 @@ export async function resolvePokePasteToTeamMembers(params: {
       speed: set.evs.speed ?? 0,
     };
 
-    const ivs: StatSpread = {
+    const parsedIvs: StatSpread = {
       hp: set.ivs.hp ?? maxIv,
       attack: set.ivs.attack ?? maxIv,
       defense: set.ivs.defense ?? maxIv,
@@ -655,6 +734,26 @@ export async function resolvePokePasteToTeamMembers(params: {
       specialDefense: set.ivs.specialDefense ?? maxIv,
       speed: set.ivs.speed ?? maxIv,
     };
+
+    let evs: StatSpread = rawSpread;
+    let ivs: StatSpread = parsedIvs;
+    let effectiveLevel = set.level ?? 50;
+
+    if (targetStatSystem === 'champions_sp') {
+      const looksLikeTraditionalEvs =
+        set.spreadSourceLabel !== 'sp' &&
+        (Object.values(rawSpread).some((v) => v > MAX_SINGLE_STAT_SP) ||
+          getTotalEvs(rawSpread) > MAX_TOTAL_SP);
+
+      if (looksLikeTraditionalEvs) {
+        evs = convertEvSpreadToChampionsSp(rawSpread);
+      }
+      ivs = { ...CHAMPIONS_FIXED_IVS };
+      effectiveLevel = CHAMPIONS_FIXED_LEVEL;
+    } else if (set.spreadSourceLabel === 'sp') {
+      const converted = convertChampionsSpSpreadToEv(rawSpread, { fitTraditionalCap: true });
+      evs = converted.evs;
+    }
 
     const availableGenders = detail ? getAvailablePokemonGenders(detail) : [];
     const gender = set.gender && availableGenders.length > 0 && !availableGenders.includes(set.gender)
@@ -669,7 +768,7 @@ export async function resolvePokePasteToTeamMembers(params: {
       pokemonId: speciesItem.id,
       speciesName: speciesItem.name,
       ...(set.nickname ? { nickname: set.nickname } : {}),
-      level: set.level ?? 50,
+      level: effectiveLevel,
       heldItem,
       ability,
       isHiddenAbility,

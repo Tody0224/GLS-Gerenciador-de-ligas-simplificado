@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CompetitiveTeam, TeamMember } from '../domain/models/team';
+import { Regulation, StatTrainingSystem } from '../domain/models/regulation';
 import { enforceMegaStoneOnMember } from '../domain/constants/megaStones';
+import {
+  convertTeamMemberStatSystem,
+  resolveStatSystem,
+} from '../domain/calculators/statCalculator';
 import { useAuthStore } from './useAuthStore';
 import {
   loadLocalTeamsBackup,
@@ -10,12 +15,38 @@ import {
   shouldUseLocalBrowserCache,
 } from '../services/storage/localBrowserCache';
 
+export interface StatSystemConversionSummary {
+  changed: boolean;
+  previousSystem: StatTrainingSystem;
+  nextSystem: StatTrainingSystem;
+  convertedCount: number;
+  hadCustomIvsCount: number;
+  trimmedEvsTotal: number;
+}
+
 interface TeamsState {
   teams: CompetitiveTeam[];
   activeTeamId: string | null;
   claimLegacyTeams: (userId: string) => void;
-  createTeam: (name: string, regulationId: string) => CompetitiveTeam;
-  updateTeamMeta: (id: string, patch: { name?: string; regulationId?: string }) => void;
+  createTeam: (
+    name: string,
+    regulationId: string,
+    statSystem?: StatTrainingSystem
+  ) => CompetitiveTeam;
+  updateTeamMeta: (
+    id: string,
+    patch: { name?: string; regulationId?: string; statSystem?: StatTrainingSystem }
+  ) => void;
+  setTeamStatSystem: (
+    teamId: string,
+    nextOverride: StatTrainingSystem | undefined,
+    regulation?: Regulation | null
+  ) => StatSystemConversionSummary;
+  changeTeamRegulation: (
+    teamId: string,
+    nextRegulation: Regulation,
+    prevRegulation?: Regulation | null
+  ) => StatSystemConversionSummary;
   duplicateTeam: (id: string) => CompetitiveTeam | null;
   deleteTeam: (id: string) => void;
   setActiveTeamId: (id: string | null) => void;
@@ -51,7 +82,7 @@ export const useTeamsStore = create<TeamsState>()(
         });
       },
 
-      createTeam: (name, regulationId) => {
+      createTeam: (name, regulationId, statSystem) => {
         const { dbAvailable, session } = useAuthStore.getState();
         const currentUserId = resolveLocalCacheOwnerUserId({ dbAvailable, session });
         const newTeam: CompetitiveTeam = {
@@ -59,6 +90,7 @@ export const useTeamsStore = create<TeamsState>()(
           ownerUserId: currentUserId,
           name,
           regulationId,
+          ...(statSystem ? { statSystem } : {}),
           members: [null, null, null, null, null, null],
           updatedAt: new Date().toISOString(),
         };
@@ -81,6 +113,126 @@ export const useTeamsStore = create<TeamsState>()(
           mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
           return { teams: nextTeams };
         });
+      },
+
+      setTeamStatSystem: (teamId, nextOverride, regulation) => {
+        const currentTeam = get().teams.find((t) => t.id === teamId);
+        const fallbackSystem = regulation?.statSystem ?? 'ev';
+        if (!currentTeam) {
+          return {
+            changed: false,
+            previousSystem: fallbackSystem,
+            nextSystem: nextOverride ?? fallbackSystem,
+            convertedCount: 0,
+            hadCustomIvsCount: 0,
+            trimmedEvsTotal: 0,
+          };
+        }
+
+        const previousSystem = resolveStatSystem(currentTeam, regulation);
+        const nextSystem = nextOverride ?? fallbackSystem;
+        let convertedCount = 0;
+        let hadCustomIvsCount = 0;
+        let trimmedEvsTotal = 0;
+
+        const nextMembers = currentTeam.members.map((member) => {
+          if (!member) return null;
+          const res = convertTeamMemberStatSystem(member, previousSystem, nextSystem);
+          if (previousSystem !== nextSystem) {
+            convertedCount += 1;
+          }
+          if (res.hadCustomIvs) {
+            hadCustomIvsCount += 1;
+          }
+          trimmedEvsTotal += res.trimmedEvs;
+          return res.member;
+        });
+
+        set((state) => {
+          const nextTeams = state.teams.map((t) => {
+            if (t.id !== teamId) return t;
+            const updated: CompetitiveTeam = {
+              ...t,
+              members: nextMembers,
+              updatedAt: new Date().toISOString(),
+            };
+            if (nextOverride) {
+              updated.statSystem = nextOverride;
+            } else {
+              delete updated.statSystem;
+            }
+            return updated;
+          });
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
+
+        return {
+          changed:
+            previousSystem !== nextSystem || currentTeam.statSystem !== nextOverride,
+          previousSystem,
+          nextSystem,
+          convertedCount,
+          hadCustomIvsCount,
+          trimmedEvsTotal,
+        };
+      },
+
+      changeTeamRegulation: (teamId, nextRegulation, prevRegulation) => {
+        const currentTeam = get().teams.find((t) => t.id === teamId);
+        const previousSystem = resolveStatSystem(currentTeam, prevRegulation);
+        const nextSystem = resolveStatSystem(currentTeam, nextRegulation);
+
+        if (!currentTeam) {
+          return {
+            changed: false,
+            previousSystem,
+            nextSystem,
+            convertedCount: 0,
+            hadCustomIvsCount: 0,
+            trimmedEvsTotal: 0,
+          };
+        }
+
+        let convertedCount = 0;
+        let hadCustomIvsCount = 0;
+        let trimmedEvsTotal = 0;
+
+        const nextMembers =
+          previousSystem === nextSystem
+            ? currentTeam.members
+            : currentTeam.members.map((member) => {
+                if (!member) return null;
+                const res = convertTeamMemberStatSystem(member, previousSystem, nextSystem);
+                convertedCount += 1;
+                if (res.hadCustomIvs) hadCustomIvsCount += 1;
+                trimmedEvsTotal += res.trimmedEvs;
+                return res.member;
+              });
+
+        set((state) => {
+          const nextTeams = state.teams.map((t) =>
+            t.id === teamId
+              ? {
+                  ...t,
+                  regulationId: nextRegulation.id,
+                  members: nextMembers,
+                  updatedAt: new Date().toISOString(),
+                }
+              : t
+          );
+          mirrorTeamsToLocalBackup(nextTeams, state.activeTeamId);
+          return { teams: nextTeams };
+        });
+
+        return {
+          changed: previousSystem !== nextSystem,
+          previousSystem,
+          nextSystem,
+          convertedCount,
+          hadCustomIvsCount,
+          trimmedEvsTotal,
+        };
       },
 
       duplicateTeam: (id) => {

@@ -33,6 +33,11 @@ import {
   StatBenchmarkId,
 } from '../../../domain/calculators/statComparison';
 import {
+  CHAMPIONS_FIXED_IV,
+  CHAMPIONS_FIXED_LEVEL,
+  resolveStatSystem,
+} from '../../../domain/calculators/statCalculator';
+import {
   fetchAllPokemonIndex,
   fetchPokemonDetail,
   fetchPokemonDetailsBatched,
@@ -105,33 +110,6 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
   const isSpeedStat = selectedStat === 'speed';
   const effectiveTrickRoom = isSpeedStat && trickRoomActive;
 
-  const statBenchmarks = useMemo(
-    () => getBenchmarksForStat(selectedStat),
-    [selectedStat]
-  );
-  const teamConditionOptions = useMemo(
-    () => getTeamConditionsForStat(selectedStat),
-    [selectedStat]
-  );
-  const opponentConditionOptions = useMemo(
-    () => getOpponentConditionsForStat(selectedStat),
-    [selectedStat]
-  );
-
-  // Keep benchmark & condition valid when switching between the 6 stats
-  useEffect(() => {
-    const validBenchmarks = getBenchmarksForStat(selectedStat);
-    if (!validBenchmarks.some((b) => b.id === benchmark)) {
-      setBenchmark(validBenchmarks[0].id);
-    }
-    setTeamCondition('normal');
-    setOpponentCondition('normal');
-    if (selectedStat !== 'speed') {
-      setTrickRoomActive(false);
-      setReverseOrder(false);
-    }
-  }, [selectedStat]);
-
   useEffect(() => {
     if (activeTeam?.regulationId) {
       setSelectedRegulationId(activeTeam.regulationId);
@@ -155,6 +133,39 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
       null
     );
   }, [regulations, selectedRegulationId, activeTeam?.regulationId, activeRegulation]);
+
+  const activeStatSystem = useMemo(
+    () => resolveStatSystem(activeTeam, currentRegulation),
+    [activeTeam, currentRegulation]
+  );
+  const isChampionsSp = activeStatSystem === 'champions_sp';
+
+  const statBenchmarks = useMemo(
+    () => getBenchmarksForStat(selectedStat, activeStatSystem),
+    [selectedStat, activeStatSystem]
+  );
+  const teamConditionOptions = useMemo(
+    () => getTeamConditionsForStat(selectedStat),
+    [selectedStat]
+  );
+  const opponentConditionOptions = useMemo(
+    () => getOpponentConditionsForStat(selectedStat),
+    [selectedStat]
+  );
+
+  // Keep benchmark & condition valid when switching between the 6 stats or EV/SP modes
+  useEffect(() => {
+    const validBenchmarks = getBenchmarksForStat(selectedStat, activeStatSystem);
+    if (!validBenchmarks.some((b) => b.id === benchmark)) {
+      setBenchmark(validBenchmarks[0].id);
+    }
+    setTeamCondition('normal');
+    setOpponentCondition('normal');
+    if (selectedStat !== 'speed') {
+      setTrickRoomActive(false);
+      setReverseOrder(false);
+    }
+  }, [selectedStat, activeStatSystem]);
 
   const { data: pokemonIndex = [], isLoading: isLoadingIndex } = useQuery({
     queryKey: ['pokemon-index', 'catalog-v2'],
@@ -229,7 +240,11 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
     [statBenchmarks, benchmark]
   );
 
-  const effectiveLevelForOpponents = levelMode === '100' ? 100 : 50;
+  const effectiveLevelForOpponents = isChampionsSp
+    ? CHAMPIONS_FIXED_LEVEL
+    : levelMode === '100'
+      ? 100
+      : 50;
 
   const userTeamEntries: LadderEntry[] = useMemo(() => {
     if (!activeTeam) return [];
@@ -241,20 +256,26 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
       const detail = detailsById.get(member.pokemonId) ?? memberDetailsById.get(member.pokemonId);
       if (!detail) return;
 
-      const memberLevel =
-        levelMode === 'team' ? member.level : levelMode === '100' ? 100 : 50;
+      const memberLevel = isChampionsSp
+        ? CHAMPIONS_FIXED_LEVEL
+        : levelMode === 'team'
+          ? member.level
+          : levelMode === '100'
+            ? 100
+            : 50;
 
       const statCalc = calculateEffectiveBattleStat({
         stat: selectedStat,
         baseStat: detail.baseStats[selectedStat],
         ev: member.evs[selectedStat],
-        iv: member.ivs[selectedStat],
+        iv: isChampionsSp ? CHAMPIONS_FIXED_IV : member.ivs[selectedStat],
         nature: member.nature,
         level: memberLevel,
         heldItem: member.heldItem,
         ability: member.ability,
         pokemonId: member.pokemonId,
         generation: currentRegulation?.generation ?? 9,
+        statSystem: activeStatSystem,
       });
 
       const modifiedValue = applyStatCondition(statCalc.effectiveStat, selectedStat, teamCondition);
@@ -264,8 +285,8 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
 
       const spreadParts = [
         ...(selectedStat === 'hp' ? [] : [`${member.nature}`]),
-        `${member.evs[selectedStat]} EV`,
-        `${member.ivs[selectedStat]} IV`,
+        `${member.evs[selectedStat]} ${isChampionsSp ? 'SP' : 'EV'}`,
+        `${isChampionsSp ? CHAMPIONS_FIXED_IV : member.ivs[selectedStat]} IV`,
         `Nv.${memberLevel}`,
       ];
       if (member.heldItem) {
@@ -308,6 +329,8 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
     teamCondition,
     teamConditionOptions,
     effectiveTrickRoom,
+    activeStatSystem,
+    isChampionsSp,
   ]);
 
   const opponentEntries: LadderEntry[] = useMemo(() => {
@@ -318,7 +341,8 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
         detail.baseStats[selectedStat],
         effectiveLevelForOpponents,
         benchmark,
-        detail.id
+        detail.id,
+        activeStatSystem
       );
       const modifiedOpponentValue = applyStatCondition(
         rawBenchmarkValue,
@@ -353,6 +377,7 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
     benchmarkMeta.shortLabel,
     opponentCondition,
     opponentConditionOptions,
+    activeStatSystem,
   ]);
 
   const fullLadder: LadderEntry[] = useMemo(() => {
@@ -507,33 +532,39 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
               </h2>
             </div>
             <p className="text-xs text-[#8793A1]">
-              Compare todos os atributos reais da sua equipe contra a regulação com EVs, IVs, Nature, itens e modificadores de batalha.
+              Compare todos os atributos reais da sua equipe contra a regulação com treinamento, Nature, itens e modificadores de batalha.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-sm bg-[#080A0E] border border-[#28313C] p-1">
-              {(
-                [
-                  { id: '50', label: 'Nv. 50 (VGC)' },
-                  { id: '100', label: 'Nv. 100' },
-                  { id: 'team', label: 'Nível da Equipe' },
-                ] as { id: LevelMode; label: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setLevelMode(opt.id)}
-                  className={`px-3 py-1.5 rounded-sm text-xs font-mono font-semibold whitespace-nowrap transition-colors ${
-                    levelMode === opt.id
-                      ? 'bg-[#38C8E8] text-[#080A0E]'
-                      : 'text-[#8793A1] hover:text-[#F0F2F5]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            {isChampionsSp ? (
+              <span className="text-xs font-mono text-[#8793A1] whitespace-nowrap">
+                Nv. 50 · IV 31
+              </span>
+            ) : (
+              <div className="inline-flex rounded-sm bg-[#080A0E] border border-[#28313C] p-1">
+                {(
+                  [
+                    { id: '50', label: 'Nv. 50 (VGC)' },
+                    { id: '100', label: 'Nv. 100' },
+                    { id: 'team', label: 'Nível da Equipe' },
+                  ] as { id: LevelMode; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLevelMode(opt.id)}
+                    className={`px-3 py-1.5 rounded-sm text-xs font-mono font-semibold whitespace-nowrap transition-colors ${
+                      levelMode === opt.id
+                        ? 'bg-[#38C8E8] text-[#080A0E]'
+                        : 'text-[#8793A1] hover:text-[#F0F2F5]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <button
               type="button"

@@ -22,13 +22,14 @@ import {
   getOfficialSpriteUrl,
 } from '../../../services/pokeapi/endpoints';
 import { TeamMember } from '../../../domain/models/team';
-import { Regulation } from '../../../domain/models/regulation';
+import { Regulation, StatTrainingSystem } from '../../../domain/models/regulation';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 
 interface ImportPokePasteModalProps {
   isOpen: boolean;
   activeTeamName: string | null;
   regulation: Regulation | null;
+  targetStatSystem?: StatTrainingSystem;
   onClose: () => void;
   onImportReplaceCurrent: (members: TeamMember[]) => void;
   onImportCreateNewTeam: (teamName: string, members: TeamMember[]) => void;
@@ -38,6 +39,7 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
   isOpen,
   activeTeamName,
   regulation,
+  targetStatSystem = 'ev',
   onClose,
   onImportReplaceCurrent,
   onImportCreateNewTeam,
@@ -116,6 +118,7 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
           },
           fetchPokemonDetailFn: fetchPokemonDetail,
           generation: regulation?.generation ?? 9,
+          targetStatSystem,
         });
         if (!cancelled) {
           setResolvedMembers(result.members);
@@ -141,6 +144,7 @@ export const ImportPokePasteModal: React.FC<ImportPokePasteModalProps> = ({
     movesIndex,
     itemsIndex,
     regulation?.generation,
+    targetStatSystem,
   ]);
 
   if (!isOpen) return null;

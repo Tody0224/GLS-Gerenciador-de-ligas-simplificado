@@ -4137,82 +4137,85 @@ export function getStageForMember(lineId, stageIndex, branchId = null) {
   return resolveStageFromLine(line, stageIndex, branchId);
 }
 
+export const TOWER_MAX_SINGLE_SP = 32;
+export const TOWER_MAX_TOTAL_SP = 66;
+
 export const TOWER_EV_KITS = {
   physical_fast: {
     id: 'physical_fast',
     label: 'Atacante Físico',
     shortDesc: 'Atk + Spe',
-    evs: '4 HP / 252 Atk / 252 Spe',
+    evs: '2 HP / 32 Atk / 32 Spe',
     roleCategory: 'physical',
   },
   physical_bulky: {
     id: 'physical_bulky',
     label: 'Atk HP',
     shortDesc: 'HP + Atk',
-    evs: '252 HP / 252 Atk / 4 SpD',
+    evs: '32 HP / 32 Atk / 2 SpD',
     roleCategory: 'physical',
   },
   physical_def: {
     id: 'physical_def',
     label: 'Atk Def',
     shortDesc: 'Atk + Def',
-    evs: '4 HP / 252 Atk / 252 Def',
+    evs: '2 HP / 32 Atk / 32 Def',
     roleCategory: 'physical',
   },
   special_fast: {
     id: 'special_fast',
     label: 'Atacante Especial',
     shortDesc: 'SpA + Spe',
-    evs: '4 HP / 252 SpA / 252 Spe',
+    evs: '2 HP / 32 SpA / 32 Spe',
     roleCategory: 'special',
   },
   special_bulky: {
     id: 'special_bulky',
     label: 'SpA HP',
     shortDesc: 'HP + SpA',
-    evs: '252 HP / 252 SpA / 4 SpD',
+    evs: '32 HP / 32 SpA / 2 SpD',
     roleCategory: 'special',
   },
   special_spd: {
     id: 'special_spd',
     label: 'SpA SpD',
     shortDesc: 'SpA + SpD',
-    evs: '4 HP / 252 SpA / 252 SpD',
+    evs: '2 HP / 32 SpA / 32 SpD',
     roleCategory: 'special',
   },
   defensive_physical: {
     id: 'defensive_physical',
     label: 'Defensivo Físico',
     shortDesc: 'HP + Def',
-    evs: '252 HP / 252 Def / 4 SpD',
+    evs: '32 HP / 32 Def / 2 SpD',
     roleCategory: 'bulky',
   },
   defensive_special: {
     id: 'defensive_special',
     label: 'Defensivo Especial',
     shortDesc: 'HP + SpD',
-    evs: '252 HP / 4 Def / 252 SpD',
+    evs: '32 HP / 2 Def / 32 SpD',
     roleCategory: 'bulky',
   },
   defensive_mixed: {
     id: 'defensive_mixed',
     label: 'Defensivo Misto',
     shortDesc: 'HP + Def + SpD',
-    evs: '252 HP / 128 Def / 128 SpD',
+    evs: '32 HP / 17 Def / 17 SpD',
     roleCategory: 'bulky',
   },
   support_fast: {
     id: 'support_fast',
     label: 'HP Velocidade',
     shortDesc: 'HP + Spe',
-    evs: '252 HP / 4 Def / 252 Spe',
+    evs: '32 HP / 2 Def / 32 Spe',
     roleCategory: 'support',
   },
 };
 
-function calcHpStatAtLevel(baseHp, hpEv, level = 50, iv = 31) {
+function calcChampionsHpStat(baseHp, hpSp) {
   if (baseHp === 1) return 1;
-  return Math.floor(((2 * baseHp + iv + Math.floor(hpEv / 4)) * level) / 100) + level + 10;
+  return baseHp + 75 + Math.max(0, Math.min(TOWER_MAX_SINGLE_SP, Number(hpSp) || 0));
 }
 
 function formatEvSpreadFromMap(map) {
@@ -4226,132 +4229,162 @@ function formatEvSpreadFromMap(map) {
   return parts.join(' / ') || '0 HP';
 }
 
+export function sanitizeTowerSpMap(rawMap) {
+  const keys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  const out = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  let remaining = TOWER_MAX_TOTAL_SP;
+  for (const key of keys) {
+    const val = Math.max(0, Math.min(TOWER_MAX_SINGLE_SP, Math.floor(Number(rawMap?.[key]) || 0)));
+    const applied = Math.min(val, remaining);
+    out[key] = applied;
+    remaining -= applied;
+  }
+  return out;
+}
+
+export function normalizeTowerSpreadToSpMap(evsStr) {
+  const map = parseStatSpreadString(evsStr, 0);
+  const keys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  const total = keys.reduce((acc, k) => acc + map[k], 0);
+  const maxVal = Math.max(...keys.map((k) => map[k]));
+
+  if (maxVal <= TOWER_MAX_SINGLE_SP && total <= TOWER_MAX_TOTAL_SP) {
+    return sanitizeTowerSpMap(map);
+  }
+
+  // Converte spread clássico (0..252 EVs) para Champions SP (0..32 SP, teto 66 SP)
+  const sp = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  for (const k of keys) {
+    const ev = map[k];
+    sp[k] = ev <= 0 ? 0 : Math.min(TOWER_MAX_SINGLE_SP, Math.floor((ev + 4) / 8));
+  }
+  let spTotal = keys.reduce((acc, k) => acc + sp[k], 0);
+
+  // Aproveita 66 SP completos quando veio de spread clássico 508/510 (65 SP -> 66 SP)
+  if (total >= 500 && spTotal < TOWER_MAX_TOTAL_SP) {
+    let bonus = TOWER_MAX_TOTAL_SP - spTotal;
+    const fillerOrder = ['hp', 'spd', 'def', 'spe', 'atk', 'spa'];
+    const preferred = fillerOrder.find((k) => sp[k] > 0 && sp[k] < TOWER_MAX_SINGLE_SP);
+    if (preferred) {
+      const add = Math.min(bonus, TOWER_MAX_SINGLE_SP - sp[preferred]);
+      sp[preferred] += add;
+      bonus -= add;
+    }
+    for (const k of fillerOrder) {
+      if (bonus <= 0) break;
+      if (sp[k] < TOWER_MAX_SINGLE_SP) {
+        const add = Math.min(bonus, TOWER_MAX_SINGLE_SP - sp[k]);
+        sp[k] += add;
+        bonus -= add;
+      }
+    }
+    spTotal = keys.reduce((acc, k) => acc + sp[k], 0);
+  }
+
+  if (spTotal > TOWER_MAX_TOTAL_SP) {
+    return sanitizeTowerSpMap(sp);
+  }
+  return sp;
+}
+
 /**
- * Garante que o stat final de HP do Pokémon seja sempre PAR no nível informado,
- * ajustando 4 ou 8 EVs de HP e realocando o restante em Def/SpD sem desperdiçar pontos.
+ * Garante que o stat final de HP do Pokémon em Champions SP (Nv. 50, IV 31) seja sempre PAR,
+ * ajustando 1 SP em HP e realocando em SpD/Def mantendo o teto de 66 SP.
  */
-export function ensureEvenHpSpread(speciesName, evsStr, level = 50) {
+export function ensureEvenHpSpread(speciesName, evsStr, _level = 50) {
   const sp = Dex.species.get(speciesName || '');
   const baseHp = sp?.baseStats?.hp;
-  if (!baseHp || baseHp === 1) return evsStr;
+  const spMap = normalizeTowerSpreadToSpMap(evsStr);
+  if (!baseHp || baseHp === 1) return formatEvSpreadFromMap(spMap);
 
-  const safeLevel = Math.max(1, Math.min(100, Number(level) || 50));
-  const map = parseStatSpreadString(evsStr, 0);
-  if (calcHpStatAtLevel(baseHp, map.hp, safeLevel) % 2 === 0) {
-    return evsStr;
+  if (calcChampionsHpStat(baseHp, spMap.hp) % 2 === 0) {
+    return formatEvSpreadFromMap(spMap);
   }
 
-  const next = { ...map };
+  const next = { ...spMap };
   const total = next.hp + next.atk + next.def + next.spa + next.spd + next.spe;
 
-  // 1) Se HP EV está baixo (ex.: 0 ou 4), sobe 4 ou 8 EVs em HP pegando do restante livre ou de filler (<= 12)
-  if (next.hp <= 240) {
-    for (const delta of [4, 8]) {
-      if (calcHpStatAtLevel(baseHp, next.hp + delta, safeLevel) % 2 !== 0) continue;
-      const candidate = { ...next };
-      let needed = Math.max(0, total + delta - 510);
-      const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
-      for (const k of donorOrder) {
-        if (needed <= 0) break;
-        if (candidate[k] > 0 && candidate[k] <= 12) {
-          const take = Math.min(candidate[k], needed);
-          candidate[k] -= take;
-          needed -= take;
-        }
-      }
-      if (needed <= 0) {
-        candidate.hp += delta;
-        return formatEvSpreadFromMap(candidate);
-      }
-    }
+  // 1) Se houver folga abaixo de 66 SP e HP < 32, sobe +1 SP em HP
+  if (next.hp < TOWER_MAX_SINGLE_SP && total < TOWER_MAX_TOTAL_SP) {
+    next.hp += 1;
+    return formatEvSpreadFromMap(next);
   }
 
-  // 2) Se HP EV está alto (ex.: 252 HP) ou 4 HP onde 0 HP já deixa par, reduz 4 ou 8 EVs de HP e move para Def/SpD
-  const stepDeltas = safeLevel === 50 ? [8, 4] : [4, 8];
-  for (const delta of stepDeltas) {
-    if (next.hp < delta) continue;
-    if (calcHpStatAtLevel(baseHp, next.hp - delta, safeLevel) % 2 !== 0) continue;
+  // 2) Se HP SP está em 1..32, reduz -1 SP em HP e transfere +1 SP para SpD/Def (mantém 66 SP)
+  if (next.hp >= 1) {
     const candidate = { ...next };
-    candidate.hp -= delta;
-    // Se Def e SpD estão ambos investidos igualmente (Defensivo Misto), divide +4 em cada
-    if (delta === 8 && candidate.def > 0 && candidate.spd > 0 && candidate.def < 252 && candidate.spd < 252) {
-      candidate.def = Math.min(252, candidate.def + 4);
-      candidate.spd = Math.min(252, candidate.spd + 4);
-    } else {
-      const receiverOrder = ['def', 'spd', 'spe', 'atk', 'spa'];
-      // Prefere stat que já tem filler pequeno (4 -> 12) ou o menor defensivo < 252
-      const smallFiller = receiverOrder.find(
-        (k) => candidate[k] > 0 && candidate[k] <= 16 && candidate[k] + delta <= 252
-      );
-      const fallback = receiverOrder.find((k) => candidate[k] + delta <= 252);
-      const target = smallFiller || fallback;
-      if (target) candidate[target] += delta;
-    }
+    candidate.hp -= 1;
+    const receiverOrder = ['spd', 'def', 'spe', 'atk', 'spa'];
+    const smallFiller = receiverOrder.find(
+      (k) => candidate[k] > 0 && candidate[k] < TOWER_MAX_SINGLE_SP
+    );
+    const fallback = receiverOrder.find((k) => candidate[k] < TOWER_MAX_SINGLE_SP);
+    const target = smallFiller || fallback;
+    if (target) candidate[target] += 1;
     return formatEvSpreadFromMap(candidate);
   }
 
-  // 3) Fallback para níveis intermediários (ex.: Augments Nv.51–99 em spreads 4/252/252 onde 0 e 4 HP são ímpares):
-  // sobe 4 ou 8 EVs em HP realocando o mínimo necessário (múltiplo de 4) do atributo de menor prioridade.
-  if (next.hp <= 240) {
-    for (const delta of [4, 8]) {
-      if (calcHpStatAtLevel(baseHp, next.hp + delta, safeLevel) % 2 !== 0) continue;
-      const candidate = { ...next };
-      const rawNeeded = Math.max(0, total + delta - 510);
-      let needed = Math.ceil(rawNeeded / 4) * 4;
-      const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
-      for (const k of donorOrder) {
-        if (needed <= 0) break;
-        if (candidate[k] >= 4) {
-          const take = Math.min(Math.floor(candidate[k] / 4) * 4, needed);
-          candidate[k] -= take;
-          needed -= take;
-        }
-      }
-      if (needed <= 0) {
-        candidate.hp += delta;
-        return formatEvSpreadFromMap(candidate);
-      }
-    }
+  // 3) Se HP SP está em 0 e total === 66, pega 1 SP de um stat filler e coloca em HP
+  const donorOrder = ['spd', 'def', 'spe', 'spa', 'atk'];
+  const smallDonor = donorOrder.find((k) => next[k] > 0 && next[k] <= 4);
+  const donor = smallDonor || donorOrder.find((k) => next[k] > 0);
+  if (donor) {
+    next[donor] -= 1;
+    next.hp += 1;
   }
-
-  return evsStr;
+  return formatEvSpreadFromMap(next);
 }
 
 export function inferEvKitFromEvs(evsStr, fallbackRole = 'physical') {
-  const map = parseStatSpreadString(evsStr, 0);
-  if (map.hp >= 180) {
-    if (map.atk >= 180 && map.def < 150 && map.spd < 150) return TOWER_EV_KITS.physical_bulky;
-    if (map.spa >= 180 && map.def < 150 && map.spd < 150) return TOWER_EV_KITS.special_bulky;
-    if (map.spe >= 180) return TOWER_EV_KITS.support_fast;
-    if (map.def >= 180 && map.spd < 120) return TOWER_EV_KITS.defensive_physical;
-    if (map.spd >= 180 && map.def < 120) return TOWER_EV_KITS.defensive_special;
+  const map = normalizeTowerSpreadToSpMap(evsStr);
+  if (map.hp >= 22) {
+    if (map.atk >= 22 && map.def < 20 && map.spd < 20) return TOWER_EV_KITS.physical_bulky;
+    if (map.spa >= 22 && map.def < 20 && map.spd < 20) return TOWER_EV_KITS.special_bulky;
+    if (map.spe >= 22) return TOWER_EV_KITS.support_fast;
+    if (map.def >= 22 && map.spd < 15) return TOWER_EV_KITS.defensive_physical;
+    if (map.spd >= 22 && map.def < 15) return TOWER_EV_KITS.defensive_special;
     if (map.def > 0 || map.spd > 0) return TOWER_EV_KITS.defensive_mixed;
   }
-  if (map.atk >= 180 && map.def >= 180) return TOWER_EV_KITS.physical_def;
-  if (map.spa >= 180 && map.spd >= 180) return TOWER_EV_KITS.special_spd;
-  if (map.atk >= 180 && map.spe >= 180) return TOWER_EV_KITS.physical_fast;
-  if (map.spa >= 180 && map.spe >= 180) return TOWER_EV_KITS.special_fast;
+  if (map.atk >= 22 && map.def >= 22) return TOWER_EV_KITS.physical_def;
+  if (map.spa >= 22 && map.spd >= 22) return TOWER_EV_KITS.special_spd;
+  if (map.atk >= 22 && map.spe >= 22) return TOWER_EV_KITS.physical_fast;
+  if (map.spa >= 22 && map.spe >= 22) return TOWER_EV_KITS.special_fast;
   if (fallbackRole === 'special') return TOWER_EV_KITS.special_fast;
   if (fallbackRole === 'bulky') return TOWER_EV_KITS.defensive_physical;
   if (fallbackRole === 'support') return TOWER_EV_KITS.support_fast;
   return TOWER_EV_KITS.physical_fast;
 }
 
-export function resolveEvKitForMember({ customEvKit = null, evs = '', role = 'physical' } = {}) {
+export function resolveEvKitForMember({ customEvKit = null, customSp = null, evs = '', role = 'physical' } = {}) {
+  if (customSp && typeof customSp === 'object') {
+    const sanitized = sanitizeTowerSpMap(customSp);
+    const formatted = formatEvSpreadFromMap(sanitized);
+    const inferred = inferEvKitFromEvs(formatted, role);
+    return {
+      evKitId: inferred.id,
+      evKitLabel: 'Personalizado',
+      evs: formatted,
+      isCustomSp: true,
+      roleCategory: inferred.roleCategory,
+    };
+  }
   if (customEvKit && TOWER_EV_KITS[customEvKit]) {
     const preset = TOWER_EV_KITS[customEvKit];
     return {
       evKitId: preset.id,
       evKitLabel: preset.label,
       evs: preset.evs,
+      isCustomSp: false,
       roleCategory: preset.roleCategory,
     };
   }
-  const inferred = inferEvKitFromEvs(evs, role);
+  const normalizedSpStr = evs ? formatEvSpreadFromMap(normalizeTowerSpreadToSpMap(evs)) : '';
+  const inferred = inferEvKitFromEvs(normalizedSpStr, role);
   return {
     evKitId: inferred.id,
     evKitLabel: inferred.label,
-    evs: evs || inferred.evs,
+    evs: normalizedSpStr || inferred.evs,
+    isCustomSp: false,
     roleCategory: inferred.roleCategory,
   };
 }
@@ -4426,6 +4459,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
 
   const evKitResolved = resolveEvKitForMember({
     customEvKit: member.customEvKit || null,
+    customSp: member.customSp || null,
     evs: megaOverride?.evs || baseBuild.evs,
     role: effectiveRole,
   });
@@ -4499,6 +4533,7 @@ export function getBuildForMember(member, format = 'singles', options = {}) {
     evs: effectiveEvs,
     evKitId: evKitResolved.evKitId,
     evKitLabel: evKitResolved.evKitLabel,
+    isCustomSp: Boolean(evKitResolved.isCustomSp),
     ivs: null,
     moves,
   };
@@ -5048,21 +5083,19 @@ export function parseStatSpreadString(rawStr, fallbackValue = 0) {
   return result;
 }
 
-export function computeCompetitiveStatsForSpecies(sp, { evsMap, ivsMap, natureName, level = 100 }) {
+export function computeCompetitiveStatsForSpecies(sp, { evsMap, natureName }) {
   const base = sp?.baseStats || { hp: 80, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 };
-  const lv = Math.max(1, Math.min(100, Number(level) || 100));
   const nat = Dex.natures.get(natureName || 'Serious');
   const plus = nat?.exists && nat.plus ? nat.plus : null;
   const minus = nat?.exists && nat.minus ? nat.minus : null;
 
   const isShedinja = sp?.id === 'shedinja' || sp?.num === 292;
-  const hp = isShedinja
-    ? 1
-    : Math.floor(((2 * base.hp + ivsMap.hp + Math.floor(evsMap.hp / 4)) * lv) / 100) + lv + 10;
+  const hpSp = Math.max(0, Math.min(TOWER_MAX_SINGLE_SP, Number(evsMap?.hp) || 0));
+  const hp = isShedinja ? 1 : base.hp + 75 + hpSp;
 
   const calcOther = (stat) => {
-    const raw =
-      Math.floor(((2 * base[stat] + ivsMap[stat] + Math.floor(evsMap[stat] / 4)) * lv) / 100) + 5;
+    const statSp = Math.max(0, Math.min(TOWER_MAX_SINGLE_SP, Number(evsMap?.[stat]) || 0));
+    const raw = base[stat] + 20 + statSp;
     if (plus === stat) return Math.floor((raw * 11) / 10);
     if (minus === stat) return Math.floor((raw * 9) / 10);
     return raw;
@@ -5122,10 +5155,11 @@ export function buildMemberPreview(member, format = 'singles', options = {}) {
     ? options.overrideItem
     : resolved.item;
   const effectiveNature = resolved.nature || 'Serious';
-  const statsLevel =
-    typeof computedLevel === 'number' ? computedLevel : format === 'doubles' ? 50 : 100;
-  const effectiveEvs = ensureEvenHpSpread(stage.species, resolved.evs || '0 HP', statsLevel);
-  const evsMap = parseStatSpreadString(effectiveEvs, 0);
+  const statsLevel = computedLevel ?? 50;
+  const effectiveEvs = resolved.isCustomSp
+    ? formatEvSpreadFromMap(normalizeTowerSpreadToSpMap(resolved.evs || '0 HP'))
+    : ensureEvenHpSpread(stage.species, resolved.evs || '0 HP', statsLevel);
+  const evsMap = normalizeTowerSpreadToSpMap(effectiveEvs);
   const ivsMap = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
   const statBundle = computeCompetitiveStatsForSpecies(sp, {
     evsMap,
@@ -5315,7 +5349,7 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
       resolved.item ? `${stage.species} @ ${resolved.item}` : stage.species,
       `Ability: ${resolved.ability}`,
     ];
-    let effectiveLevel = normalizedFormat === 'doubles' ? 50 : 100;
+    let effectiveLevel = 50;
     if (explicitLevelBase !== null) {
       const memberLevel = Math.max(
         1,
@@ -5323,14 +5357,13 @@ export function buildRoguelikePartyPokePaste(party, format = 'singles', options 
       );
       effectiveLevel = memberLevel;
       lines.push(`Level: ${memberLevel}`);
-    } else if (normalizedFormat === 'doubles') {
+    } else {
       lines.push('Level: 50');
     }
-    const evenHpEvs = ensureEvenHpSpread(stage.species, resolved.evs, effectiveLevel);
+    const evenHpEvs = resolved.isCustomSp
+      ? formatEvSpreadFromMap(normalizeTowerSpreadToSpMap(resolved.evs))
+      : ensureEvenHpSpread(stage.species, resolved.evs, effectiveLevel);
     lines.push(`EVs: ${evenHpEvs}`);
-    if (resolved.ivs && typeof resolved.ivs === 'string' && resolved.ivs.trim()) {
-      lines.push(`IVs: ${resolved.ivs.trim()}`);
-    }
     lines.push(`${resolved.nature} Nature`);
     for (const mv of resolved.moves) {
       lines.push(`- ${mv}`);

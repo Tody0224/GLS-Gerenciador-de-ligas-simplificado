@@ -14,7 +14,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { TeamMember } from '../../../domain/models/team';
-import { Regulation } from '../../../domain/models/regulation';
+import { Regulation, StatTrainingSystem } from '../../../domain/models/regulation';
 import { StatKey } from '../../../domain/models/pokemon';
 import {
   applyNatureSign,
@@ -24,10 +24,11 @@ import { getVersionLabel } from '../../../domain/constants/versionGroups';
 import { getRequiredMegaStoneForSpecies } from '../../../domain/constants/megaStones';
 import {
   calculateFinalStats,
+  CHAMPIONS_FIXED_IV,
+  CHAMPIONS_FIXED_LEVEL,
   getNatureMultiplier,
+  getStatSystemLimits,
   getTotalEvs,
-  MAX_SINGLE_STAT_EV,
-  MAX_TOTAL_EVS,
 } from '../../../domain/calculators/statCalculator';
 import { calculateEffectiveBattleSpeed } from '../../../domain/calculators/speedTier';
 import { calculateDefensiveMatchups } from '../../../domain/calculators/typeChart';
@@ -48,6 +49,7 @@ interface PokemonCompetitiveEditorProps {
   slotIndex: number;
   member: TeamMember;
   regulation: Regulation | null;
+  statSystem?: StatTrainingSystem;
   onUpdate: (patch: Partial<TeamMember>) => void;
   onRemove: () => void;
   onRequestReplacePokemon: () => void;
@@ -140,6 +142,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
   slotIndex,
   member,
   regulation,
+  statSystem = 'ev',
   onUpdate,
   onRemove,
   onRequestReplacePokemon,
@@ -169,7 +172,10 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
 
   const generation = regulation?.generation ?? 9;
   const versionGroup = regulation?.versionGroup ?? 'scarlet-violet';
-  const maxIv = generation <= 2 ? 15 : 31;
+  const isChampions = statSystem === 'champions_sp';
+  const limits = getStatSystemLimits(statSystem);
+  const maxIv = isChampions ? CHAMPIONS_FIXED_IV : generation <= 2 ? 15 : 31;
+  const effectiveLevel = isChampions ? CHAMPIONS_FIXED_LEVEL : member.level;
 
   const requiredMegaStone = getRequiredMegaStoneForSpecies(
     detail?.name ?? member.speciesName
@@ -186,8 +192,8 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
     }
   }, [requiredMegaStone, member.heldItem, onUpdate]);
 
-  const totalEvs = useMemo(() => getTotalEvs(member.evs), [member.evs]);
-  const remainingEvs = Math.max(0, MAX_TOTAL_EVS - totalEvs);
+  const totalPoints = useMemo(() => getTotalEvs(member.evs), [member.evs]);
+  const remainingPoints = Math.max(0, limits.maxTotal - totalPoints);
 
   const finalStats = useMemo(() => {
     if (!detail) return null;
@@ -197,10 +203,20 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
       evs: member.evs,
       ivs: member.ivs,
       nature: member.nature,
-      level: member.level,
+      level: effectiveLevel,
       generation,
+      statSystem,
     });
-  }, [detail, member.pokemonId, member.evs, member.ivs, member.nature, member.level, generation]);
+  }, [
+    detail,
+    member.pokemonId,
+    member.evs,
+    member.ivs,
+    member.nature,
+    effectiveLevel,
+    generation,
+    statSystem,
+  ]);
 
   const speedAnalysis = useMemo(() => {
     if (!detail) return null;
@@ -209,20 +225,22 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
       ev: member.evs.speed,
       iv: member.ivs.speed,
       nature: member.nature,
-      level: member.level,
+      level: effectiveLevel,
       heldItem: member.heldItem,
       pokemonId: member.pokemonId,
       generation,
+      statSystem,
     });
   }, [
     detail,
     member.evs.speed,
     member.ivs.speed,
     member.nature,
-    member.level,
+    effectiveLevel,
     member.heldItem,
     member.pokemonId,
     generation,
+    statSystem,
   ]);
 
   const defensiveMatchups = useMemo(() => {
@@ -231,9 +249,9 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
   }, [detail]);
 
   const handleEvChange = (stat: StatKey, rawValue: number) => {
-    const clampedInput = Math.max(0, Math.min(MAX_SINGLE_STAT_EV, Math.floor(rawValue || 0)));
-    const otherStatsSum = totalEvs - member.evs[stat];
-    const maxAllowedForThisStat = Math.min(MAX_SINGLE_STAT_EV, MAX_TOTAL_EVS - otherStatsSum);
+    const clampedInput = Math.max(0, Math.min(limits.maxPerStat, Math.floor(rawValue || 0)));
+    const otherStatsSum = totalPoints - member.evs[stat];
+    const maxAllowedForThisStat = Math.min(limits.maxPerStat, limits.maxTotal - otherStatsSum);
     const finalValue = Math.min(clampedInput, Math.max(0, maxAllowedForThisStat));
 
     onUpdate({
@@ -245,6 +263,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
   };
 
   const handleIvChange = (stat: StatKey, rawValue: number) => {
+    if (isChampions) return;
     const clamped = Math.max(0, Math.min(maxIv, Math.floor(rawValue || 0)));
     onUpdate({
       ivs: {
@@ -403,20 +422,34 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
               />
             </label>
 
-            <label className="flex min-w-0 items-center gap-1.5 bg-[#080A0E] border border-[#28313C] focus-within:border-[#38C8E8] rounded-sm px-2 py-1">
+            <label
+              title={isChampions ? 'Nível fixo em 50 no modo Champions SP' : undefined}
+              className={`flex min-w-0 items-center gap-1 bg-[#080A0E] border rounded-sm px-2 py-1 ${
+                isChampions
+                  ? 'border-[#28313C]/80 opacity-85'
+                  : 'border-[#28313C] focus-within:border-[#38C8E8]'
+              }`}
+            >
               <span className="text-[10px] font-mono font-bold uppercase text-[#8793A1]">Nv.</span>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={member.level}
-                onChange={(e) =>
-                  onUpdate({
-                    level: Math.max(1, Math.min(100, Number(e.target.value) || 50)),
-                  })
-                }
-                className="w-full min-w-0 bg-transparent text-xs font-mono tabular-nums text-[#F0F2F5] text-right focus:outline-none"
-              />
+              {isChampions ? (
+                <span className="ml-auto inline-flex items-center gap-1 text-xs font-mono tabular-nums text-[#38C8E8]">
+                  <span>{CHAMPIONS_FIXED_LEVEL}</span>
+                  <Lock className="w-2.5 h-2.5 text-[#8793A1]" />
+                </span>
+              ) : (
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={member.level}
+                  onChange={(e) =>
+                    onUpdate({
+                      level: Math.max(1, Math.min(100, Number(e.target.value) || 50)),
+                    })
+                  }
+                  className="w-full min-w-0 bg-transparent text-xs font-mono tabular-nums text-[#F0F2F5] text-right focus:outline-none"
+                />
+              )}
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-1">
@@ -705,31 +738,32 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-mono font-semibold text-[#F0F2F5] flex items-center gap-1">
                 <BarChart3 className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>EVs & Status Final</span>
+                <span>{isChampions ? 'Champions SP & Status Final' : 'EVs & Status Final'}</span>
               </span>
               <span
+                data-testid="stat-budget-summary"
                 className={`font-mono tabular-nums font-bold ${
-                  totalEvs > MAX_TOTAL_EVS
+                  totalPoints > limits.maxTotal
                     ? 'text-rose-400'
-                    : totalEvs === MAX_TOTAL_EVS
+                    : totalPoints === limits.maxTotal
                     ? 'text-emerald-400'
                     : 'text-[#38C8E8]'
                 }`}
               >
-                {totalEvs} / {MAX_TOTAL_EVS} EVs ({remainingEvs} rest.)
+                {totalPoints} / {limits.maxTotal} {limits.unitPluralLabel} ({remainingPoints} rest.)
               </span>
             </div>
 
-            {/* Barra Visual Segmentada de Orçamento de 510 EVs */}
+            {/* Barra Visual Segmentada de Orçamento (510 EVs ou 66 SP) */}
             <div className="w-full h-1.5 rounded-none bg-[#1A2029] overflow-hidden flex">
               {STAT_KEYS.map((stat) => {
-                const pct = ((member.evs[stat] ?? 0) / MAX_TOTAL_EVS) * 100;
+                const pct = ((member.evs[stat] ?? 0) / limits.maxTotal) * 100;
                 if (pct <= 0) return null;
                 return (
                   <div
                     key={stat}
                     style={{ width: `${pct}%` }}
-                    title={`${STAT_SHORT_LABELS[stat]}: ${member.evs[stat]} EVs`}
+                    title={`${STAT_SHORT_LABELS[stat]}: ${member.evs[stat]} ${limits.unitPluralLabel}`}
                     className={`${STAT_BAR_COLORS[stat]} h-full transition-all`}
                   />
                 );
@@ -742,15 +776,23 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
             <div className="min-w-[420px] grid grid-cols-[3.5rem_2.75rem_minmax(9rem,1fr)_4.5rem_3rem] gap-1 sm:gap-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wider text-[#8793A1] px-2 sm:px-3">
               <span>Stat</span>
               <span className="text-right">Base</span>
-              <span className="text-center">EVs (0–252)</span>
-              <span className="text-center">IV</span>
-              <span className="text-right text-[#38C8E8]">Nv.{member.level}</span>
+              <span className="text-center">
+                {isChampions ? 'SP (0–32)' : 'EVs (0–252)'}
+              </span>
+              <span
+                className="text-center inline-flex items-center justify-center gap-1"
+                title={isChampions ? 'IVs fixos em 31 no modo Champions SP' : undefined}
+              >
+                <span>IV</span>
+                {isChampions && <Lock className="w-2.5 h-2.5 text-[#38C8E8]" />}
+              </span>
+              <span className="text-right text-[#38C8E8]">Nv.{effectiveLevel}</span>
             </div>
 
             {STAT_KEYS.map((stat) => {
               const baseVal = detail.baseStats[stat];
               const evVal = member.evs[stat];
-              const ivVal = member.ivs[stat];
+              const ivVal = isChampions ? CHAMPIONS_FIXED_IV : member.ivs[stat];
               const finalVal = finalStats[stat];
               const mult = stat === 'hp' ? 1 : getNatureMultiplier(member.nature, stat);
               const barPercent = Math.min(100, Math.round((finalVal / 450) * 100));
@@ -783,18 +825,20 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
                   <div className="flex items-center gap-2 min-w-0">
                     <input
                       type="range"
+                      aria-label={`${STAT_SHORT_LABELS[stat]} ${limits.unitLabel}`}
                       min={0}
-                      max={MAX_SINGLE_STAT_EV}
-                      step={4}
+                      max={limits.maxPerStat}
+                      step={isChampions ? 1 : 4}
                       value={evVal}
                       onChange={(e) => handleEvChange(stat, Number(e.target.value))}
                       className="w-full min-w-0 accent-[#38C8E8] cursor-pointer h-1.5"
                     />
                     <input
                       type="number"
+                      aria-label={`Valor de ${STAT_SHORT_LABELS[stat]} ${limits.unitLabel}`}
                       min={0}
-                      max={MAX_SINGLE_STAT_EV}
-                      step={4}
+                      max={limits.maxPerStat}
+                      step={isChampions ? 1 : 4}
                       value={evVal}
                       onChange={(e) => handleEvChange(stat, Number(e.target.value))}
                       onKeyDown={(e) => {
@@ -809,14 +853,25 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
                   </div>
 
                   <div className="flex justify-center">
-                    <input
-                      type="number"
-                      min={0}
-                      max={maxIv}
-                      value={ivVal}
-                      onChange={(e) => handleIvChange(stat, Number(e.target.value))}
-                      className="w-full px-2 py-1 rounded-sm bg-[#080A0E] border border-[#28313C] text-right font-mono tabular-nums text-xs text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
-                    />
+                    {isChampions ? (
+                      <div
+                        title="IVs fixos em 31 no modo Champions SP"
+                        className="w-full px-2 py-1 rounded-sm bg-[#080A0E]/60 border border-[#28313C]/70 flex items-center justify-end gap-1 font-mono tabular-nums text-xs text-[#8793A1] select-none"
+                      >
+                        <span>31</span>
+                        <Lock className="w-2.5 h-2.5 text-[#5A6675]" />
+                      </div>
+                    ) : (
+                      <input
+                        type="number"
+                        aria-label={`${STAT_SHORT_LABELS[stat]} IV`}
+                        min={0}
+                        max={maxIv}
+                        value={ivVal}
+                        onChange={(e) => handleIvChange(stat, Number(e.target.value))}
+                        className="w-full px-2 py-1 rounded-sm bg-[#080A0E] border border-[#28313C] text-right font-mono tabular-nums text-xs text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
+                      />
+                    )}
                   </div>
 
                   <div className="text-right space-y-0.5">

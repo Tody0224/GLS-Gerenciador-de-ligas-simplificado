@@ -716,7 +716,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 <div className="min-w-0 col-span-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <span className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">
-                      EVs
+                      SP
                     </span>
                     <span
                       className="font-mono text-[10px] text-[#38C8E8] break-words text-right"
@@ -743,7 +743,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 </div>
               </div>
 
-              {/* Atributos finais em batalha + EVs individuais + BST */}
+              {/* Atributos finais em batalha + SPs individuais + BST */}
               {mon.stats && (
                 <div className="border-t border-[#1D2430] pt-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[10px] font-mono text-[#6E7C8C]">
@@ -769,7 +769,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                           }`}
                           title={
                             baseVal !== undefined
-                              ? `${label}: ${finalVal} (Base ${baseVal} · ${evVal} EV · ${mon.ivsMap?.[key] ?? 31} IV)`
+                              ? `${label}: ${finalVal} (Base ${baseVal} · ${evVal} SP · 31 IV)`
                               : `${label}: ${finalVal}`
                           }
                         >

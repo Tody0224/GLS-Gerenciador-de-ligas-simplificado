@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  isChampionsShowdownFormat,
   packPokePaste,
   validateCustomShowdownRules,
   validateTeamAgainstFormat,
@@ -106,8 +107,68 @@ function slugToShowdownName(slug) {
     .join(' ');
 }
 
-function serializeTeamSnapshotToPokePaste(teamSnapshot) {
+function normalizeStatSystem(value) {
+  return value === 'champions_sp' ? 'champions_sp' : 'ev';
+}
+
+function evToChampionsSpServer(ev) {
+  const numeric = Number(ev ?? 0);
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  return Math.min(32, Math.floor((numeric + 4) / 8));
+}
+
+function championsSpToEvServer(sp) {
+  const numeric = Number(sp ?? 0);
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  return Math.min(252, Math.round(numeric) * 8 - 4);
+}
+
+function convertEvSpreadToChampionsSpServer(rawEvs) {
+  const result = {};
+  let total = 0;
+  for (const key of ORDERED_STAT_KEYS) {
+    const val = evToChampionsSpServer(rawEvs?.[key]);
+    result[key] = val;
+    total += val;
+  }
+  let overflow = total - 66;
+  if (overflow > 0) {
+    const ascending = [...ORDERED_STAT_KEYS].sort((a, b) => result[a] - result[b]);
+    for (const key of ascending) {
+      if (overflow <= 0) break;
+      const cut = Math.min(result[key], overflow);
+      result[key] -= cut;
+      overflow -= cut;
+    }
+  }
+  return result;
+}
+
+function convertSpSpreadToEvServer(rawSp) {
+  const result = {};
+  let total = 0;
+  for (const key of ORDERED_STAT_KEYS) {
+    const val = championsSpToEvServer(rawSp?.[key]);
+    result[key] = val;
+    total += val;
+  }
+  let overflow = total - 510;
+  if (overflow > 0) {
+    const ascending = [...ORDERED_STAT_KEYS].sort((a, b) => result[a] - result[b]);
+    for (const key of ascending) {
+      if (overflow <= 0) break;
+      const cut = Math.min(result[key], overflow);
+      result[key] -= cut;
+      overflow -= cut;
+    }
+  }
+  return result;
+}
+
+function serializeTeamSnapshotToPokePaste(teamSnapshot, options = {}) {
   if (!teamSnapshot || !Array.isArray(teamSnapshot.members)) return '';
+  const targetStatSystem = normalizeStatSystem(options.targetStatSystem);
+  const sourceStatSystem = normalizeStatSystem(teamSnapshot.statSystem);
   const blocks = [];
 
   for (const member of teamSnapshot.members) {
@@ -129,17 +190,27 @@ function serializeTeamSnapshotToPokePaste(teamSnapshot) {
     if (member.ability) {
       lines.push(`Ability: ${slugToShowdownName(member.ability)}`);
     }
-    if (member.level && member.level !== 100) {
-      lines.push(`Level: ${member.level}`);
+
+    const effectiveLevel =
+      targetStatSystem === 'champions_sp' ? 50 : Number(member.level || 50);
+    if (effectiveLevel && effectiveLevel !== 100) {
+      lines.push(`Level: ${effectiveLevel}`);
     }
     if (member.shiny) {
       lines.push('Shiny: Yes');
     }
 
     if (member.evs) {
+      let effectiveEvs = member.evs;
+      if (sourceStatSystem !== targetStatSystem) {
+        effectiveEvs =
+          targetStatSystem === 'champions_sp'
+            ? convertEvSpreadToChampionsSpServer(member.evs)
+            : convertSpSpreadToEvServer(member.evs);
+      }
       const evParts = ORDERED_STAT_KEYS.filter(
-        (key) => Number(member.evs[key] ?? 0) > 0
-      ).map((key) => `${member.evs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`);
+        (key) => Number(effectiveEvs[key] ?? 0) > 0
+      ).map((key) => `${effectiveEvs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`);
       if (evParts.length > 0) {
         lines.push(`EVs: ${evParts.join(' / ')}`);
       }
@@ -151,7 +222,9 @@ function serializeTeamSnapshotToPokePaste(teamSnapshot) {
       lines.push(`${formattedNature} Nature`);
     }
 
-    if (member.ivs) {
+    const shouldEmitCustomIvs =
+      targetStatSystem === 'ev' || sourceStatSystem === 'champions_sp';
+    if (shouldEmitCustomIvs && member.ivs) {
       const ivParts = ORDERED_STAT_KEYS.filter(
         (key) => Number(member.ivs[key] ?? 31) !== 31
       ).map((key) => `${member.ivs[key]} ${STAT_KEY_TO_SHOWDOWN[key]}`);
@@ -458,6 +531,12 @@ export class ShowdownBridge {
     const reg = tournament.regulationSnapshot || {};
     const gen = Number.isInteger(reg.generation) ? reg.generation : 9;
     const isDoubles = reg.battleFormat === 'doubles';
+    const isChampions = normalizeStatSystem(reg.statSystem) === 'champions_sp';
+    if (isChampions) {
+      return isDoubles
+        ? `gen9championsdoublescustomgame@@@${DEFAULT_DOUBLES_CUSTOM_RULES}`
+        : 'gen9championscustomgame';
+    }
     return isDoubles
       ? `gen${gen}doublescustomgame@@@${DEFAULT_DOUBLES_CUSTOM_RULES}`
       : `gen${gen}customgame`;
@@ -493,12 +572,19 @@ export class ShowdownBridge {
       }
 
       const sourceTeam = participant.teamSnapshot || fallbackTeamSnapshot;
+      const targetFormat = this.buildFormatString(tournament);
+      const targetStatSystem = isChampionsShowdownFormat(targetFormat)
+        ? 'champions_sp'
+        : normalizeStatSystem(reg.statSystem);
       if (sourceTeam && Array.isArray(sourceTeam.members)) {
         const filteredMembers = sourceTeam.members.filter(
           (m) => m && lineup.selectedPokemonIds.includes(m.pokemonId)
         );
         if (filteredMembers.length > 0) {
-          return serializeTeamSnapshotToPokePaste({ ...sourceTeam, members: filteredMembers });
+          return serializeTeamSnapshotToPokePaste(
+            { ...sourceTeam, members: filteredMembers },
+            { targetStatSystem }
+          );
         }
       }
 
@@ -535,7 +621,11 @@ export class ShowdownBridge {
       }
     }
 
-    return serializeTeamSnapshotToPokePaste(team);
+    const targetFormat = this.buildFormatString(tournament);
+    const targetStatSystem = isChampionsShowdownFormat(targetFormat)
+      ? 'champions_sp'
+      : normalizeStatSystem(reg.statSystem);
+    return serializeTeamSnapshotToPokePaste(team, { targetStatSystem });
   }
 
   preparePlayerSession({ tournament, match, userId, fallbackTeamSnapshot = null }) {
@@ -862,19 +952,34 @@ export class ShowdownBridge {
           : 'scarlet-violet',
       battleFormat,
       ruleType,
+      statSystem: normalizeStatSystem(raw.statSystem),
       allowedPokemonIds: [...new Set(allowedPokemonIds)],
       bannedPokemonIds: [...new Set(bannedPokemonIds)],
     };
   }
 
-  buildFriendlyFormatConfig(battleFormat = 'doubles', generation = 9, customRules = undefined) {
+  buildFriendlyFormatConfig(
+    battleFormat = 'doubles',
+    generation = 9,
+    customRules = undefined,
+    statSystem = 'ev'
+  ) {
     const safeFormat = battleFormat === 'singles' ? 'singles' : 'doubles';
+    const safeStatSystem = normalizeStatSystem(statSystem);
     const safeGen =
-      Number.isInteger(Number(generation)) && Number(generation) >= 1 && Number(generation) <= 9
+      safeStatSystem === 'champions_sp'
+        ? 9
+        : Number.isInteger(Number(generation)) && Number(generation) >= 1 && Number(generation) <= 9
         ? Number(generation)
         : 9;
     const baseFormat =
-      safeFormat === 'singles' ? `gen${safeGen}customgame` : `gen${safeGen}doublescustomgame`;
+      safeStatSystem === 'champions_sp'
+        ? safeFormat === 'singles'
+          ? 'gen9championscustomgame'
+          : 'gen9championsdoublescustomgame'
+        : safeFormat === 'singles'
+        ? `gen${safeGen}customgame`
+        : `gen${safeGen}doublescustomgame`;
 
     const hasExplicitRules =
       customRules !== undefined && customRules !== null;
@@ -892,13 +997,19 @@ export class ShowdownBridge {
     return {
       battleFormat: safeFormat,
       generation: safeGen,
+      statSystem: safeStatSystem,
       format: validated.fullFormat,
       customRules: validated.rules,
     };
   }
 
-  buildFriendlyFormatString(battleFormat = 'doubles', generation = 9, customRules = undefined) {
-    return this.buildFriendlyFormatConfig(battleFormat, generation, customRules).format;
+  buildFriendlyFormatString(
+    battleFormat = 'doubles',
+    generation = 9,
+    customRules = undefined,
+    statSystem = 'ev'
+  ) {
+    return this.buildFriendlyFormatConfig(battleFormat, generation, customRules, statSystem).format;
   }
 
   serializeFriendlyBattleSummary(fb) {
@@ -911,6 +1022,7 @@ export class ShowdownBridge {
       status: fb.status,
       battleFormat: fb.battleFormat,
       generation: fb.generation,
+      statSystem: normalizeStatSystem(fb.statSystem ?? fb.regulationSnapshot?.statSystem),
       format: fb.format,
       customRules: Array.isArray(fb.customRules) ? fb.customRules : [],
       regulation: fb.regulationSnapshot || null,
@@ -965,7 +1077,7 @@ export class ShowdownBridge {
     return { token, ...summary };
   }
 
-  validateFriendlyTeam(teamSnapshot, format, regulationSnapshot = null) {
+  validateFriendlyTeam(teamSnapshot, format, regulationSnapshot = null, statSystem = undefined) {
     if (!teamSnapshot || !Array.isArray(teamSnapshot.members)) {
       throw new Error('Selecione uma equipe válida antes de batalhar.');
     }
@@ -993,7 +1105,11 @@ export class ShowdownBridge {
       }
     }
 
-    const pokePasteText = serializeTeamSnapshotToPokePaste(teamSnapshot);
+    const targetStatSystem = isChampionsShowdownFormat(format)
+      ? 'champions_sp'
+      : normalizeStatSystem(statSystem ?? regulationSnapshot?.statSystem);
+
+    const pokePasteText = serializeTeamSnapshotToPokePaste(teamSnapshot, { targetStatSystem });
     if (!pokePasteText.trim()) {
       throw new Error('Não foi possível preparar os Pokémon da equipe selecionada.');
     }
@@ -1011,6 +1127,7 @@ export class ShowdownBridge {
     battleFormat = 'doubles',
     generation = 9,
     customRules = undefined,
+    statSystem = undefined,
     regulationSnapshot = null,
     teamSnapshot,
   }) {
@@ -1023,16 +1140,25 @@ export class ShowdownBridge {
     }
 
     const sanitizedRegulation = this.sanitizeRegulationSnapshot(regulationSnapshot);
+    const effectiveStatSystem = normalizeStatSystem(
+      statSystem ?? sanitizedRegulation?.statSystem
+    );
     const effectiveGen =
       Number.isInteger(Number(generation)) && Number(generation) >= 1 && Number(generation) <= 9
         ? Number(generation)
         : sanitizedRegulation?.generation ?? 9;
 
-    const formatConfig = this.buildFriendlyFormatConfig(battleFormat, effectiveGen, customRules);
+    const formatConfig = this.buildFriendlyFormatConfig(
+      battleFormat,
+      effectiveGen,
+      customRules,
+      effectiveStatSystem
+    );
     const { pokePasteText, packedTeam } = this.validateFriendlyTeam(
       teamSnapshot,
       formatConfig.format,
-      sanitizedRegulation
+      sanitizedRegulation,
+      formatConfig.statSystem
     );
 
     // Cancela convites pendentes antigos idênticos do mesmo desafiante para o mesmo oponente
@@ -1057,6 +1183,7 @@ export class ShowdownBridge {
       status: 'pending',
       battleFormat: formatConfig.battleFormat,
       generation: formatConfig.generation,
+      statSystem: formatConfig.statSystem,
       format: formatConfig.format,
       customRules: formatConfig.customRules,
       regulationSnapshot: sanitizedRegulation,
@@ -1111,7 +1238,8 @@ export class ShowdownBridge {
     const { pokePasteText, packedTeam } = this.validateFriendlyTeam(
       teamSnapshot,
       fb.format,
-      fb.regulationSnapshot
+      fb.regulationSnapshot,
+      fb.statSystem
     );
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -1150,7 +1278,8 @@ export class ShowdownBridge {
       const { pokePasteText, packedTeam } = this.validateFriendlyTeam(
         teamSnapshot,
         fb.format,
-        fb.regulationSnapshot
+        fb.regulationSnapshot,
+        fb.statSystem
       );
       slot.pokePasteText = pokePasteText;
       slot.packedTeam = packedTeam;

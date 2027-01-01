@@ -1,5 +1,7 @@
 import { BaseStats } from './pokemon';
+import { StatTrainingSystem } from './regulation';
 
+export type { StatTrainingSystem };
 export type StatSpread = BaseStats;
 export type PokemonGender = 'M' | 'F' | 'N';
 
@@ -25,6 +27,7 @@ export interface CompetitiveTeam {
   ownerUserId?: string;
   name: string;
   regulationId: string;
+  statSystem?: StatTrainingSystem;
   members: (TeamMember | null)[];
   updatedAt: string;
 }

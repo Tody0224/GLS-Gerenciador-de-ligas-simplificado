@@ -104,4 +104,42 @@ describe('validação de golpes da Pokédex Nacional', () => {
       ])
     );
   });
+
+  it('valida limites de Champions SP (0-32 por atributo, máx. 66 SP e IVs fixos em 31)', () => {
+    const championsReg: Regulation = { ...regulation, statSystem: 'champions_sp' };
+    const fullIvs = { hp: 31, attack: 31, defense: 31, specialAttack: 31, specialDefense: 31, speed: 31 };
+
+    const validSpTeam: CompetitiveTeam = {
+      ...team,
+      statSystem: 'champions_sp',
+      members: [
+        {
+          ...team.members[0]!,
+          evs: { hp: 2, attack: 32, defense: 0, specialAttack: 0, specialDefense: 0, speed: 32 },
+          ivs: fullIvs,
+        },
+      ],
+    };
+    expect(validateTeamAgainstRegulation(validSpTeam, championsReg)).toEqual([]);
+
+    const invalidSpTeam: CompetitiveTeam = {
+      ...team,
+      statSystem: 'champions_sp',
+      members: [
+        {
+          ...team.members[0]!,
+          evs: { hp: 10, attack: 33, defense: 0, specialAttack: 0, specialDefense: 0, speed: 32 },
+          ivs: { ...fullIvs, speed: 0 },
+        },
+      ],
+    };
+    const issues = validateTeamAgainstRegulation(invalidSpTeam, championsReg);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ severity: 'error', message: expect.stringContaining('66 SP') }),
+        expect.objectContaining({ severity: 'error', message: expect.stringContaining('32 SP') }),
+        expect.objectContaining({ severity: 'error', message: expect.stringContaining('fixados em 31') }),
+      ])
+    );
+  });
 });

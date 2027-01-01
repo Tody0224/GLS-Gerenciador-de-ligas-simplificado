@@ -116,6 +116,57 @@ export function validateCustomShowdownRules(rawBaseFormat, rawCustomRules) {
   }
 }
 
+export const CHAMPIONS_STAT_ORDER = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+const CHAMPIONS_STAT_LABELS = {
+  hp: 'HP',
+  atk: 'Atk',
+  def: 'Def',
+  spa: 'SpA',
+  spd: 'SpD',
+  spe: 'Spe',
+};
+
+export function isChampionsShowdownFormat(rawFormat) {
+  const base = String(rawFormat || '').split('@@@')[0].trim().toLowerCase();
+  return /^gen\d+champions/.test(base);
+}
+
+function validateChampionsSpSets(sets) {
+  const problems = [];
+  for (const set of sets) {
+    const label = set.species || set.name || 'Pokémon';
+    const evs = set.evs || {};
+    let totalSp = 0;
+    for (const stat of CHAMPIONS_STAT_ORDER) {
+      const val = Number(evs[stat] ?? 0);
+      if (!Number.isInteger(val) || val < 0 || val > 32) {
+        problems.push(
+          `${label}: ${CHAMPIONS_STAT_LABELS[stat]} tem ${val} SP (máximo de 32 SP por atributo no formato Champions).`
+        );
+      } else {
+        totalSp += val;
+      }
+    }
+    if (totalSp > 66) {
+      problems.push(
+        `${label}: total de ${totalSp} SP ultrapassa o limite máximo de 66 SP do formato Champions.`
+      );
+    }
+    if (set.ivs && typeof set.ivs === 'object') {
+      const hasNonMaxIv = CHAMPIONS_STAT_ORDER.some((stat) => {
+        const iv = set.ivs[stat];
+        return iv !== undefined && iv !== null && Number(iv) !== 31;
+      });
+      if (hasNonMaxIv) {
+        problems.push(
+          `${label}: no formato Champions todos os IVs são fixos em 31.`
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 export function translateValidationProblemsToPt(problems) {
   if (!Array.isArray(problems) || problems.length === 0) return [];
   const translated = [];
@@ -132,6 +183,10 @@ export function translateValidationProblemsToPt(problems) {
     } else if (/^\(You have more than (?:one|1) (.+)\)$/i.test(msg)) {
       const itemOrMon = msg.match(/^\(You have more than (?:one|1) (.+)\)$/i)?.[1];
       if (itemOrMon) translated.push(`Duplicata encontrada: ${itemOrMon}.`);
+    } else if (/total SP|Stat Points|more than 66/i.test(msg)) {
+      translated.push('No formato Champions, o limite máximo é 66 SP no total e 32 SP por atributo.');
+    } else if (/IVs? .*31|maxed out/i.test(msg)) {
+      translated.push('No formato Champions, todos os IVs são fixos em 31.');
     } else {
       translated.push(msg);
     }
@@ -145,9 +200,12 @@ export function validateTeamAgainstFormat(pokePasteText, rawFormat) {
   try {
     const sets = Teams.import(pokePasteText);
     if (!sets || !sets.length) return [];
+    const customProblems = isChampionsShowdownFormat(fullFormat)
+      ? validateChampionsSpSets(sets)
+      : [];
     const validator = new TeamValidator(fullFormat);
     const problems = validator.validateTeam(sets);
-    return translateValidationProblemsToPt(problems);
+    return [...new Set([...customProblems, ...translateValidationProblemsToPt(problems)])];
   } catch (err) {
     console.warn('[ShowdownLocalServer] Aviso na validação do time:', err.message);
     return [];
@@ -164,7 +222,17 @@ export function preparePackedTeamForFormat(packedTeam, fullFormat) {
     validator.validateTeam(sets);
 
     const ruleTable = Dex.formats.getRuleTable(Dex.formats.get(fullFormat));
-    if (ruleTable.adjustLevel) {
+    const isChampions = isChampionsShowdownFormat(fullFormat);
+    if (isChampions) {
+      for (const set of sets) {
+        if (ruleTable.adjustLevel) {
+          set.level = ruleTable.adjustLevel;
+        } else if (!set.level) {
+          set.level = 50;
+        }
+        set.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      }
+    } else if (ruleTable.adjustLevel) {
       for (const set of sets) {
         set.level = ruleTable.adjustLevel;
       }

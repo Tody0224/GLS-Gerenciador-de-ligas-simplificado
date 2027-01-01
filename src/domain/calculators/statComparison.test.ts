@@ -145,4 +145,30 @@ describe('statComparison (todos os 6 status)', () => {
     expect(applyStatCondition(200, 'hp', 'hp-50')).toBe(100);
     expect(applyStatCondition(150, 'speed', 'tailwind')).toBe(300);
   });
+
+  it('suporta Champions SP (32 SP e IVs fixos em 31) na comparação de status', () => {
+    const garchompSpSpeed = calculateEffectiveBattleStat({
+      stat: 'speed',
+      baseStat: 102,
+      ev: 32,
+      iv: 0, // ignorado em Champions SP
+      nature: 'Jolly',
+      level: 100, // fixo em Nv. 50 em Champions SP
+      heldItem: null,
+      pokemonId: 445,
+      statSystem: 'champions_sp',
+    });
+    expect(garchompSpSpeed.effectiveStat).toBe(169);
+
+    const benchMaxSpe = calculateOpponentBenchmarkStat('speed', 102, 50, 'max-positive', 445, 'champions_sp');
+    expect(benchMaxSpe).toBe(169);
+
+    const speedBenchmarks = getBenchmarksForStat('speed', 'champions_sp');
+    expect(speedBenchmarks.some((b) => b.label.includes('32 SP'))).toBe(true);
+    expect(speedBenchmarks.every((b) => !b.label.includes('0 IV'))).toBe(true);
+
+    const minAtkBench = getBenchmarksForStat('attack', 'champions_sp').find((b) => b.id === 'min-negative');
+    expect(minAtkBench?.label).toContain('31 IV');
+    expect(minAtkBench?.label).toContain('0 SP');
+  });
 });

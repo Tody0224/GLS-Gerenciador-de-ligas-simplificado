@@ -1,5 +1,6 @@
 export type RegulationRuleType = 'allow_all_except_banned' | 'only_selected';
 export type BattleFormat = 'singles' | 'doubles';
+export type StatTrainingSystem = 'ev' | 'champions_sp';
 
 export interface Regulation {
   id: string;
@@ -11,6 +12,7 @@ export interface Regulation {
   generation: number;
   versionGroup: string;
   battleFormat: BattleFormat;
+  statSystem?: StatTrainingSystem;
   ruleType: RegulationRuleType;
   allowedPokemonIds: number[];
   bannedPokemonIds: number[];

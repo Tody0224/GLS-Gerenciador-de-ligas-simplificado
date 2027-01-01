@@ -585,7 +585,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'physical_fast',
     label: 'Atacante Físico',
     shortDesc: 'Atk + Spe',
-    evs: '4 HP / 252 Atk / 252 Spe',
+    evs: '2 HP / 32 Atk / 32 Spe',
     roleCategory: 'physical',
     groupId: 'attack',
     badgeClass: 'text-red-300 border-red-500/45 bg-red-500/12',
@@ -596,7 +596,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'physical_bulky',
     label: 'Atk HP',
     shortDesc: 'HP + Atk',
-    evs: '252 HP / 252 Atk / 4 SpD',
+    evs: '32 HP / 32 Atk / 2 SpD',
     roleCategory: 'physical',
     groupId: 'attack',
     badgeClass: 'text-rose-300 border-rose-500/45 bg-rose-500/12',
@@ -607,7 +607,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'physical_def',
     label: 'Atk Def',
     shortDesc: 'Atk + Def',
-    evs: '4 HP / 252 Atk / 252 Def',
+    evs: '2 HP / 32 Atk / 32 Def',
     roleCategory: 'physical',
     groupId: 'attack',
     badgeClass: 'text-orange-300 border-orange-500/45 bg-orange-500/12',
@@ -618,7 +618,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'special_fast',
     label: 'Atacante Especial',
     shortDesc: 'SpA + Spe',
-    evs: '4 HP / 252 SpA / 252 Spe',
+    evs: '2 HP / 32 SpA / 32 Spe',
     roleCategory: 'special',
     groupId: 'special',
     badgeClass: 'text-sky-300 border-sky-500/45 bg-sky-500/12',
@@ -629,7 +629,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'special_bulky',
     label: 'SpA HP',
     shortDesc: 'HP + SpA',
-    evs: '252 HP / 252 SpA / 4 SpD',
+    evs: '32 HP / 32 SpA / 2 SpD',
     roleCategory: 'special',
     groupId: 'special',
     badgeClass: 'text-blue-300 border-blue-500/45 bg-blue-500/12',
@@ -640,7 +640,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'special_spd',
     label: 'SpA SpD',
     shortDesc: 'SpA + SpD',
-    evs: '4 HP / 252 SpA / 252 SpD',
+    evs: '2 HP / 32 SpA / 32 SpD',
     roleCategory: 'special',
     groupId: 'special',
     badgeClass: 'text-indigo-300 border-indigo-500/45 bg-indigo-500/12',
@@ -651,7 +651,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'defensive_physical',
     label: 'Defensivo Físico',
     shortDesc: 'HP + Def',
-    evs: '252 HP / 252 Def / 4 SpD',
+    evs: '32 HP / 32 Def / 2 SpD',
     roleCategory: 'bulky',
     groupId: 'defense',
     badgeClass: 'text-amber-300 border-amber-500/45 bg-amber-500/12',
@@ -662,7 +662,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'defensive_special',
     label: 'Defensivo Especial',
     shortDesc: 'HP + SpD',
-    evs: '252 HP / 4 Def / 252 SpD',
+    evs: '32 HP / 2 Def / 32 SpD',
     roleCategory: 'bulky',
     groupId: 'defense',
     badgeClass: 'text-purple-300 border-purple-500/45 bg-purple-500/12',
@@ -673,7 +673,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'defensive_mixed',
     label: 'Defensivo Misto',
     shortDesc: 'HP + Def + SpD',
-    evs: '252 HP / 128 Def / 128 SpD',
+    evs: '32 HP / 17 Def / 17 SpD',
     roleCategory: 'bulky',
     groupId: 'defense',
     badgeClass: 'text-teal-300 border-teal-500/45 bg-teal-500/12',
@@ -684,7 +684,7 @@ export const TOWER_EV_KITS: Record<PvEEvKitId, TowerEvKitOption> = {
     id: 'support_fast',
     label: 'HP Velocidade',
     shortDesc: 'HP + Spe',
-    evs: '252 HP / 4 Def / 252 Spe',
+    evs: '32 HP / 2 Def / 32 Spe',
     roleCategory: 'support',
     groupId: 'defense',
     badgeClass: 'text-emerald-300 border-emerald-500/45 bg-emerald-500/12',
@@ -744,25 +744,30 @@ function inferEvKitIdFromStats(
   evsMap: Partial<PvEStatMap> | undefined,
   role: PvERoguelikeRole
 ): PvEEvKitId {
-  const hp = evsMap?.hp ?? 0;
-  const atk = evsMap?.atk ?? 0;
-  const def = evsMap?.def ?? 0;
-  const spa = evsMap?.spa ?? 0;
-  const spd = evsMap?.spd ?? 0;
-  const spe = evsMap?.spe ?? 0;
+  const rawHp = evsMap?.hp ?? 0;
+  const rawAtk = evsMap?.atk ?? 0;
+  const rawDef = evsMap?.def ?? 0;
+  const rawSpa = evsMap?.spa ?? 0;
+  const rawSpd = evsMap?.spd ?? 0;
+  const rawSpe = evsMap?.spe ?? 0;
+  const maxVal = Math.max(rawHp, rawAtk, rawDef, rawSpa, rawSpd, rawSpe);
+  const isClassic = maxVal > 32;
+  const high = isClassic ? 180 : 22;
+  const mid = isClassic ? 150 : 20;
+  const low = isClassic ? 120 : 15;
 
-  if (hp >= 180) {
-    if (atk >= 180 && def < 150 && spd < 150) return 'physical_bulky';
-    if (spa >= 180 && def < 150 && spd < 150) return 'special_bulky';
-    if (spe >= 180) return 'support_fast';
-    if (def >= 180 && spd < 120) return 'defensive_physical';
-    if (spd >= 180 && def < 120) return 'defensive_special';
-    if (def > 0 || spd > 0) return 'defensive_mixed';
+  if (rawHp >= high) {
+    if (rawAtk >= high && rawDef < mid && rawSpd < mid) return 'physical_bulky';
+    if (rawSpa >= high && rawDef < mid && rawSpd < mid) return 'special_bulky';
+    if (rawSpe >= high) return 'support_fast';
+    if (rawDef >= high && rawSpd < low) return 'defensive_physical';
+    if (rawSpd >= high && rawDef < low) return 'defensive_special';
+    if (rawDef > 0 || rawSpd > 0) return 'defensive_mixed';
   }
-  if (atk >= 180 && def >= 180) return 'physical_def';
-  if (spa >= 180 && spd >= 180) return 'special_spd';
-  if (atk >= 180 && spe >= 180) return 'physical_fast';
-  if (spa >= 180 && spe >= 180) return 'special_fast';
+  if (rawAtk >= high && rawDef >= high) return 'physical_def';
+  if (rawSpa >= high && rawSpd >= high) return 'special_spd';
+  if (rawAtk >= high && rawSpe >= high) return 'physical_fast';
+  if (rawSpa >= high && rawSpe >= high) return 'special_fast';
   if (role === 'special') return 'special_fast';
   if (role === 'bulky') return 'defensive_physical';
   if (role === 'support') return 'support_fast';
@@ -773,7 +778,11 @@ export function resolveEvKitDisplay(
   mon: Pick<PvERoguelikeMemberPreview, 'evKitId' | 'evKitLabel' | 'evsMap' | 'role'>
 ): TowerEvKitOption {
   if (mon.evKitId && TOWER_EV_KITS[mon.evKitId]) {
-    return TOWER_EV_KITS[mon.evKitId];
+    const preset = TOWER_EV_KITS[mon.evKitId];
+    if (mon.evKitLabel && mon.evKitLabel !== preset.label) {
+      return { ...preset, label: mon.evKitLabel };
+    }
+    return preset;
   }
   const inferredId = inferEvKitIdFromStats(mon.evsMap, mon.role);
   const preset = TOWER_EV_KITS[inferredId];

@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { X, ShieldCheck, Ban, CheckCircle2 } from 'lucide-react';
-import { BattleFormat, Regulation, RegulationRuleType } from '../../../domain/models/regulation';
-import { GAME_VERSION_OPTIONS } from '../../../domain/constants/versionGroups';
+import {
+  BattleFormat,
+  Regulation,
+  RegulationRuleType,
+  StatTrainingSystem,
+} from '../../../domain/models/regulation';
+import {
+  CHAMPIONS_VERSION_GROUP,
+  GAME_VERSION_OPTIONS,
+} from '../../../domain/constants/versionGroups';
 import { AVAILABLE_REGULATION_MECHANICS } from '../../../domain/validators/regulationValidator';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GlsCornerTicks } from '../../../components/gls';
@@ -12,6 +20,7 @@ export interface RegulationFormValues {
   generation: number;
   versionGroup: string;
   battleFormat: BattleFormat;
+  statSystem: StatTrainingSystem;
   ruleType: RegulationRuleType;
   allowedMechanics: string[];
 }
@@ -33,6 +42,8 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
   const [description, setDescription] = useState('');
   const [versionGroup, setVersionGroup] = useState(GAME_VERSION_OPTIONS[0].versionGroup);
   const [battleFormat, setBattleFormat] = useState<BattleFormat>('doubles');
+  const [statSystem, setStatSystem] = useState<StatTrainingSystem>('ev');
+  const [statSystemTouched, setStatSystemTouched] = useState(false);
   const [ruleType, setRuleType] = useState<RegulationRuleType>('allow_all_except_banned');
   const [allowedMechanics, setAllowedMechanics] = useState<string[]>(
     AVAILABLE_REGULATION_MECHANICS.map((m) => m.id)
@@ -47,6 +58,8 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
         setDescription(initialData.description);
         setVersionGroup(initialData.versionGroup);
         setBattleFormat(initialData.battleFormat);
+        setStatSystem(initialData.statSystem ?? 'ev');
+        setStatSystemTouched(true);
         setRuleType(initialData.ruleType);
         setAllowedMechanics(
           initialData.allowedMechanics ?? AVAILABLE_REGULATION_MECHANICS.map((m) => m.id)
@@ -56,6 +69,8 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
         setDescription('');
         setVersionGroup(GAME_VERSION_OPTIONS[0].versionGroup);
         setBattleFormat('doubles');
+        setStatSystem('ev');
+        setStatSystemTouched(false);
         setRuleType('allow_all_except_banned');
         setAllowedMechanics(AVAILABLE_REGULATION_MECHANICS.map((m) => m.id));
       }
@@ -67,6 +82,15 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
 
   const selectedGame =
     GAME_VERSION_OPTIONS.find((g) => g.versionGroup === versionGroup) ?? GAME_VERSION_OPTIONS[0];
+
+  const handleVersionGroupChange = (nextVersionGroup: string) => {
+    setVersionGroup(nextVersionGroup);
+    if (!initialData && !statSystemTouched) {
+      setStatSystem(
+        nextVersionGroup === CHAMPIONS_VERSION_GROUP ? 'champions_sp' : 'ev'
+      );
+    }
+  };
 
   const handleToggleMechanic = (mechId: string) => {
     setAllowedMechanics((prev) =>
@@ -87,6 +111,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
       generation: selectedGame.generation,
       versionGroup: selectedGame.versionGroup,
       battleFormat,
+      statSystem,
       ruleType,
       allowedMechanics,
     });
@@ -99,7 +124,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-xl h-[88vh] rounded-sm bg-[#11151B] border border-[#28313C] shadow-2xl overflow-hidden flex flex-col"
+        className="relative w-full max-w-xl max-h-[90vh] rounded-sm bg-[#11151B] border border-[#28313C] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <GlsCornerTicks active />
@@ -120,7 +145,8 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="min-h-0 flex-1 p-6 space-y-5 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 flex flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
             <div className="p-3 rounded-sm bg-rose-950/70 border border-rose-800 text-xs text-rose-200">
               {error}
@@ -160,7 +186,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
               </label>
               <select
                 value={versionGroup}
-                onChange={(e) => setVersionGroup(e.target.value)}
+                onChange={(e) => handleVersionGroupChange(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-sm text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
               >
                 {GAME_VERSION_OPTIONS.filter(
@@ -193,6 +219,63 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8793A1]">
+              Sistema de Treinamento (EVs / SP)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatSystem('ev');
+                  setStatSystemTouched(true);
+                }}
+                className={`p-3 rounded-sm border text-left transition-colors ${
+                  statSystem === 'ev'
+                    ? 'bg-[#38C8E8]/15 border-[#38C8E8] text-[#F0F2F5]'
+                    : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#F0F2F5]">
+                    EVs Clássicos
+                  </span>
+                  <span className="font-mono text-[11px] tabular-nums text-[#8793A1]">
+                    252 / 510
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8793A1] mt-1">
+                  EVs de 0 a 252 por atributo (teto 510) e IVs livres de 0 a 31.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatSystem('champions_sp');
+                  setStatSystemTouched(true);
+                }}
+                className={`p-3 rounded-sm border text-left transition-colors ${
+                  statSystem === 'champions_sp'
+                    ? 'bg-[#38C8E8]/15 border-[#38C8E8] text-[#F0F2F5]'
+                    : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#38C8E8]">
+                    Champions SP
+                  </span>
+                  <span className="font-mono text-[11px] tabular-nums text-[#38C8E8]">
+                    32 / 66 SP
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8793A1] mt-1">
+                  0 a 32 SP por atributo (teto 66 SP), IVs fixos em 31 e Nv. 50.
+                </p>
+              </button>
             </div>
           </div>
 
@@ -268,7 +351,9 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#28313C]">
+          </div>
+
+          <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-3.5 border-t border-[#28313C] bg-[#0D1117]">
             <button
               type="button"
               onClick={onClose}

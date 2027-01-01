@@ -1,4 +1,4 @@
-import { Regulation } from './models/regulation';
+import { Regulation, StatTrainingSystem } from './models/regulation';
 import { CompetitiveTeam } from './models/team';
 import { isPokemonAllowedInRegulation } from './validators/regulationValidator';
 
@@ -158,9 +158,13 @@ export function formatFriendlyBattleSummaryLabel(params: {
   battleFormat: FriendlyBattleFormat;
   regulationName?: string | null;
   customRules?: string[] | null;
+  statSystem?: StatTrainingSystem | null;
 }): string {
   const base = params.battleFormat === 'singles' ? 'Singles Custom' : 'Doubles Custom';
   const parts = [base];
+  if (params.statSystem === 'champions_sp') {
+    parts.push('Champions SP');
+  }
   if (params.regulationName) {
     parts.push(`Regulação: ${params.regulationName}`);
   }
@@ -178,6 +182,7 @@ export interface FriendlyRegulationLike {
   versionGroup: string;
   battleFormat: FriendlyBattleFormat;
   ruleType: Regulation['ruleType'];
+  statSystem?: StatTrainingSystem;
   allowedPokemonIds: number[];
   bannedPokemonIds: number[];
 }

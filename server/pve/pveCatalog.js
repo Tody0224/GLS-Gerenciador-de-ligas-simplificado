@@ -28,12 +28,14 @@ export const SINGLES_SHOWDOWN_FORMAT =
   'gen9customgame@@@Species Clause,Sleep Clause Mod,OHKO Clause,Evasion Clause,Terastal Clause';
 export const DOUBLES_SHOWDOWN_FORMAT =
   'gen9doublescustomgame@@@Species Clause,Item Clause=1,Picked Team Size=4,Adjust Level=50,Terastal Clause';
-export const ROGUELIKE_SINGLES_FORMAT = SINGLES_SHOWDOWN_FORMAT;
-export const ROGUELIKE_DOUBLES_FORMAT = DOUBLES_SHOWDOWN_FORMAT;
+export const ROGUELIKE_SINGLES_FORMAT =
+  'gen9championscustomgame@@@Species Clause,Sleep Clause Mod,OHKO Clause,Evasion Clause,Adjust Level=50,Terastal Clause';
+export const ROGUELIKE_DOUBLES_FORMAT =
+  'gen9championsdoublescustomgame@@@Species Clause,Item Clause=1,Picked Team Size=4,Adjust Level=50,Terastal Clause';
 export const ROGUELIKE_AUGMENTS_SINGLES_FORMAT =
-  'gen9customgame@@@Species Clause,Sleep Clause Mod,OHKO Clause,Evasion Clause,Terastal Clause';
+  'gen9championscustomgame@@@Species Clause,Sleep Clause Mod,OHKO Clause,Evasion Clause,Terastal Clause';
 export const ROGUELIKE_AUGMENTS_DOUBLES_FORMAT =
-  'gen9doublescustomgame@@@Species Clause,Item Clause=1,Picked Team Size=4,Terastal Clause';
+  'gen9championsdoublescustomgame@@@Species Clause,Item Clause=1,Picked Team Size=4,Terastal Clause';
 
 // ======================================================
 // UTILITÁRIO DE EXTRAÇÃO DE PREVIEW DE POKÉPASTE
@@ -67,8 +69,22 @@ function computePreviewStats(sp, evsMap, natureName, level) {
   const plus = nat?.exists && nat.plus ? nat.plus : null;
   const minus = nat?.exists && nat.minus ? nat.minus : null;
   const b = sp.baseStats;
+  const spreadVals = [
+    evsMap.hp || 0,
+    evsMap.atk || 0,
+    evsMap.def || 0,
+    evsMap.spa || 0,
+    evsMap.spd || 0,
+    evsMap.spe || 0,
+  ];
+  const spreadTotal = spreadVals.reduce((acc, v) => acc + v, 0);
+  const isChampionsSpSpread =
+    spreadTotal > 0 && spreadTotal <= 66 && spreadVals.every((v) => v <= 32);
+
   const calcOther = (key, base) => {
-    const raw = Math.floor(((2 * base + 31 + Math.floor((evsMap[key] || 0) / 4)) * level) / 100) + 5;
+    const raw = isChampionsSpSpread
+      ? base + 20 + (evsMap[key] || 0)
+      : Math.floor(((2 * base + 31 + Math.floor((evsMap[key] || 0) / 4)) * level) / 100) + 5;
     if (plus === key) return Math.floor((raw * 11) / 10);
     if (minus === key) return Math.floor((raw * 9) / 10);
     return raw;
@@ -76,7 +92,9 @@ function computePreviewStats(sp, evsMap, natureName, level) {
   const hp =
     b.hp === 1
       ? 1
-      : Math.floor(((2 * b.hp + 31 + Math.floor((evsMap.hp || 0) / 4)) * level) / 100) + level + 10;
+      : isChampionsSpSpread
+        ? b.hp + 75 + (evsMap.hp || 0)
+        : Math.floor(((2 * b.hp + 31 + Math.floor((evsMap.hp || 0) / 4)) * level) / 100) + level + 10;
   const stats = {
     hp,
     atk: calcOther('atk', b.atk),

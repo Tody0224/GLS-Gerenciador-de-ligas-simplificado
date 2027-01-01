@@ -3,7 +3,14 @@ import { Regulation } from '../models/regulation';
 import { PokemonDetail } from '../models/pokemon';
 import { isPokemonAllowedInRegulation } from './regulationValidator';
 import { getAvailablePokemonGenders } from './pokemonGender';
-import { getTotalEvs, MAX_SINGLE_STAT_EV, MAX_TOTAL_EVS } from '../calculators/statCalculator';
+import {
+  CHAMPIONS_FIXED_IV,
+  getStatSystemLimits,
+  getTotalEvs,
+  MAX_SINGLE_STAT_EV,
+  MAX_TOTAL_EVS,
+  resolveStatSystem,
+} from '../calculators/statCalculator';
 import {
   CHAMPIONS_FALLBACK_VERSION_GROUP,
   CHAMPIONS_VERSION_GROUP,
@@ -52,6 +59,8 @@ export function validateTeamAgainstRegulation(
   }
 
   const isDoubles = regulation.battleFormat === 'doubles';
+  const statSystem = resolveStatSystem(team, regulation);
+  const limits = getStatSystemLimits(statSystem);
   const seenPokemonIds = new Map<number, number>();
   const seenItems = new Map<string, number>();
 
@@ -102,32 +111,62 @@ export function validateTeamAgainstRegulation(
       });
     }
 
-    const totalEvs = getTotalEvs(member.evs);
-    if (totalEvs > MAX_TOTAL_EVS) {
-      issues.push({
-        slot: slotNumber,
-        severity: 'error',
-        message: `Aba ${slotNumber} (${displayName}): Total de EVs (${totalEvs}) excede o limite de ${MAX_TOTAL_EVS}.`,
-      });
-    }
+    const totalPoints = getTotalEvs(member.evs);
+    if (statSystem === 'champions_sp') {
+      if (totalPoints > limits.maxTotal) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): Total de SP (${totalPoints}) excede o limite de ${limits.maxTotal} SP.`,
+        });
+      }
 
-    const hasOverStatEv = Object.values(member.evs).some((v) => v < 0 || v > MAX_SINGLE_STAT_EV);
-    if (hasOverStatEv) {
-      issues.push({
-        slot: slotNumber,
-        severity: 'error',
-        message: `Aba ${slotNumber} (${displayName}): Nenhum atributo pode ultrapassar ${MAX_SINGLE_STAT_EV} EVs.`,
-      });
-    }
+      const hasOverStatSp = Object.values(member.evs).some(
+        (v) => v < 0 || v > limits.maxPerStat
+      );
+      if (hasOverStatSp) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): Nenhum atributo pode ultrapassar ${limits.maxPerStat} SP.`,
+        });
+      }
 
-    const maxIv = regulation.generation <= 2 ? 15 : 31;
-    const hasInvalidIv = Object.values(member.ivs).some((iv) => iv < 0 || iv > maxIv);
-    if (hasInvalidIv) {
-      issues.push({
-        slot: slotNumber,
-        severity: 'error',
-        message: `Aba ${slotNumber} (${displayName}): IVs devem estar entre 0 e ${maxIv} na Gen ${regulation.generation}.`,
-      });
+      const hasNonMaxIv = Object.values(member.ivs).some((iv) => iv !== CHAMPIONS_FIXED_IV);
+      if (hasNonMaxIv) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): No modo Champions SP, todos os IVs devem estar fixados em ${CHAMPIONS_FIXED_IV}.`,
+        });
+      }
+    } else {
+      if (totalPoints > MAX_TOTAL_EVS) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): Total de EVs (${totalPoints}) excede o limite de ${MAX_TOTAL_EVS}.`,
+        });
+      }
+
+      const hasOverStatEv = Object.values(member.evs).some((v) => v < 0 || v > MAX_SINGLE_STAT_EV);
+      if (hasOverStatEv) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): Nenhum atributo pode ultrapassar ${MAX_SINGLE_STAT_EV} EVs.`,
+        });
+      }
+
+      const maxIv = regulation.generation <= 2 ? 15 : 31;
+      const hasInvalidIv = Object.values(member.ivs).some((iv) => iv < 0 || iv > maxIv);
+      if (hasInvalidIv) {
+        issues.push({
+          slot: slotNumber,
+          severity: 'error',
+          message: `Aba ${slotNumber} (${displayName}): IVs devem estar entre 0 e ${maxIv} na Gen ${regulation.generation}.`,
+        });
+      }
     }
 
     const filledMoves = member.moves.filter((m): m is string => Boolean(m));

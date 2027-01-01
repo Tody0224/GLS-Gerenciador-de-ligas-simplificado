@@ -5,6 +5,7 @@ import {
   FriendlyRegulationLike,
 } from '../domain/friendlyBattleRules';
 import { CompetitiveTeam } from '../domain/models/team';
+import { StatTrainingSystem } from '../domain/models/regulation';
 import { useAuthStore } from './useAuthStore';
 
 export type { FriendlyBattleFormat, FriendlyRegulationLike };
@@ -14,6 +15,7 @@ export interface FriendlyBattleInvite {
   status: 'pending' | 'ready' | 'active' | 'completed' | 'declined' | 'cancelled';
   battleFormat: FriendlyBattleFormat;
   generation: number;
+  statSystem?: StatTrainingSystem;
   format: string;
   customRules: string[];
   regulation: FriendlyRegulationLike | null;
@@ -73,6 +75,7 @@ interface FriendlyBattlesState {
     battleFormat: FriendlyBattleFormat;
     generation?: number;
     customRules?: string[];
+    statSystem?: StatTrainingSystem;
     regulationSnapshot?: FriendlyRegulationLike | null;
     teamSnapshot: CompetitiveTeam;
   }) => Promise<ActionResult>;
@@ -99,12 +102,17 @@ function getAuthHeaders(): { token: string | null; headers: Record<string, strin
 
 export function formatFriendlyBattleLabel(
   battleFormat: FriendlyBattleFormat,
-  options?: { regulationName?: string | null; customRules?: string[] | null }
+  options?: {
+    regulationName?: string | null;
+    customRules?: string[] | null;
+    statSystem?: StatTrainingSystem | null;
+  }
 ): string {
   return formatFriendlyBattleSummaryLabel({
     battleFormat,
     regulationName: options?.regulationName ?? null,
     customRules: options?.customRules ?? null,
+    statSystem: options?.statSystem ?? null,
   });
 }
 
@@ -193,6 +201,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
     battleFormat,
     generation = 9,
     customRules,
+    statSystem,
     regulationSnapshot = null,
     teamSnapshot,
   }) => {
@@ -214,6 +223,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
           battleFormat,
           generation,
           customRules,
+          statSystem,
           regulationSnapshot,
           teamSnapshot,
         }),
@@ -242,6 +252,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
           formatLabel: formatFriendlyBattleLabel(data.invite.battleFormat, {
             regulationName: data.invite.regulationName,
             customRules: data.invite.customRules,
+            statSystem: data.invite.statSystem ?? data.invite.regulation?.statSystem ?? null,
           }),
           mode: 'player',
           initialScoreA: data.invite.scoreA ?? 0,
@@ -293,6 +304,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
           formatLabel: formatFriendlyBattleLabel(data.invite.battleFormat, {
             regulationName: data.invite.regulationName,
             customRules: data.invite.customRules,
+            statSystem: data.invite.statSystem ?? data.invite.regulation?.statSystem ?? null,
           }),
           mode: 'player',
           initialScoreA: data.invite.scoreA ?? 0,
@@ -344,6 +356,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
           formatLabel: formatFriendlyBattleLabel(data.invite.battleFormat, {
             regulationName: data.invite.regulationName,
             customRules: data.invite.customRules,
+            statSystem: data.invite.statSystem ?? data.invite.regulation?.statSystem ?? null,
           }),
           mode: 'player',
           initialScoreA: data.invite.scoreA ?? 0,
@@ -394,6 +407,7 @@ export const useFriendlyBattlesStore = create<FriendlyBattlesState>((set, get) =
           formatLabel: formatFriendlyBattleLabel(data.invite.battleFormat, {
             regulationName: data.invite.regulationName,
             customRules: data.invite.customRules,
+            statSystem: data.invite.statSystem ?? data.invite.regulation?.statSystem ?? null,
           }),
           mode: 'spectator',
           initialScoreA: data.invite.scoreA ?? 0,

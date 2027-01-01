@@ -498,6 +498,7 @@ export const AmigosPage: React.FC = () => {
                       {formatFriendlyBattleLabel(inv.battleFormat, {
                         regulationName: inv.regulationName,
                         customRules: inv.customRules,
+                        statSystem: inv.statSystem ?? inv.regulation?.statSystem ?? null,
                       })}{' '}
                       •{' '}
                       {inv.status === 'pending'
@@ -570,6 +571,7 @@ export const AmigosPage: React.FC = () => {
                       {formatFriendlyBattleLabel(battle.battleFormat, {
                         regulationName: battle.regulationName,
                         customRules: battle.customRules,
+                        statSystem: battle.statSystem ?? battle.regulation?.statSystem ?? null,
                       })}
                       {(battle.scoreA > 0 || battle.scoreB > 0) && (
                         <> • Placar {battle.scoreA}×{battle.scoreB}</>

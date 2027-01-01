@@ -80,6 +80,7 @@ export const useRegulationsStore = create<RegulationsState>()(
           generation: snapshot.generation,
           versionGroup: snapshot.versionGroup,
           battleFormat: snapshot.battleFormat,
+          ...(snapshot.statSystem ? { statSystem: snapshot.statSystem } : {}),
           ruleType: snapshot.ruleType,
           allowedPokemonIds: [...snapshot.allowedPokemonIds],
           bannedPokemonIds: [...snapshot.bannedPokemonIds],

@@ -523,7 +523,7 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
       'singles'
     );
     expect(starmieMegaSingles.nature).toBe('Jolly');
-    expect(starmieMegaSingles.evs).toContain('252 Atk');
+    expect(starmieMegaSingles.evs).toContain('32 Atk');
     expect(starmieMegaSingles.moves).toEqual(['Liquidation', 'Zen Headbutt', 'Flip Turn', 'Bulk Up']);
 
     const starmieMegaDoubles = getBuildForMember(
@@ -531,7 +531,7 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
       'doubles'
     );
     expect(starmieMegaDoubles.nature).toBe('Jolly');
-    expect(starmieMegaDoubles.evs).toContain('252 Atk');
+    expect(starmieMegaDoubles.evs).toContain('32 Atk');
     expect(starmieMegaDoubles.moves).toEqual(['Liquidation', 'Zen Headbutt', 'Protect', 'Aqua Jet']);
 
     // Retirar a Mega Pedra restaura o build da forma normal; customMoves/customNature explícitos são preservados
@@ -976,20 +976,17 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     ).toBe(true);
   });
 
-  it('EVs e Natureza refletem status reais com HP par em todos os níveis (50/54/100) e atualizam também Mega formas', async () => {
-    // 1. Garante HP par em TODOS os 10 kits de EV nos níveis 50, 54 (Augments) e 100
+  it('SP e Natureza refletem status reais Champions com HP par e atualizam também Mega formas', async () => {
+    // 1. Garante HP par em TODOS os 10 kits de SP no padrão Champions (Nv. 50, IV 31)
     const speciesList = ['Garchomp', 'Incineroar', 'Charizard', 'Dragapult', 'Umbreon'];
     for (const spName of speciesList) {
       const sp = Dex.species.get(spName);
-      for (const lv of [50, 54, 100]) {
-        for (const kit of Object.values(TOWER_EV_KITS)) {
-          const spread = ensureEvenHpSpread(spName, kit.evs, lv);
-          const hpMatch = spread.match(/(\d+)\s+HP/i);
-          const hpEv = hpMatch ? Number(hpMatch[1]) : 0;
-          const hpStat =
-            Math.floor(((2 * sp.baseStats.hp + 31 + Math.floor(hpEv / 4)) * lv) / 100) + lv + 10;
-          expect(hpStat % 2, `${spName} Nv.${lv} ${kit.id} (${spread}) -> HP ${hpStat}`).toBe(0);
-        }
+      for (const kit of Object.values(TOWER_EV_KITS)) {
+        const spread = ensureEvenHpSpread(spName, kit.evs, 50);
+        const hpMatch = spread.match(/(\d+)\s+HP/i);
+        const hpSp = hpMatch ? Number(hpMatch[1]) : 0;
+        const hpStat = sp.baseStats.hp + 75 + hpSp;
+        expect(hpStat % 2, `${spName} ${kit.id} (${spread}) -> HP ${hpStat}`).toBe(0);
       }
     }
 

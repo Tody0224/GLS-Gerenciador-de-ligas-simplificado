@@ -69,6 +69,12 @@ import { PokemonDetailModal } from '../../components/pokemon/PokemonDetailModal'
 import { TeamCoverageAndSynergyView } from './components/TeamCoverageAndSynergyView';
 import { DamageCalculatorView } from './components/DamageCalculatorView';
 import { exportTeamToPokePaste } from '../../domain/serializers/pokepasteSerializer';
+import {
+  CHAMPIONS_FIXED_IVS,
+  CHAMPIONS_FIXED_LEVEL,
+  resolveStatSystem,
+} from '../../domain/calculators/statCalculator';
+import { StatTrainingSystem } from '../../domain/models/regulation';
 import { PokemonStatSort, sortPokemonByStats } from '../../domain/calculators/pokemonStatSort';
 import { PokemonStatSortSelect } from '../../components/pokemon/PokemonStatSortSelect';
 import { usePokemonBaseStats } from '../../hooks/usePokemonBaseStats';
@@ -106,6 +112,8 @@ export const TeamBuilderPage: React.FC = () => {
     activeTeamId,
     createTeam,
     updateTeamMeta,
+    setTeamStatSystem,
+    changeTeamRegulation,
     duplicateTeam,
     deleteTeam,
     setActiveTeamId,
@@ -123,7 +131,7 @@ export const TeamBuilderPage: React.FC = () => {
   const [tournamentSubmitError, setTournamentSubmitError] = useState('');
   const [isImportPokePasteOpen, setIsImportPokePasteOpen] = useState(false);
   const [detailModalPokemonId, setDetailModalPokemonId] = useState<number | null>(null);
-  const [copiedPasteMode, setCopiedPasteMode] = useState<'full' | 'ots' | null>(null);
+  const [copiedPasteMode, setCopiedPasteMode] = useState<'full' | 'ev' | 'ots' | null>(null);
   const catalogSectionRef = useRef<HTMLDivElement | null>(null);
   const catalogSearchRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -189,6 +197,10 @@ export const TeamBuilderPage: React.FC = () => {
     userRegulations.find((r) => r.id === activeRegulationId) ??
     userRegulations[0] ??
     null;
+  const activeStatSystem: StatTrainingSystem = useMemo(
+    () => resolveStatSystem(activeTeam, currentRegulation),
+    [activeTeam, currentRegulation]
+  );
 
   const {
     data: allPokemon = [],
@@ -388,6 +400,7 @@ export const TeamBuilderPage: React.FC = () => {
           heldItem: member.heldItem,
           pokemonId: member.pokemonId,
           generation,
+          statSystem: activeStatSystem,
         });
         return {
           slotIndex,
@@ -398,7 +411,7 @@ export const TeamBuilderPage: React.FC = () => {
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
       .sort((a, b) => b.speedInfo.effectiveSpeed - a.speedInfo.effectiveSpeed);
-  }, [activeTeam, pokemonDetailsById, currentRegulation?.generation]);
+  }, [activeTeam, pokemonDetailsById, currentRegulation?.generation, activeStatSystem]);
 
   const isLoadingMoves = moveQueries.some((q) => q.isLoading);
 
@@ -712,6 +725,7 @@ export const TeamBuilderPage: React.FC = () => {
           isOpen={isImportPokePasteOpen}
           activeTeamName={null}
           regulation={currentRegulation}
+          targetStatSystem={activeStatSystem}
           onClose={() => setIsImportPokePasteOpen(false)}
           onImportReplaceCurrent={() => {}}
           onImportCreateNewTeam={(teamName, importedMembers) => {
@@ -819,9 +833,11 @@ export const TeamBuilderPage: React.FC = () => {
                 <select
                   value={currentRegulation?.id ?? ''}
                   disabled={Boolean(targetTournament)}
-                  onChange={(e) =>
-                    updateTeamMeta(activeTeam.id, { regulationId: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextReg = userRegulations.find((r) => r.id === e.target.value);
+                    if (!nextReg) return;
+                    changeTeamRegulation(activeTeam.id, nextReg, currentRegulation);
+                  }}
                   className="px-2.5 py-1.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-xs text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8] max-w-[210px]"
                 >
                   {userRegulations.map((reg) => (
@@ -831,6 +847,41 @@ export const TeamBuilderPage: React.FC = () => {
                   ))}
                 </select>
               )}
+
+              <div
+                className="inline-flex items-center rounded-sm bg-[#080A0E] border border-[#28313C] p-0.5"
+                role="group"
+                aria-label="Sistema de treinamento da equipe"
+              >
+                {(['ev', 'champions_sp'] as const).map((mode) => {
+                  const isActiveMode = activeStatSystem === mode;
+                  const label = mode === 'champions_sp' ? 'Champions SP' : 'EVs';
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={Boolean(targetTournament)}
+                      aria-pressed={isActiveMode}
+                      onClick={() => {
+                        if (isActiveMode) return;
+                        setTeamStatSystem(activeTeam.id, mode, currentRegulation);
+                      }}
+                      title={
+                        mode === 'champions_sp'
+                          ? 'Champions SP: 0–32 por atributo, máximo 66 SP, IVs fixos em 31 e Nv. 50'
+                          : 'EVs Clássicos: 0–252 por atributo, máximo 510 EVs e IVs livres'
+                      }
+                      className={`px-2 py-1 rounded-sm text-[11px] font-mono whitespace-nowrap transition-colors disabled:opacity-50 ${
+                        isActiveMode
+                          ? 'bg-[#38C8E8] text-[#080A0E] font-bold'
+                          : 'text-[#8793A1] hover:text-[#F0F2F5]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -876,15 +927,22 @@ export const TeamBuilderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={async () => {
-                  const paste = exportTeamToPokePaste(activeTeam, { includePrivateStats: true });
+                  const paste = exportTeamToPokePaste(activeTeam, {
+                    includePrivateStats: true,
+                    statSystem: activeStatSystem,
+                  });
                   if (!paste) return;
                   await navigator.clipboard.writeText(paste);
                   setCopiedPasteMode('full');
                   window.setTimeout(() => setCopiedPasteMode(null), 2200);
                 }}
                 disabled={activeTeam.members.every((m) => m === null)}
-                title="Copiar equipe completa no formato Pokémon Showdown"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-[#F0F2F5] transition-colors"
+                title={
+                  activeStatSystem === 'champions_sp'
+                    ? 'Copiar equipe no formato Champions SP (pronto para Showdown Champions)'
+                    : 'Copiar equipe completa no formato Pokémon Showdown'
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-[#F0F2F5] transition-colors whitespace-nowrap"
               >
                 {copiedPasteMode === 'full' ? (
                   <>
@@ -894,10 +952,42 @@ export const TeamBuilderPage: React.FC = () => {
                 ) : (
                   <>
                     <FileText className="w-3.5 h-3.5 text-[#38C8E8]" />
-                    <span>PokePaste</span>
+                    <span>{activeStatSystem === 'champions_sp' ? 'PokePaste (SP)' : 'PokePaste'}</span>
                   </>
                 )}
               </button>
+
+              {activeStatSystem === 'champions_sp' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const paste = exportTeamToPokePaste(activeTeam, {
+                      includePrivateStats: true,
+                      statSystem: 'champions_sp',
+                      exportFormat: 'ev',
+                    });
+                    if (!paste) return;
+                    await navigator.clipboard.writeText(paste);
+                    setCopiedPasteMode('ev');
+                    window.setTimeout(() => setCopiedPasteMode(null), 2200);
+                  }}
+                  disabled={activeTeam.members.every((m) => m === null)}
+                  title="Converter SP para EVs tradicionais (0–252, máx. 510) e copiar PokePaste"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-amber-400/70 border border-[#28313C] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-amber-200 transition-colors whitespace-nowrap"
+                >
+                  {copiedPasteMode === 'ev' ? (
+                    <>
+                      <ClipboardCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-300">EVs!</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Exportar EVs</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1071,6 +1161,7 @@ export const TeamBuilderPage: React.FC = () => {
                     slotIndex={selectedSlot}
                     member={selectedMember}
                     regulation={currentRegulation}
+                    statSystem={activeStatSystem}
                     onUpdate={(patch) => updateTeamSlotMember(activeTeam.id, selectedSlot, patch)}
                     onRemove={() => setTeamSlotMember(activeTeam.id, selectedSlot, null)}
                     onRequestReplacePokemon={() =>
@@ -1204,8 +1295,12 @@ export const TeamBuilderPage: React.FC = () => {
                     onAddToTeam={(detail) => {
                       const defaultAbility =
                         detail.abilities.find((a) => !a.isHidden) ?? detail.abilities[0];
-                      const maxIv =
-                        currentRegulation && currentRegulation.generation <= 2 ? 15 : 31;
+                      const isChampionsMode = activeStatSystem === 'champions_sp';
+                      const maxIv = isChampionsMode
+                        ? 31
+                        : currentRegulation && currentRegulation.generation <= 2
+                        ? 15
+                        : 31;
 
                       const destinationSlot = selectedSlot;
 
@@ -1213,7 +1308,7 @@ export const TeamBuilderPage: React.FC = () => {
                         slot: destinationSlot + 1,
                         pokemonId: detail.id,
                         speciesName: detail.name,
-                        level: 50,
+                        level: isChampionsMode ? CHAMPIONS_FIXED_LEVEL : 50,
                         heldItem: getRequiredMegaStoneForSpecies(detail.name),
                         ability: defaultAbility?.name ?? '',
                         isHiddenAbility: Boolean(defaultAbility?.isHidden),
@@ -1226,14 +1321,16 @@ export const TeamBuilderPage: React.FC = () => {
                           specialDefense: 0,
                           speed: 0,
                         },
-                        ivs: {
-                          hp: maxIv,
-                          attack: maxIv,
-                          defense: maxIv,
-                          specialAttack: maxIv,
-                          specialDefense: maxIv,
-                          speed: maxIv,
-                        },
+                        ivs: isChampionsMode
+                          ? { ...CHAMPIONS_FIXED_IVS }
+                          : {
+                              hp: maxIv,
+                              attack: maxIv,
+                              defense: maxIv,
+                              specialAttack: maxIv,
+                              specialDefense: maxIv,
+                              speed: maxIv,
+                            },
                         moves: [null, null, null, null],
                       });
                       setSelectedSlot(nextSelectedSlot(activeTeam.members, destinationSlot));
@@ -1265,6 +1362,7 @@ export const TeamBuilderPage: React.FC = () => {
         isOpen={isImportPokePasteOpen}
         activeTeamName={activeTeam.name}
         regulation={currentRegulation}
+        targetStatSystem={activeStatSystem}
         onClose={() => setIsImportPokePasteOpen(false)}
         onImportReplaceCurrent={(importedMembers) => {
           replaceTeamMembers(activeTeam.id, importedMembers);
@@ -1276,7 +1374,7 @@ export const TeamBuilderPage: React.FC = () => {
             currentRegulation?.id ??
             userRegulations[0]?.id ??
             activeTeam.regulationId;
-          const createdTeam = createTeam(teamName, baseRegId);
+          const createdTeam = createTeam(teamName, baseRegId, activeTeam.statSystem);
           replaceTeamMembers(createdTeam.id, importedMembers);
           setSelectedSlot(0);
         }}

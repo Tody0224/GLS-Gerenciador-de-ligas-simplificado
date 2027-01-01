@@ -26,6 +26,7 @@ import {
   PvERoguelikeMemberPreview,
   PvERoguelikeRun,
   PvEShopDivision,
+  PvEStatMap,
   PvETowerRewardStep,
 } from '../../../domain/models/pve';
 import {
@@ -56,6 +57,7 @@ import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerRunHeader } from './TowerRunHeader';
 import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
 import { TowerHubTabId, TowerTabDefinition, TowerTabRail } from './TowerTabRail';
+import { TowerTeamDrawer } from './TowerTeamDrawer';
 import { TowerVisualItemManager } from './TowerVisualItemManager';
 
 interface TowerRewardHubProps {
@@ -99,6 +101,10 @@ interface TowerRewardHubProps {
     partyIndex: number,
     evKitId: PvEEvKitId
   ) => Promise<{ ok: boolean; error?: string }>;
+  onChangeSp?: (
+    partyIndex: number,
+    spMap: PvEStatMap
+  ) => Promise<{ ok: boolean; error?: string }>;
   onChangeNature?: (
     partyIndex: number,
     nature: string
@@ -115,6 +121,11 @@ interface TowerRewardHubProps {
   onManageInventory?: (
     params: ManageTowerInventoryParams
   ) => Promise<{ ok: boolean; error?: string; coinsEarned?: number; soldItem?: string }>;
+  selectedPartyIndex?: number;
+  onSelectPartyIndex?: (partyIndex: number) => void;
+  isTeamDrawerOpen?: boolean;
+  onToggleTeamDrawer?: () => void;
+  onOpenTeamDrawer?: () => void;
 }
 
 const SpriteBox: React.FC<{
@@ -352,10 +363,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
+  onChangeSp,
   onChangeNature,
   onReorderParty,
   onReorderMoves,
   onManageInventory,
+  selectedPartyIndex,
+  onSelectPartyIndex,
+  isTeamDrawerOpen = false,
+  onToggleTeamDrawer,
+  onOpenTeamDrawer,
 }) => {
   const [activeTab, setActiveTab] = useState<TowerHubTabId>('time');
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
@@ -376,6 +393,19 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const effectiveShopPartyIndex =
+    typeof selectedPartyIndex === 'number' ? selectedPartyIndex : shopPartyIndex;
+
+  const selectPartyMember = (idx: number) => {
+    setShopPartyIndex(idx);
+    onSelectPartyIndex?.(idx);
+    setShopTargetBag(false);
+    setSelectedShopItem('');
+    setSelectedNewMove('');
+    setSelectedNewAbility('');
+    setSelectedMoveSlot(0);
+  };
+
   useEffect(() => {
     setActiveTab('time');
     setPendingSwapChoiceId(null);
@@ -395,11 +425,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     setError(null);
   }, [run.runId, run.currentFloor]);
 
-  const activeSpecies = run.party[shopPartyIndex]?.species || '';
+  const activeSpecies = run.party[effectiveShopPartyIndex]?.species || '';
   useEffect(() => {
     setSelectedShopItem('');
     setSelectedNewMove('');
     setSelectedNewAbility('');
+    setSelectedMoveSlot(0);
     setDragShopMoveSlot(null);
     setDragOverShopMoveSlot(null);
   }, [activeSpecies]);
@@ -436,7 +467,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const shop = run.shop;
   const safeShopPartyIdx = Math.max(
     0,
-    Math.min(Math.max(0, run.party.length - 1), shopPartyIndex)
+    Math.min(Math.max(0, run.party.length - 1), effectiveShopPartyIndex)
   );
   const shopMember = run.party[safeShopPartyIdx] || null;
   const shopMoveOptions = shop?.moveOptionsByPartyIndex?.[safeShopPartyIdx] || [];
@@ -614,7 +645,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     },
     {
       id: 'evs',
-      label: 'EVs',
+      label: 'SP',
       subtitle: 'IVs 31 · Natureza',
       status: 'info',
     },
@@ -804,64 +835,52 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     }
   };
 
-  const renderMemberSelector = (stepLabel: string) => (
-    <div className="space-y-2">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8793A1]">
-        {stepLabel}
+  const renderMemberSelector = (stepLabel: string) => {
+    if (!shopMember) return null;
+    return (
+      <div className="rounded border border-[#222B36] bg-[#0B0E14] px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <SpriteBox
+            dexNum={shopMember.dexNum}
+            species={shopMember.species}
+            spriteId={shopMember.spriteId}
+            size="sm"
+          />
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#6E7C8C]">
+              {stepLabel}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#F0F2F5]">
+              <span className="truncate">{shopMember.species}</span>
+              <span className="text-[11px] font-mono font-normal text-[#8793A1] truncate">
+                · {shopMember.ability || '—'} · {shopMember.item || 'Sem item'}
+              </span>
+            </div>
+          </div>
+        </div>
+        {onOpenTeamDrawer && (
+          <button
+            type="button"
+            onClick={onOpenTeamDrawer}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-semibold border border-[#38C8E8]/45 bg-[#121822] text-[#38C8E8] hover:border-[#38C8E8] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Trocar na gaveta</span>
+          </button>
+        )}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-1.5 sm:gap-2">
-        {run.party.map((mon, idx) => {
-          const isSelected = idx === safeShopPartyIdx;
-          return (
-            <button
-              key={`${mon.lineId}-tab-${idx}`}
-              type="button"
-              onClick={() => {
-                setShopPartyIndex(idx);
-                setSelectedShopItem('');
-                setSelectedNewMove('');
-                setSelectedNewAbility('');
-                setSelectedMoveSlot(0);
-              }}
-              className={`rounded border px-2 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer ${
-                isSelected
-                  ? 'border-[#38C8E8]/80 bg-[#13202E]'
-                  : 'border-[#222B36] bg-[#0B0E14] hover:border-[#3E4C5E]'
-              }`}
-            >
-              <SpriteBox
-                dexNum={mon.dexNum}
-                species={mon.species}
-                spriteId={mon.spriteId}
-                size="sm"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold text-[#F0F2F5] truncate">
-                  {mon.species}
-                </div>
-                <div className="flex items-center gap-1 text-[10px] font-mono text-[#8793A1] min-w-0">
-                  {mon.item && (
-                    <ItemSprite
-                      name={mon.item}
-                      className="w-3.5 h-3.5 object-contain shrink-0"
-                      loading="lazy"
-                    />
-                  )}
-                  <span className="truncate">{mon.item || 'Sem item'}</span>
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+    );
+  };
 
   const progressPercent = Math.round((run.floorsCleared / run.totalFloors) * 100);
   const remainingFloors = Math.max(0, run.totalFloors - run.floorsCleared);
 
   return (
-    <div className="flex flex-col">
+    <div
+      className={`flex flex-col transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        isTeamDrawerOpen && run.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+      }`}
+    >
       {/* Header unificado entre batalhas */}
       <TowerRunHeader
         attachedBottom
@@ -1214,7 +1233,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   headerSubtitle={
                     isPartyFull && selectedChoice
                       ? `Selecione qual Pokémon sai para entrar ${selectedChoice.preview.species}.`
-                      : 'Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste EVs e Natureza na aba EVs.'
+                      : 'Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste SP e Natureza na aba SP.'
                   }
                   enablePartyReorder={Boolean(onReorderParty)}
                   enableMoveReorder={Boolean(onReorderMoves)}
@@ -2017,9 +2036,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   isItemShopBlocked
                     ? undefined
                     : (idx) => {
-                        setShopTargetBag(false);
-                        setShopPartyIndex(idx);
-                        setSelectedShopItem('');
+                        selectPartyMember(idx);
                       }
                 }
                 onSelectShopBackpack={
@@ -2230,23 +2247,28 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: EVs & NATUREZA (GRATUITO) ================= */}
+          {/* ================= ABA: SP & NATUREZA (GRATUITO) ================= */}
           {activeTab === 'evs' && (
             <div className="space-y-4">
-              <div className="rounded border border-[#242E3B] bg-[#0B0E14] px-3.5 py-2.5 flex items-start gap-2.5">
-                <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
-                <div>
-                  <h2 className="text-sm font-bold text-[#F0F2F5]">Alteração de EVs &amp; Natureza</h2>
-                  <p className="text-xs text-[#8793A1]">
-                    Ajuste gratuitamente o kit de EVs e a natureza de qualquer Pokémon da equipe a qualquer momento. Todos os IVs permanecem maximizados (31 em tudo).
-                  </p>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                  <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <h2>SP &amp; Natureza</h2>
                 </div>
+                <p className="text-xs text-[#8793A1]">
+                  Troque SP e natureza de graça. IVs sempre 31.
+                </p>
               </div>
               <TowerEvKitManager
                 party={run.party}
                 format={run.format}
                 mutatingRun={mutatingRun}
+                selectedPartyIndex={safeShopPartyIdx}
+                onSelectPartyIndex={selectPartyMember}
+                hideInlinePartySelector
+                onOpenTeamDrawer={onOpenTeamDrawer}
                 onChangeEvKit={onChangeEvKit}
+                onChangeSp={onChangeSp}
                 onChangeNature={onChangeNature}
               />
             </div>
@@ -2366,6 +2388,17 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {run.party.length > 0 && onToggleTeamDrawer && (
+        <TowerTeamDrawer
+          party={run.party}
+          selectedPartyIndex={safeShopPartyIdx}
+          onSelectPartyIndex={selectPartyMember}
+          activeTab={activeTab}
+          isOpen={isTeamDrawerOpen}
+          onToggleOpen={onToggleTeamDrawer}
+          onOpenFullTeamTab={() => setActiveTab('time')}
+        />
       )}
     </div>
   );

@@ -446,5 +446,62 @@ describe('calculateBattleDamage', () => {
 
     expect(passhoRes.maxDamage).toBeLessThan(noBerryRes.maxDamage);
   });
+
+  it('calculates identical damage in Champions SP (32 SP = 252 EV, 2 SP = 12 EV, fixed 31 IV / Lv.50)', () => {
+    const move = {
+      id: 710,
+      name: 'liquidation',
+      type: 'water' as const,
+      damageClass: 'physical' as const,
+      power: 85,
+      accuracy: 100,
+      pp: 10,
+      priority: 0,
+      description: 'Water move.',
+    };
+
+    const evRes = calculateBattleDamage({
+      attacker: {
+        ...URSHIFU_RAPID,
+        heldItem: null,
+        level: 50,
+        evs: { hp: 4, attack: 252, defense: 0, specialAttack: 0, specialDefense: 0, speed: 252 },
+        ivs: { hp: 31, attack: 31, defense: 31, specialAttack: 31, specialDefense: 31, speed: 31 },
+      },
+      defender: {
+        ...INCINEROAR_BULKY,
+        heldItem: null,
+        level: 50,
+        evs: { hp: 252, attack: 0, defense: 12, specialAttack: 0, specialDefense: 244, speed: 0 },
+        ivs: { hp: 31, attack: 31, defense: 31, specialAttack: 31, specialDefense: 31, speed: 31 },
+      },
+      move,
+      field: BASE_FIELD,
+    });
+
+    const spRes = calculateBattleDamage({
+      attacker: {
+        ...URSHIFU_RAPID,
+        heldItem: null,
+        level: 100, // forced to 50 in Champions SP
+        statSystem: 'champions_sp',
+        evs: { hp: 1, attack: 32, defense: 0, specialAttack: 0, specialDefense: 0, speed: 32 },
+        ivs: { hp: 0, attack: 0, defense: 0, specialAttack: 0, specialDefense: 0, speed: 0 },
+      },
+      defender: {
+        ...INCINEROAR_BULKY,
+        heldItem: null,
+        level: 100,
+        statSystem: 'champions_sp',
+        evs: { hp: 32, attack: 0, defense: 2, specialAttack: 0, specialDefense: 31, speed: 0 },
+        ivs: { hp: 0, attack: 0, defense: 0, specialAttack: 0, specialDefense: 0, speed: 0 },
+      },
+      move,
+      field: BASE_FIELD,
+    });
+
+    expect(spRes.rolls).toEqual(evRes.rolls);
+    expect(spRes.defenderMaxHp).toBe(evRes.defenderMaxHp);
+  });
 });
 

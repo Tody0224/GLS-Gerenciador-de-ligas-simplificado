@@ -409,4 +409,58 @@ describe('ShowdownBridge friendly battle rules and regulations', () => {
     expect(summary2.scoreA).toBe(1);
     expect(summary2.scoreB).toBe(1);
   });
+
+  it('supports Champions SP battles with gen9championsdoublescustomgame and enforces 32/66 SP caps', () => {
+    const bridge = new ShowdownBridge({
+      updateTournamentAtomically: async () => ({ ok: true }),
+    });
+
+    const championsTeam = {
+      ...makeValidDoublesTeam(),
+      statSystem: 'champions_sp',
+      members: makeValidDoublesTeam().members.map((m) => ({
+        ...m,
+        evs: { hp: 2, attack: 32, defense: 0, specialAttack: 0, specialDefense: 0, speed: 32 },
+        ivs: { hp: 31, attack: 31, defense: 31, specialAttack: 31, specialDefense: 31, speed: 31 },
+      })),
+    };
+
+    const session = bridge.createFriendlyBattle({
+      challenger: { id: 'u1', username: 'Ash' },
+      target: { id: 'u2', username: 'Gary' },
+      battleFormat: 'doubles',
+      statSystem: 'champions_sp',
+      teamSnapshot: championsTeam,
+    });
+
+    expect(session.statSystem).toBe('champions_sp');
+    expect(session.format).toMatch(/^gen9championsdoublescustomgame@@@/);
+
+    // Traditional EV team auto-converts cleanly when accepting a Champions SP battle
+    const accepted = bridge.acceptFriendlyBattle({
+      inviteId: session.id,
+      userId: 'u2',
+      teamSnapshot: makeValidDoublesTeam(),
+    });
+    expect(accepted.status).toBe('ready');
+
+    // Rejects >66 total SP or >32 single-stat SP
+    const illegalSpTeam = {
+      ...championsTeam,
+      members: championsTeam.members.map((m, idx) =>
+        idx === 0
+          ? { ...m, evs: { hp: 10, attack: 33, defense: 0, specialAttack: 0, specialDefense: 0, speed: 32 } }
+          : m
+      ),
+    };
+    expect(() =>
+      bridge.createFriendlyBattle({
+        challenger: { id: 'u1', username: 'Ash' },
+        target: { id: 'u2', username: 'Gary' },
+        battleFormat: 'doubles',
+        statSystem: 'champions_sp',
+        teamSnapshot: illegalSpTeam,
+      })
+    ).toThrow(/32 SP|66 SP/i);
+  });
 });

@@ -1,9 +1,10 @@
 import { StatKey } from '../models/pokemon';
-import { getNatureMultiplier } from './statCalculator';
+import { StatTrainingSystem } from '../models/regulation';
+import { getNatureMultiplier, MAX_SINGLE_STAT_SP } from './statCalculator';
 import {
   calculateEffectiveBattleSpeed,
   calculateOpponentBenchmarkSpeed,
-  OPPONENT_SPEED_BENCHMARKS,
+  getOpponentSpeedBenchmarks,
   OpponentSpeedBenchmark,
 } from './speedTier';
 
@@ -124,31 +125,44 @@ export interface StatBenchmarkMeta {
   description: string;
 }
 
-export function getBenchmarksForStat(stat: StatKey): StatBenchmarkMeta[] {
+export function getBenchmarksForStat(
+  stat: StatKey,
+  statSystem: StatTrainingSystem = 'ev'
+): StatBenchmarkMeta[] {
+  const isChampions = statSystem === 'champions_sp';
+  const maxLabel = isChampions ? '32 SP' : '252 EV';
+  const maxShort = isChampions ? '32' : '252';
+  const zeroLabel = isChampions ? '0 SP' : '0 EV';
+
   if (stat === 'speed') {
-    return OPPONENT_SPEED_BENCHMARKS;
+    return getOpponentSpeedBenchmarks(statSystem);
   }
   if (stat === 'hp') {
-    return [
+    const baseHpBenchmarks: StatBenchmarkMeta[] = [
       {
         id: 'max-neutral',
-        label: 'HP máximo (252 EV, 31 IV)',
-        shortLabel: '252 HP',
+        label: `HP máximo (${maxLabel}, 31 IV)`,
+        shortLabel: `${maxShort}${isChampions ? ' SP' : ''} HP`,
         description: 'Investimento máximo em HP (defensivos e volumosos)',
       },
       {
         id: 'uninvested-neutral',
-        label: 'Sem investimento (0 EV, 31 IV)',
-        shortLabel: '0 EV HP',
-        description: 'Atacantes sem investimento de EVs em HP',
+        label: `Sem investimento (${zeroLabel}, 31 IV)`,
+        shortLabel: `${zeroLabel} HP`,
+        description: isChampions
+          ? 'Atacantes sem SP aplicados em HP (IVs fixos em 31)'
+          : 'Atacantes sem investimento de EVs em HP',
       },
-      {
+    ];
+    if (!isChampions) {
+      baseHpBenchmarks.push({
         id: 'min-zero',
         label: 'Mínimo (0 EV, 0 IV)',
         shortLabel: '0 IV HP',
         description: 'Valor mínimo de HP (0 EV / 0 IV)',
-      },
-    ];
+      });
+    }
+    return baseHpBenchmarks;
   }
 
   const meta = STAT_COMPARISON_META[stat];
@@ -157,23 +171,23 @@ export function getBenchmarksForStat(stat: StatKey): StatBenchmarkMeta[] {
     { label: string; short: string; desc: string }
   > = {
     attack: {
-      label: 'Choice Band (+natureza, 252 EV + 1,5x)',
-      short: '252+ Band',
+      label: `Choice Band (+natureza, ${maxLabel} + 1,5x)`,
+      short: `${maxShort}+ Band`,
       desc: 'Atacantes físicos com Choice Band ou +1 estágio (1,5x)',
     },
     defense: {
-      label: 'Eviolite / Neve (+natureza, 252 EV + 1,5x)',
-      short: '252+ 1,5x',
+      label: `Eviolite / Neve (+natureza, ${maxLabel} + 1,5x)`,
+      short: `${maxShort}+ 1,5x`,
       desc: 'Defensores físicos com Eviolite, Neve (Ice) ou +1 Def (1,5x)',
     },
     specialAttack: {
-      label: 'Choice Specs (+natureza, 252 EV + 1,5x)',
-      short: '252+ Specs',
+      label: `Choice Specs (+natureza, ${maxLabel} + 1,5x)`,
+      short: `${maxShort}+ Specs`,
       desc: 'Atacantes especiais com Choice Specs ou +1 estágio (1,5x)',
     },
     specialDefense: {
-      label: 'Assault Vest / Areia (+natureza, 252 EV + 1,5x)',
-      short: '252+ Vest',
+      label: `Assault Vest / Areia (+natureza, ${maxLabel} + 1,5x)`,
+      short: `${maxShort}+ Vest`,
       desc: 'Defensores especiais com Assault Vest, Eviolite ou Sandstorm (1,5x)',
     },
   };
@@ -182,8 +196,8 @@ export function getBenchmarksForStat(stat: StatKey): StatBenchmarkMeta[] {
   return [
     {
       id: 'max-positive',
-      label: `${meta.label} máximo (+natureza, 252 EV, 31 IV)`,
-      shortLabel: `252+ ${meta.shortLabel}`,
+      label: `${meta.label} máximo (+natureza, ${maxLabel}, 31 IV)`,
+      shortLabel: `${maxShort}+ ${meta.shortLabel}`,
       description: `Investimento máximo com natureza favorável em ${meta.label}`,
     },
     {
@@ -194,20 +208,22 @@ export function getBenchmarksForStat(stat: StatKey): StatBenchmarkMeta[] {
     },
     {
       id: 'max-neutral',
-      label: `Máximo neutro (natureza neutra, 252 EV, 31 IV)`,
-      shortLabel: `252 Neutro`,
-      description: `252 EVs em ${meta.label} com natureza neutra`,
+      label: `Máximo neutro (natureza neutra, ${maxLabel}, 31 IV)`,
+      shortLabel: `${maxShort}${isChampions ? ' SP' : ''} Neutro`,
+      description: `${maxLabel} em ${meta.label} com natureza neutra`,
     },
     {
       id: 'uninvested-neutral',
-      label: 'Sem investimento (natureza neutra, 0 EV, 31 IV)',
-      shortLabel: '0 EV Neutro',
-      description: `Pokémon sem EVs aplicados em ${meta.label}`,
+      label: `Sem investimento (natureza neutra, ${zeroLabel}, 31 IV)`,
+      shortLabel: `${zeroLabel} Neutro`,
+      description: `Pokémon sem ${isChampions ? 'SP' : 'EVs'} aplicados em ${meta.label}`,
     },
     {
       id: 'min-negative',
-      label: `Mínimo (-natureza, 0 EV, 0 IV)`,
-      shortLabel: `0- ${meta.shortLabel}`,
+      label: isChampions
+        ? `Mínimo (-natureza, 0 SP, 31 IV fixo)`
+        : `Mínimo (-natureza, 0 EV, 0 IV)`,
+      shortLabel: isChampions ? `0- ${meta.shortLabel} (31 IV)` : `0- ${meta.shortLabel}`,
       description:
         stat === 'attack'
           ? 'Ataque mínimo possível (reduz dano de Foul Play / confusão)'
@@ -317,7 +333,27 @@ function calcModernStat(
     return Math.floor(((2 * base + iv + Math.floor(ev / 4)) * safeLevel) / 100) + safeLevel + 10;
   }
   const raw = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * safeLevel) / 100) + 5;
-  return Math.floor(raw * natureMult);
+  if (natureMult > 1) return Math.floor((raw * 11) / 10);
+  if (natureMult < 1) return Math.floor((raw * 9) / 10);
+  return raw;
+}
+
+function calcChampionsStat(
+  stat: StatKey,
+  base: number,
+  sp: number,
+  natureMult: number,
+  pokemonId?: number
+): number {
+  const safeSp = Math.max(0, Math.min(MAX_SINGLE_STAT_SP, Math.floor(Number(sp) || 0)));
+  if (stat === 'hp') {
+    if (pokemonId === 292) return 1;
+    return base + 75 + safeSp;
+  }
+  const raw = base + 20 + safeSp;
+  if (natureMult > 1) return Math.floor((raw * 11) / 10);
+  if (natureMult < 1) return Math.floor((raw * 9) / 10);
+  return raw;
 }
 
 export interface EffectiveBattleStatResult {
@@ -337,6 +373,7 @@ export function calculateEffectiveBattleStat(params: {
   ability?: string | null;
   pokemonId?: number;
   generation?: number;
+  statSystem?: StatTrainingSystem;
 }): EffectiveBattleStatResult {
   const {
     stat,
@@ -349,6 +386,7 @@ export function calculateEffectiveBattleStat(params: {
     ability,
     pokemonId,
     generation = 9,
+    statSystem = 'ev',
   } = params;
 
   if (stat === 'speed') {
@@ -361,6 +399,7 @@ export function calculateEffectiveBattleStat(params: {
       heldItem,
       pokemonId,
       generation,
+      statSystem,
     });
     return {
       rawStat: res.rawSpeed,
@@ -371,7 +410,10 @@ export function calculateEffectiveBattleStat(params: {
 
   const safeLevel = Math.max(1, Math.min(100, level));
   let rawStat: number;
-  if (generation <= 2) {
+  if (statSystem === 'champions_sp') {
+    const natureMult = stat === 'hp' ? 1 : getNatureMultiplier(nature, stat);
+    rawStat = calcChampionsStat(stat, baseStat, ev, natureMult, pokemonId);
+  } else if (generation <= 2) {
     const evTerm = Math.floor(Math.ceil(Math.sqrt(ev * 256)) / 4);
     rawStat =
       stat === 'hp'
@@ -453,7 +495,8 @@ export function calculateOpponentBenchmarkStat(
   baseStat: number,
   level: number,
   benchmark: StatBenchmarkId,
-  pokemonId?: number
+  pokemonId?: number,
+  statSystem: StatTrainingSystem = 'ev'
 ): number {
   if (stat === 'speed') {
     const safeSpeedBench: OpponentSpeedBenchmark =
@@ -464,7 +507,39 @@ export function calculateOpponentBenchmarkStat(
       benchmark === 'min-trick-room'
         ? benchmark
         : 'max-positive';
-    return calculateOpponentBenchmarkSpeed(baseStat, level, safeSpeedBench);
+    return calculateOpponentBenchmarkSpeed(baseStat, level, safeSpeedBench, statSystem);
+  }
+
+  if (statSystem === 'champions_sp') {
+    if (stat === 'hp') {
+      if (
+        benchmark === 'uninvested-neutral' ||
+        benchmark === 'min-zero' ||
+        benchmark === 'min-negative' ||
+        benchmark === 'min-trick-room'
+      ) {
+        return calcChampionsStat('hp', baseStat, 0, 1, pokemonId);
+      }
+      return calcChampionsStat('hp', baseStat, MAX_SINGLE_STAT_SP, 1, pokemonId);
+    }
+
+    switch (benchmark) {
+      case 'max-positive':
+        return calcChampionsStat(stat, baseStat, MAX_SINGLE_STAT_SP, 1.1, pokemonId);
+      case 'item-boosted':
+      case 'scarf-positive':
+        return Math.floor(
+          calcChampionsStat(stat, baseStat, MAX_SINGLE_STAT_SP, 1.1, pokemonId) * 1.5
+        );
+      case 'max-neutral':
+        return calcChampionsStat(stat, baseStat, MAX_SINGLE_STAT_SP, 1.0, pokemonId);
+      case 'uninvested-neutral':
+        return calcChampionsStat(stat, baseStat, 0, 1.0, pokemonId);
+      case 'min-negative':
+      case 'min-trick-room':
+      case 'min-zero':
+        return calcChampionsStat(stat, baseStat, 0, 0.9, pokemonId);
+    }
   }
 
   const safeLevel = Math.max(1, Math.min(100, level));

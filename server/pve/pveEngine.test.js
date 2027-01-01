@@ -1492,6 +1492,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     prof.towerRun.highestFloorCleared = 4;
     prof.towerRun.pendingChoices = [];
     prof.towerRun.pendingBranchEvolutions = [];
+    prof.towerRun.coins = 0;
     prof.towerRun.activeAugments = [{ id: 'vitrine-expandida', floor: 1 }];
     await storage.savePvEProfile(prof);
 
@@ -2529,11 +2530,10 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(singles.evs).toMatch(/\d+\s+(HP|Atk|Def|SpA|SpD|Spe)/);
     expect(singles.evsMap).toBeDefined();
     expect(singles.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
-    expect(singles.statsLevel).toBe(100);
+    expect(singles.statsLevel).toBe(50);
     expect(doubles.statsLevel).toBe(50);
     expect(aug.statsLevel).toBe(54);
-    expect(singles.stats.hp).toBeGreaterThan(doubles.stats.hp);
-    expect(aug.stats.hp).toBeGreaterThan(doubles.stats.hp);
+    expect(singles.stats.hp).toBe(doubles.stats.hp);
     expect(singles.bst).toBe(600);
     expect(singles.movesMeta).toHaveLength(singles.moves.length);
     for (const mm of singles.movesMeta) {
@@ -3845,17 +3845,43 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     expect(updatedMon.evKitId).toBe('defensive_special');
     expect(updatedMon.evKitLabel).toBe('Defensivo Especial');
     expect(updatedMon.stats.hp % 2).toBe(0);
-    expect(updatedMon.evsMap.spd).toBe(252);
-    expect(updatedMon.evsMap.hp).toBeGreaterThanOrEqual(244);
-    expect(updatedMon.evsMap.hp + updatedMon.evsMap.def + updatedMon.evsMap.spd).toBe(508);
+    expect(updatedMon.evsMap.spd).toBe(32);
+    expect(updatedMon.evsMap.hp).toBeGreaterThanOrEqual(30);
+    expect(updatedMon.evsMap.hp + updatedMon.evsMap.def + updatedMon.evsMap.spd).toBe(66);
     expect(updatedMon.ivsMap).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
 
-    // Paste gerado também usa os novos EVs (com HP par) e não contém IVs abaixo de 31
+    // Paste gerado também usa os novos SP (com HP par) e não contém IVs abaixo de 31
     const rawParty = profiles.get('u-ev').towerRun.party;
     expect(rawParty[0].customEvKit).toBe('defensive_special');
     const paste = buildRoguelikePartyPokePaste(rawParty, 'doubles');
     expect(paste).toContain(`EVs: ${updatedMon.evs}`);
     expect(paste).not.toContain('IVs:');
+
+    // Distribuição manual de SP (0-32 por atributo, teto 66 SP) também persiste e é clampada
+    const customSpRes = await manager.changeTowerMemberSp({
+      userId: 'u-ev',
+      partyIndex: 0,
+      spMap: { hp: 20, atk: 32, def: 0, spa: 0, spd: 0, spe: 20 },
+    });
+    expect(customSpRes.ok).toBe(true);
+    const customSpMon = customSpRes.towerRun.party[0];
+    expect(customSpMon.evKitLabel).toBe('Personalizado');
+    expect(
+      customSpMon.evsMap.hp +
+        customSpMon.evsMap.atk +
+        customSpMon.evsMap.def +
+        customSpMon.evsMap.spa +
+        customSpMon.evsMap.spd +
+        customSpMon.evsMap.spe
+    ).toBe(66);
+    expect(customSpMon.evsMap.atk).toBe(32);
+
+    // Restaura o kit defensive_special antes de testar preservação na evolução
+    await manager.changeTowerMemberEvKit({
+      userId: 'u-ev',
+      partyIndex: 0,
+      evKitId: 'defensive_special',
+    });
 
     // Evolução preserva o customEvKit selecionado tanto na prévia quanto ao confirmar (Garchomp 600 BST libera no Andar 8)
     const evoResult = advancePartyEvolutions({
@@ -5130,7 +5156,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       'singles'
     );
     expect(meganiumSingles.nature).toBe('Modest');
-    expect(meganiumSingles.evs).toContain('252 SpA');
+    expect(meganiumSingles.evs).toContain('32 SpA');
     expect(meganiumSingles.moves).toContain('Dazzling Gleam');
     expect(meganiumSingles.moves).toContain('Weather Ball');
     expect(meganiumSingles.moves).toContain('Solar Beam');
@@ -5179,13 +5205,13 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
 
     // Starmie normal é especial, mas Starmie-Mega (Huge Power) é físico em Singles e Doubles
     const starmieBase = getBuildForMember({ lineId: 'staryu', stageIndex: 1 }, 'doubles');
-    expect(starmieBase.evs).toContain('252 SpA');
+    expect(starmieBase.evs).toContain('32 SpA');
     const starmieMegaDoubles = getBuildForMember(
       { lineId: 'staryu', stageIndex: 1, customItem: 'Starminite' },
       'doubles'
     );
     expect(starmieMegaDoubles.nature).toBe('Jolly');
-    expect(starmieMegaDoubles.evs).toContain('252 Atk');
+    expect(starmieMegaDoubles.evs).toContain('32 Atk');
     expect(starmieMegaDoubles.moves).toContain('Liquidation');
     expect(starmieMegaDoubles.moves).toContain('Zen Headbutt');
     expect(starmieMegaDoubles.moves).toContain('Protect');
@@ -5195,7 +5221,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
       'singles'
     );
     expect(starmieMegaSingles.nature).toBe('Jolly');
-    expect(starmieMegaSingles.evs).toContain('252 Atk');
+    expect(starmieMegaSingles.evs).toContain('32 Atk');
     expect(starmieMegaSingles.moves).toContain('Liquidation');
     expect(starmieMegaSingles.moves).toContain('Zen Headbutt');
 

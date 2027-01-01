@@ -1,14 +1,19 @@
 import React, { useMemo } from 'react';
-import { Check, Copy, Sparkles, Upload } from 'lucide-react';
+import { Check, Copy, Lock, Sparkles, Upload } from 'lucide-react';
 import { BaseStats, PokemonDetail, StatKey } from '../../../domain/models/pokemon';
+import { StatTrainingSystem } from '../../../domain/models/regulation';
 import { POKEMON_TYPES, getPokemonTypeLabel } from '../../../domain/constants/types';
 import { COMPETITIVE_ITEM_SLUGS } from '../../../domain/constants/competitiveItems';
 import {
   calculateFinalStats,
+  CHAMPIONS_FIXED_IV,
+  CHAMPIONS_FIXED_IVS,
+  CHAMPIONS_FIXED_LEVEL,
+  convertChampionsSpSpreadToEv,
+  convertEvSpreadToChampionsSp,
   getNatureMultiplier,
+  getStatSystemLimits,
   getTotalEvs,
-  MAX_SINGLE_STAT_EV,
-  MAX_TOTAL_EVS,
 } from '../../../domain/calculators/statCalculator';
 import {
   NonVolatileStatus,
@@ -27,6 +32,7 @@ export interface CombatantCalcState {
   heldItem: string;
   evs: BaseStats;
   ivs: BaseStats;
+  statSystem?: StatTrainingSystem;
   statStages: Record<Exclude<StatKey, 'hp'>, number>;
   status: NonVolatileStatus;
   currentHpPercent: number;
@@ -113,20 +119,26 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
   const accentText = sideAccent === 'cyan' ? 'text-[#38C8E8]' : 'text-amber-300';
   const accentBorder = sideAccent === 'cyan' ? 'border-t-[#38C8E8]' : 'border-t-amber-400';
 
+  const statSystem: StatTrainingSystem = state.statSystem ?? 'ev';
+  const isChampions = statSystem === 'champions_sp';
+  const limits = getStatSystemLimits(statSystem);
+  const effectiveLevel = isChampions ? CHAMPIONS_FIXED_LEVEL : state.level;
+
   const finalStats = useMemo(() => {
     if (!detail) return null;
     return calculateFinalStats({
       pokemonId: detail.id,
       baseStats: detail.baseStats,
       evs: state.evs,
-      ivs: state.ivs,
+      ivs: isChampions ? CHAMPIONS_FIXED_IVS : state.ivs,
       nature: state.nature,
-      level: state.level,
+      level: effectiveLevel,
       generation,
+      statSystem,
     });
-  }, [detail, state.evs, state.ivs, state.nature, state.level, generation]);
+  }, [detail, state.evs, state.ivs, state.nature, effectiveLevel, generation, statSystem, isChampions]);
 
-  const totalEvs = getTotalEvs(state.evs);
+  const totalPoints = getTotalEvs(state.evs);
   const currentHpValue = finalStats
     ? Math.max(1, Math.round((finalStats.hp * Math.max(1, Math.min(100, state.currentHpPercent))) / 100))
     : 0;
@@ -147,9 +159,32 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
     return Array.from(set).sort();
   }, [learnableMoves, state.moves]);
 
+  const handleToggleStatSystem = (nextSystem: StatTrainingSystem) => {
+    if (nextSystem === statSystem) return;
+    onChange((prev) => {
+      if (nextSystem === 'champions_sp') {
+        return {
+          ...prev,
+          statSystem: 'champions_sp',
+          level: CHAMPIONS_FIXED_LEVEL,
+          evs: convertEvSpreadToChampionsSp(prev.evs),
+          ivs: { ...CHAMPIONS_FIXED_IVS },
+        };
+      }
+      const converted = convertChampionsSpSpreadToEv(prev.evs, { fitTraditionalCap: true });
+      return {
+        ...prev,
+        statSystem: 'ev',
+        evs: converted.evs,
+      };
+    });
+  };
+
   const handleEvChange = (key: StatKey, rawValue: string) => {
     const parsed = Number.parseInt(rawValue, 10);
-    const clamped = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(MAX_SINGLE_STAT_EV, parsed));
+    const clamped = Number.isNaN(parsed)
+      ? 0
+      : Math.max(0, Math.min(limits.maxPerStat, parsed));
     onChange((prev) => ({
       ...prev,
       evs: { ...prev.evs, [key]: clamped },
@@ -157,6 +192,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
   };
 
   const handleIvChange = (key: StatKey, rawValue: string) => {
+    if (isChampions) return;
     const parsed = Number.parseInt(rawValue, 10);
     const clamped = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(31, parsed));
     onChange((prev) => ({
@@ -170,6 +206,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
       ...prev,
       nature,
       evs,
+      ...(isChampions ? { level: CHAMPIONS_FIXED_LEVEL, ivs: { ...CHAMPIONS_FIXED_IVS } } : {}),
     }));
   };
 
@@ -255,29 +292,41 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                 <label className="text-[10px] font-mono text-[#8793A1]" htmlFor={`${testId}-level`}>
                   Nv.
                 </label>
-                <input
-                  id={`${testId}-level`}
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={state.level}
-                  onChange={(e) => {
-                    const n = Number.parseInt(e.target.value, 10);
-                    onChange((prev) => ({
-                      ...prev,
-                      level: Number.isNaN(n) ? 50 : Math.max(1, Math.min(100, n)),
-                    }));
-                  }}
-                  className="w-12 px-1.5 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-xs font-mono tabular-nums text-[#F0F2F5] text-center focus:outline-none focus:border-[#38C8E8]"
-                />
-                <button
-                  type="button"
-                  onClick={() => onChange((prev) => ({ ...prev, level: prev.level === 50 ? 100 : 50 }))}
-                  className="px-1.5 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-[10px] font-mono text-[#8793A1] hover:text-[#F0F2F5] whitespace-nowrap"
-                  title="Alternar entre nível 50 (VGC) e 100 (Singles)"
-                >
-                  {state.level === 50 ? '100' : '50'}
-                </button>
+                {isChampions ? (
+                  <span
+                    title="Nível fixo em 50 no modo Champions SP"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-xs font-mono tabular-nums text-[#38C8E8]"
+                  >
+                    <span>{CHAMPIONS_FIXED_LEVEL}</span>
+                    <Lock className="w-2.5 h-2.5 text-[#8793A1]" />
+                  </span>
+                ) : (
+                  <>
+                    <input
+                      id={`${testId}-level`}
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={state.level}
+                      onChange={(e) => {
+                        const n = Number.parseInt(e.target.value, 10);
+                        onChange((prev) => ({
+                          ...prev,
+                          level: Number.isNaN(n) ? 50 : Math.max(1, Math.min(100, n)),
+                        }));
+                      }}
+                      className="w-12 px-1.5 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-xs font-mono tabular-nums text-[#F0F2F5] text-center focus:outline-none focus:border-[#38C8E8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onChange((prev) => ({ ...prev, level: prev.level === 50 ? 100 : 50 }))}
+                      className="px-1.5 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-[10px] font-mono text-[#8793A1] hover:text-[#F0F2F5] whitespace-nowrap"
+                      title="Alternar entre nível 50 (VGC) e 100 (Singles)"
+                    >
+                      {state.level === 50 ? '100' : '50'}
+                    </button>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center gap-1">
@@ -465,63 +514,102 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
             </div>
           </div>
 
-          {/* EV / IV / Stage / Final Stat Table */}
+          {/* EV / SP / IV / Stage / Final Stat Table */}
           <div className="pt-2.5 border-t border-[#28313C]/80 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[10px] font-mono">
                 <span className="uppercase tracking-wider text-[#8793A1] font-bold">
-                  EVs · IVs · Estágios
+                  {isChampions ? 'SP · IV 31 · Estágios' : 'EVs · IVs · Estágios'}
                 </span>
                 <span
                   className={`tabular-nums font-bold ${
-                    totalEvs > MAX_TOTAL_EVS ? 'text-rose-400' : 'text-[#38C8E8]'
+                    totalPoints > limits.maxTotal ? 'text-rose-400' : 'text-[#38C8E8]'
                   }`}
                 >
-                  {totalEvs}/{MAX_TOTAL_EVS}
+                  {totalPoints}/{limits.maxTotal} {limits.unitPluralLabel}
                 </span>
+                <div className="inline-flex rounded-sm bg-[#11151B] border border-[#28313C] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStatSystem('ev')}
+                    className={`px-1.5 py-0.5 rounded-sm text-[9px] font-mono font-bold transition-colors whitespace-nowrap ${
+                      !isChampions
+                        ? 'bg-[#38C8E8] text-[#080A0E]'
+                        : 'text-[#8793A1] hover:text-[#F0F2F5]'
+                    }`}
+                  >
+                    EV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStatSystem('champions_sp')}
+                    className={`px-1.5 py-0.5 rounded-sm text-[9px] font-mono font-bold transition-colors whitespace-nowrap ${
+                      isChampions
+                        ? 'bg-[#38C8E8] text-[#080A0E]'
+                        : 'text-[#8793A1] hover:text-[#F0F2F5]'
+                    }`}
+                  >
+                    SP
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickSpread('Adamant', { ...ZERO_CALC_EVS, hp: 4, attack: 252, speed: 252 })
+                    applyQuickSpread(
+                      'Adamant',
+                      isChampions
+                        ? { ...ZERO_CALC_EVS, hp: 2, attack: 32, speed: 32 }
+                        : { ...ZERO_CALC_EVS, hp: 4, attack: 252, speed: 252 }
+                    )
                   }
                   className="px-1.5 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#8793A1] hover:text-[#F0F2F5]"
                 >
-                  252 Atk
+                  {isChampions ? '32 Atk' : '252 Atk'}
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickSpread('Modest', {
-                      ...ZERO_CALC_EVS,
-                      hp: 4,
-                      specialAttack: 252,
-                      speed: 252,
-                    })
+                    applyQuickSpread(
+                      'Modest',
+                      isChampions
+                        ? { ...ZERO_CALC_EVS, hp: 2, specialAttack: 32, speed: 32 }
+                        : { ...ZERO_CALC_EVS, hp: 4, specialAttack: 252, speed: 252 }
+                    )
                   }
                   className="px-1.5 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#8793A1] hover:text-[#F0F2F5]"
                 >
-                  252 SpA
+                  {isChampions ? '32 SpA' : '252 SpA'}
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickSpread('Bold', { ...ZERO_CALC_EVS, hp: 252, defense: 252, specialDefense: 4 })
+                    applyQuickSpread(
+                      'Bold',
+                      isChampions
+                        ? { ...ZERO_CALC_EVS, hp: 32, defense: 32, specialDefense: 2 }
+                        : { ...ZERO_CALC_EVS, hp: 252, defense: 252, specialDefense: 4 }
+                    )
                   }
                   className="px-1.5 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#8793A1] hover:text-[#F0F2F5]"
                 >
-                  252 Def
+                  {isChampions ? '32 Def' : '252 Def'}
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickSpread('Calm', { ...ZERO_CALC_EVS, hp: 252, specialDefense: 252, defense: 4 })
+                    applyQuickSpread(
+                      'Calm',
+                      isChampions
+                        ? { ...ZERO_CALC_EVS, hp: 32, specialDefense: 32, defense: 2 }
+                        : { ...ZERO_CALC_EVS, hp: 252, specialDefense: 252, defense: 4 }
+                    )
                   }
                   className="px-1.5 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#8793A1] hover:text-[#F0F2F5]"
                 >
-                  252 SpD
+                  {isChampions ? '32 SpD' : '252 SpD'}
                 </button>
                 <button
                   type="button"
@@ -545,7 +633,9 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                   <tr className="text-[9px] uppercase tracking-wider text-[#8793A1] border-b border-[#28313C]/70">
                     <th className="py-1 text-left font-semibold w-12">Stat</th>
                     <th className="py-1 text-right font-semibold w-10">Base</th>
-                    <th className="py-1 text-center font-semibold w-16">EV</th>
+                    <th className="py-1 text-center font-semibold w-16">
+                      {limits.unitLabel}
+                    </th>
                     <th className="py-1 text-center font-semibold w-14">IV</th>
                     <th className="py-1 text-right font-semibold w-12">Final</th>
                     <th className="py-1 text-right font-semibold w-16">Estágio</th>
@@ -576,25 +666,34 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                         <td className="py-1 px-1">
                           <input
                             type="number"
-                            aria-label={`${row.shortLabel} EV de ${sideLabel}`}
+                            aria-label={`${row.shortLabel} ${limits.unitLabel} de ${sideLabel}`}
                             min={0}
-                            max={MAX_SINGLE_STAT_EV}
-                            step={4}
+                            max={limits.maxPerStat}
+                            step={isChampions ? 1 : 4}
                             value={state.evs[row.key]}
                             onChange={(e) => handleEvChange(row.key, e.target.value)}
                             className="w-full px-1 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-center tabular-nums text-[#F0F2F5] focus:outline-none focus:border-[#38C8E8]"
                           />
                         </td>
                         <td className="py-1 px-1">
-                          <input
-                            type="number"
-                            aria-label={`${row.shortLabel} IV de ${sideLabel}`}
-                            min={0}
-                            max={31}
-                            value={state.ivs[row.key]}
-                            onChange={(e) => handleIvChange(row.key, e.target.value)}
-                            className="w-full px-1 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-center tabular-nums text-[#C3CCD6] focus:outline-none focus:border-[#38C8E8]"
-                          />
+                          {isChampions ? (
+                            <div
+                              title="IVs fixos em 31 no modo Champions SP"
+                              className="w-full px-1 py-0.5 rounded-sm bg-[#11151B]/50 border border-[#28313C]/60 text-center tabular-nums text-[#8793A1] select-none"
+                            >
+                              {CHAMPIONS_FIXED_IV}
+                            </div>
+                          ) : (
+                            <input
+                              type="number"
+                              aria-label={`${row.shortLabel} IV de ${sideLabel}`}
+                              min={0}
+                              max={31}
+                              value={state.ivs[row.key]}
+                              onChange={(e) => handleIvChange(row.key, e.target.value)}
+                              className="w-full px-1 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-center tabular-nums text-[#C3CCD6] focus:outline-none focus:border-[#38C8E8]"
+                            />
+                          )}
                         </td>
                         <td className="py-1 text-right font-bold text-[#F0F2F5] tabular-nums">
                           {finalStats ? finalStats[row.key] : '—'}

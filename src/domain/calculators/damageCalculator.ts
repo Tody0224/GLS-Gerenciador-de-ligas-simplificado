@@ -1,8 +1,9 @@
 import { BaseStats, MoveDetail, StatKey } from '../models/pokemon';
+import { StatTrainingSystem } from '../models/regulation';
 import { StatSpread } from '../models/team';
 import { POKEMON_TYPES, PokemonType } from '../constants/types';
 import { NATURES } from '../constants/natures';
-import { calculateFinalStats } from './statCalculator';
+import { calculateFinalStats, CHAMPIONS_FIXED_LEVEL } from './statCalculator';
 
 export type BattleWeather = 'none' | 'sun' | 'rain' | 'sand' | 'snow';
 export type BattleTerrain = 'none' | 'electric' | 'grassy' | 'psychic' | 'misty';
@@ -70,6 +71,7 @@ export interface DamageCombatantInput {
   isTerastallized?: boolean;
   weightKg?: number;
   alliesFainted?: number;
+  statSystem?: StatTrainingSystem;
 }
 
 export interface DamageFieldConditions {
@@ -595,6 +597,7 @@ export function calculateEffectiveSpeed(
     ivs: combatant.ivs,
     nature: combatant.nature,
     level: combatant.level,
+    statSystem: combatant.statSystem,
   });
 
   const ability = normalizeSlug(combatant.ability);
@@ -1064,6 +1067,7 @@ export function calculateBattleDamage(params: {
     ivs: attacker.ivs,
     nature: attacker.nature,
     level: attacker.level,
+    statSystem: attacker.statSystem,
   });
 
   const defenderStats = calculateFinalStats({
@@ -1073,6 +1077,7 @@ export function calculateBattleDamage(params: {
     ivs: defender.ivs,
     nature: defender.nature,
     level: defender.level,
+    statSystem: defender.statSystem,
   });
 
   const attackerCurrentHp = getCurrentHpFromPercent(attackerStats.hp, attacker);
@@ -1691,7 +1696,11 @@ export function calculateBattleDamage(params: {
     appliedModifiers.push('Eviolite (1,5x)');
   }
 
-  const levelFactor = Math.floor((2 * Math.max(1, Math.min(100, attacker.level))) / 5) + 2;
+  const effectiveAttackerLevel =
+    attacker.statSystem === 'champions_sp'
+      ? CHAMPIONS_FIXED_LEVEL
+      : Math.max(1, Math.min(100, attacker.level));
+  const levelFactor = Math.floor((2 * effectiveAttackerLevel) / 5) + 2;
   let baseDamage =
     Math.floor(
       Math.floor((levelFactor * effectivePower * Math.max(1, rawAtk)) / Math.max(1, rawDef)) / 50

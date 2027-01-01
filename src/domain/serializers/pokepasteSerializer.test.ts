@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PokemonDetail } from '../models/pokemon';
 import { CompetitiveTeam } from '../models/team';
 import {
+  analyzeChampionsExportToEv,
   exportMemberToPokePaste,
   exportTeamToPokePaste,
   parsePokePasteText,
@@ -294,5 +295,103 @@ Adamant Nature
     const invalid = await resolve('Chi-Yu (M)', -1);
     expect(invalid.members[0].gender).toBeUndefined();
     expect(invalid.warnings.join(' ')).toContain('gênero incompatível');
+  });
+
+  it('supports Champions SP native export, SP->EV export with 510 cap warning, and auto-converting imports', async () => {
+    const championsTeam: CompetitiveTeam = {
+      id: 'team-sp',
+      name: 'Champions 66 SP',
+      regulationId: 'reg-champ',
+      statSystem: 'champions_sp',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      members: [
+        {
+          slot: 1,
+          pokemonId: 987,
+          speciesName: 'flutter-mane',
+          level: 50,
+          heldItem: 'booster-energy',
+          ability: 'protosynthesis',
+          isHiddenAbility: false,
+          nature: 'Timid',
+          evs: { hp: 2, attack: 0, defense: 0, specialAttack: 32, specialDefense: 0, speed: 32 },
+          ivs: { hp: 31, attack: 31, defense: 31, specialAttack: 31, specialDefense: 31, speed: 31 },
+          moves: ['moonblast', 'shadow-ball', 'dazzling-gleam', 'protect'],
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+      ],
+    };
+
+    const nativeSpPaste = exportTeamToPokePaste(championsTeam, {
+      includePrivateStats: true,
+      statSystem: 'champions_sp',
+    });
+    expect(nativeSpPaste).toContain('Level: 50');
+    expect(nativeSpPaste).toContain('EVs: 2 HP / 32 SpA / 32 Spe');
+    expect(nativeSpPaste).not.toContain('IVs:');
+
+    const convertedEvPaste = exportTeamToPokePaste(championsTeam, {
+      includePrivateStats: true,
+      statSystem: 'champions_sp',
+      exportFormat: 'ev',
+    });
+    expect(convertedEvPaste).toContain('EVs: 4 HP / 252 SpA / 252 Spe');
+
+    const analysis = analyzeChampionsExportToEv(championsTeam);
+    expect(analysis.hasOverflow).toBe(true);
+    expect(analysis.totalTrimmedEvs).toBe(8);
+
+    // Import traditional EV paste into Champions SP target -> auto-converts EVs to SP and fixes IVs to 31
+    const evPaste = `
+Flutter Mane @ Booster Energy
+Ability: Protosynthesis
+Level: 50
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+`;
+    const resolvedFromEv = await resolvePokePasteToTeamMembers({
+      parsed: parsePokePasteText(evPaste),
+      catalog: MOCK_CATALOG,
+      fetchPokemonDetailFn: async (id) => MOCK_DETAILS[Number(id)],
+      targetStatSystem: 'champions_sp',
+    });
+    expect(resolvedFromEv.members[0].evs).toEqual({
+      hp: 1,
+      attack: 0,
+      defense: 0,
+      specialAttack: 32,
+      specialDefense: 0,
+      speed: 32,
+    });
+    expect(resolvedFromEv.members[0].ivs.attack).toBe(31);
+
+    // Import SPs: notation directly into Champions SP target -> preserves 66 SP without double conversion
+    const spPaste = `
+Flutter Mane @ Booster Energy
+Ability: Protosynthesis
+SPs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Moonblast
+`;
+    const resolvedFromSp = await resolvePokePasteToTeamMembers({
+      parsed: parsePokePasteText(spPaste),
+      catalog: MOCK_CATALOG,
+      fetchPokemonDetailFn: async (id) => MOCK_DETAILS[Number(id)],
+      targetStatSystem: 'champions_sp',
+    });
+    expect(resolvedFromSp.members[0].evs).toEqual({
+      hp: 2,
+      attack: 0,
+      defense: 0,
+      specialAttack: 32,
+      specialDefense: 0,
+      speed: 32,
+    });
   });
 });
