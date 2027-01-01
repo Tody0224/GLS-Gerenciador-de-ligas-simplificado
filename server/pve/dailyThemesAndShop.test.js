@@ -21,6 +21,7 @@ import {
 } from './balancedRandomTeamBuilder.js';
 import {
   buildMemberPreview,
+  buildRoguelikeBossForFloor,
   buildTowerRouteGraph,
   ensureEvenHpSpread,
   getBuildForMember,
@@ -28,8 +29,10 @@ import {
   getEvolutionLine,
   getLearnsetMoveIdsForSpecies,
   getLegalAbilitiesForMember,
+  getPlayerLineMinFloor,
   getTowerShopRerollCost,
   getTowerWorkshopRewardPreview,
+  isDeferredUntilFloor3,
   isRareLegendaryLine,
   ROGUELIKE_EVOLUTION_LINES,
   rollSelectiveRandomChoices,
@@ -1037,5 +1040,136 @@ describe('Loja especial (-20%), Eviolite, texto do evento, auditoria Singles/Dou
     expect(baseBulkyDef.stats.hp).toBeGreaterThan(baseTimid.stats.hp);
     expect(baseBulkyDef.stats.def).toBeGreaterThan(baseTimid.stats.def);
     expect(baseBulkyDef.megaForm.stats.def).toBeGreaterThan(baseTimid.megaForm.stats.def);
+  });
+
+  it('adia Pokémon sem evolução e ex-evoluções completas (ex.: Spinda, Duraludon, Scyther) para o Andar 3+ em jogador, inimigos e saves legados', async () => {
+    for (const id of [
+      'spinda',
+      'flamigo',
+      'morpeko',
+      'duraludon',
+      'scyther',
+      'stantler',
+      'girafarig',
+      'dunsparce',
+      'sneasel-hisui',
+      'qwilfish-hisui',
+      'basculin-white',
+      'corsola-galar',
+      'farfetchd-galar',
+    ]) {
+      const line = getEvolutionLine(id);
+      expect(line, `Linha ${id} deve existir`).toBeTruthy();
+      expect(isDeferredUntilFloor3(line), `${id} deveria ser adiado até andar 3`).toBe(true);
+      expect(getPlayerLineMinFloor(line), `${id} deve ter minFloor >= 3`).toBeGreaterThanOrEqual(3);
+    }
+
+    for (const id of ['charmander', 'slowpoke', 'drilbur', 'ponyta']) {
+      const line = getEvolutionLine(id);
+      expect(isDeferredUntilFloor3(line), `${id} deveria liberar no andar 1`).toBe(false);
+    }
+
+    for (const floor of [1, 2]) {
+      for (const fmt of ['singles', 'doubles']) {
+        for (let i = 0; i < 15; i += 1) {
+          const choices = rollSelectiveRandomChoices({
+            party: floor === 1 ? [] : [{ lineId: 'charmander', stageIndex: 0, battlesWon: 1 }],
+            floorNumber: floor,
+            format: fmt,
+            seedKey: `floor3-gate-${floor}-${fmt}-${i}`,
+            count: floor === 1 ? 6 : 3,
+          });
+          for (const c of choices) {
+            expect(
+              isDeferredUntilFloor3(getEvolutionLine(c.lineId)),
+              `Jogador andar ${floor} (${fmt}) não deve receber ${c.lineId}`
+            ).toBe(false);
+          }
+
+          const enemy = buildRoguelikeBossForFloor({
+            floorNumber: floor,
+            format: fmt,
+            seedKey: `enemy-floor3-gate-${floor}-${fmt}-${i}`,
+          });
+          for (const m of enemy.members) {
+            expect(
+              isDeferredUntilFloor3(getEvolutionLine(m.lineId)),
+              `Inimigo andar ${floor} (${fmt}) não deve receber ${m.lineId}`
+            ).toBe(false);
+          }
+        }
+      }
+    }
+
+    let sawDeferredFloor3 = false;
+    for (let i = 0; i < 60; i += 1) {
+      const choices = rollSelectiveRandomChoices({
+        party: [{ lineId: 'charmander', stageIndex: 0, battlesWon: 2 }],
+        floorNumber: 3,
+        format: 'doubles',
+        seedKey: `floor3-allow-${i}`,
+        count: 3,
+      });
+      if (choices.some((c) => isDeferredUntilFloor3(getEvolutionLine(c.lineId)))) {
+        sawDeferredFloor3 = true;
+        break;
+      }
+    }
+    expect(sawDeferredFloor3).toBe(true);
+
+    // Sanitização de save legado no Andar 2 (reward_draft) com Spinda e Duraludon
+    const profiles = new Map();
+    const storage = {
+      async getPvEProfile(uid) {
+        return profiles.get(uid) || null;
+      },
+      async getPvEProfilesForUsers(uids) {
+        return uids.map((u) => profiles.get(u)).filter(Boolean);
+      },
+      async savePvEProfile(profile) {
+        profiles.set(profile.userId, JSON.parse(JSON.stringify(profile)));
+      },
+      async getPvEDailyEntry() {
+        return null;
+      },
+      async getPvEDailyEntriesForUsers() {
+        return [];
+      },
+      async savePvEDailyEntry() {},
+      async getAcceptedFriendsForUser() {
+        return [];
+      },
+    };
+    const manager = new PvEManager({ storage });
+    const started = await manager.startTowerRun({ userId: 'u-f3-gate', format: 'doubles' });
+    const saved = profiles.get('u-f3-gate');
+    saved.towerRun.pendingChoices[0].lineId = 'duraludon';
+    saved.towerRun.pendingChoices[1].lineId = 'spinda';
+    const ov1 = await manager.getOverviewForUser('u-f3-gate', 'Gate');
+    for (const c of ov1.tower.activeRun.pendingChoices) {
+      expect(['duraludon', 'spinda']).not.toContain(c.lineId);
+      expect(isDeferredUntilFloor3(getEvolutionLine(c.lineId))).toBe(false);
+    }
+
+    const saved2 = profiles.get('u-f3-gate');
+    saved2.towerRun.phase = 'reward_draft';
+    saved2.towerRun.currentFloor = 2;
+    saved2.towerRun.party = [
+      { lineId: 'charmander', stageIndex: 0, battlesWon: 1 },
+      { lineId: 'slowpoke', stageIndex: 0, battlesWon: 1 },
+      { lineId: 'drilbur', stageIndex: 0, battlesWon: 1 },
+      { lineId: 'mudkip', stageIndex: 0, battlesWon: 1 },
+    ];
+    saved2.towerRun.pendingChoices = [
+      { choiceId: 'c1', lineId: 'duraludon', stageIndex: 0, setIndex: 0 },
+      { choiceId: 'c2', lineId: 'spinda', stageIndex: 0, setIndex: 0 },
+      { choiceId: 'c3', lineId: 'scyther', stageIndex: 0, setIndex: 0 },
+    ];
+    const ov2 = await manager.getOverviewForUser('u-f3-gate', 'Gate');
+    expect(ov2.tower.activeRun.runId).toBe(started.towerRun.runId);
+    for (const c of ov2.tower.activeRun.pendingChoices) {
+      expect(['duraludon', 'spinda', 'scyther']).not.toContain(c.lineId);
+      expect(isDeferredUntilFloor3(getEvolutionLine(c.lineId))).toBe(false);
+    }
   });
 });

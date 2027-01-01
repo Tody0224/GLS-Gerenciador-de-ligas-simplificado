@@ -328,15 +328,11 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                         key={key}
                         data-testid={`ev-stat-box-${key}`}
                         className={`rounded border px-2 py-1 text-center min-w-[52px] transition-colors ${
-                          delta > 0
+                          isPlus
                             ? 'bg-emerald-500/10 border-emerald-400/55'
-                            : delta < 0
+                            : isMinus
                               ? 'bg-rose-500/10 border-rose-400/50'
-                              : isPlus
-                                ? 'bg-[#111923] border-emerald-500/35'
-                                : isMinus
-                                  ? 'bg-[#15141D] border-rose-500/30'
-                                  : 'bg-[#111722] border-[#1E2633]'
+                              : 'bg-[#111722] border-[#1E2633]'
                         }`}
                         title={
                           baseVal !== undefined
@@ -371,8 +367,8 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                         {delta !== 0 ? (
                           <div
                             data-testid={`ev-stat-delta-${key}`}
-                            className={`text-[9px] font-mono font-bold tabular-nums leading-none mt-0.5 ${
-                              delta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                            className={`text-[9px] font-mono tabular-nums leading-none mt-0.5 ${
+                              delta > 0 ? 'text-[#38C8E8]' : 'text-[#8793A1]'
                             }`}
                           >
                             {delta > 0 ? `+${delta}` : delta}

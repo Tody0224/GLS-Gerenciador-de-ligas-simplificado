@@ -5618,8 +5618,41 @@ export function hasEvolutionLine(line) {
   return Boolean(line && Array.isArray(line.stages) && line.stages.length >= 2);
 }
 
+/**
+ * Identifica linhas que não têm evolução (estágio único, ex.: Spinda) ou cuja forma base
+ * já foi uma espécie completa/sem evolução em gerações anteriores (ex.: Duraludon, Scyther,
+ * Stantler, Girafarig, Dunsparce, formas regionais de espécies originalmente sem evolução).
+ */
+export function isDeferredUntilFloor3(line) {
+  if (!line || !Array.isArray(line.stages) || line.stages.length === 0) return false;
+  if (!hasEvolutionLine(line)) return true;
+
+  const firstStage = line.stages[0];
+  const sp = Dex.species.get(firstStage?.species || '');
+  if (!sp || !sp.exists) return false;
+
+  const evoNames = Array.isArray(sp.evos) ? sp.evos : [];
+  if (evoNames.length > 0) {
+    const evoGens = evoNames.map((e) => Dex.species.get(e)?.gen || 0).filter((g) => g > 0);
+    if (evoGens.length > 0 && Math.min(...evoGens) > sp.gen) return true;
+  }
+
+  if (sp.forme && sp.baseSpecies && sp.baseSpecies !== sp.name) {
+    const base = Dex.species.get(sp.baseSpecies);
+    if (base && base.exists) {
+      const baseEvos = Array.isArray(base.evos) ? base.evos : [];
+      if (baseEvos.length === 0) return true;
+      const baseEvoGens = baseEvos.map((e) => Dex.species.get(e)?.gen || 0).filter((g) => g > 0);
+      if (baseEvoGens.length > 0 && Math.min(...baseEvoGens) > base.gen) return true;
+    }
+  }
+
+  return false;
+}
+
 export function getPlayerLineMinFloor(line) {
-  return Math.max(1, Number(line?.minFloor) || (isRareLegendaryLine(line) ? 11 : 1));
+  const baseMin = isRareLegendaryLine(line) ? 11 : isDeferredUntilFloor3(line) ? 3 : 1;
+  return Math.max(baseMin, Number(line?.minFloor) || 1);
 }
 
 export function rollSelectiveRandomChoices({
@@ -6190,7 +6223,11 @@ export function buildRoguelikeBossForFloor({
       ? [...ROGUELIKE_EVOLUTION_LINES, ...eligibleEnemyExtra]
       : ROGUELIKE_EVOLUTION_LINES;
   const fullEnemyPool =
-    floorNumber < 10 ? rawPool.filter((l) => l.stages.length >= 2) : rawPool;
+    floorNumber < 10
+      ? rawPool.filter(
+          (l) => l.stages.length >= 2 && (floorNumber >= 3 || !isDeferredUntilFloor3(l))
+        )
+      : rawPool;
 
   const playerMonoType = detectTeamMonoType(playerParty, format);
   const isLineIncompatibleWithPlayerMono = (line) => {

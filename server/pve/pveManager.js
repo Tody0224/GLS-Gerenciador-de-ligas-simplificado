@@ -30,6 +30,7 @@ import {
   getFloorShopDivisionAssignments,
   getLegalAbilitiesForMember,
   getLineDexKey,
+  getPlayerLineMinFloor,
   getRouteNodeForFloor,
   getShopDivisionForTier,
   getSignatureMovesForFinalSpecies,
@@ -1779,12 +1780,16 @@ export class PvEManager {
         const currentChoices = Array.isArray(activeRawRun.pendingChoices)
           ? [...activeRawRun.pendingChoices]
           : [];
-        const hasSingleStageStarter = currentChoices.some(
-          (choice) => !hasEvolutionLine(getEvolutionLine(choice?.lineId))
+        const isAllowedOnStarterFloor = (lineId) => {
+          const line = getEvolutionLine(lineId);
+          return Boolean(line) && hasEvolutionLine(line) && getPlayerLineMinFloor(line) <= 1;
+        };
+        const hasDisallowedStarter = currentChoices.some(
+          (choice) => !isAllowedOnStarterFloor(choice?.lineId)
         );
-        if (hasSingleStageStarter) {
+        if (hasDisallowedStarter) {
           const validLineIds = currentChoices
-            .filter((choice) => hasEvolutionLine(getEvolutionLine(choice?.lineId)))
+            .filter((choice) => isAllowedOnStarterFloor(choice?.lineId))
             .map((choice) => choice.lineId);
           const excludeLineIds = Array.from(
             new Set([
@@ -1800,7 +1805,7 @@ export class PvEManager {
           const sanitizedChoices = [...currentChoices];
           for (let i = 0; i < sanitizedChoices.length; i += 1) {
             const choice = sanitizedChoices[i];
-            if (hasEvolutionLine(getEvolutionLine(choice?.lineId))) continue;
+            if (isAllowedOnStarterFloor(choice?.lineId)) continue;
             const replacement = rollSelectiveRandomChoices({
               party: [],
               floorNumber: 1,
@@ -1823,6 +1828,58 @@ export class PvEManager {
                 setIndex: replacement.setIndex || 0,
                 levelOffset: 0,
                 customItem: replacement.customItem || null,
+              };
+            }
+          }
+          activeRawRun = {
+            ...activeRawRun,
+            pendingChoices: sanitizedChoices,
+            updatedAt: new Date().toISOString(),
+          };
+          await this.storage.savePvEProfile(this.applyTowerRunState(rawProfile, activeRawRun));
+        }
+      } else if (
+        activeRawRun.phase === 'reward_draft' &&
+        Number(activeRawRun.currentFloor) < 3 &&
+        Array.isArray(activeRawRun.pendingChoices) &&
+        activeRawRun.pendingChoices.length > 0
+      ) {
+        const draftFloor = Math.max(1, Number(activeRawRun.currentFloor) || 2);
+        const currentChoices = [...activeRawRun.pendingChoices];
+        const isAllowedOnFloor = (lineId) => {
+          const line = getEvolutionLine(lineId);
+          return Boolean(line) && getPlayerLineMinFloor(line) <= draftFloor;
+        };
+        if (currentChoices.some((choice) => !isAllowedOnFloor(choice?.lineId))) {
+          const excludeLineIds = Array.from(
+            new Set(currentChoices.map((choice) => choice?.lineId).filter(Boolean))
+          );
+          const format = activeRawRun.format === 'doubles' ? 'doubles' : 'singles';
+          const cycleKey = activeRawRun.dateKey || activeRawRun.weekKey || todayDateKey;
+          const sanitizedChoices = [...currentChoices];
+          for (let i = 0; i < sanitizedChoices.length; i += 1) {
+            const choice = sanitizedChoices[i];
+            if (isAllowedOnFloor(choice?.lineId)) continue;
+            const replacement = rollSelectiveRandomChoices({
+              party: activeRawRun.party || [],
+              floorNumber: draftFloor,
+              format,
+              seedKey: `${userId}:${activeRawRun.runId}:${cycleKey}:reward-f${draftFloor}-fix-${i}`,
+              count: 1,
+              excludeLineIds,
+              explicitLevelBase:
+                activeRawRun.towerMode === 'augments' ? AUGMENT_BASE_LEVEL : null,
+            })[0];
+            if (replacement) {
+              excludeLineIds.push(replacement.lineId);
+              sanitizedChoices[i] = {
+                choiceId: `reward-f${draftFloor}-fix-${i}-${replacement.lineId}`,
+                lineId: replacement.lineId,
+                stageIndex: replacement.stageIndex,
+                branchId: replacement.branchId || null,
+                setIndex: replacement.setIndex || 0,
+                levelOffset: Number(replacement.levelOffset) || 0,
+                customItem: TOWER_ITEMLESS_SENTINEL,
               };
             }
           }
