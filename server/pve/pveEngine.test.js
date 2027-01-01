@@ -3812,7 +3812,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
         phase: 'ready',
         currentFloor: 3,
         floorsCleared: 2,
-        coins: 50,
+        coins: 200,
         party: [
           {
             lineId: line.lineId,
@@ -4262,6 +4262,7 @@ describe('PvE Engine, Daily 3-Rentals & Roguelike Tower Integration', () => {
     const garchompLine = ROGUELIKE_EVOLUTION_LINES.find((l) => l.stages.some((s) => s.species === 'Garchomp'));
     const trapinchLine = ROGUELIKE_EVOLUTION_LINES.find((l) => l.lineId === 'trapinch');
     prof.towerRun.phase = 'ready';
+    prof.towerRun.coins = 200;
     prof.towerRun.party = [
       {
         lineId: garchompLine.lineId,

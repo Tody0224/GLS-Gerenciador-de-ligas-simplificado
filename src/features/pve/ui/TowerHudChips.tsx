@@ -68,13 +68,6 @@ export const TowerStatusChips: React.FC<TowerStatusChipsProps> = ({
         value={`${String(progress.floor).padStart(2, '0')}/${progress.totalFloors}`}
       />
       <HudChip
-        testId="tower-chip-milestone"
-        icon={<Flag className="w-3.5 h-3.5" />}
-        label={`Próximo marco: andar ${progress.nextMilestone}`}
-        value={progress.floorsToMilestone === 0 ? 'Marco!' : `+${progress.floorsToMilestone}`}
-        tone="emerald"
-      />
-      <HudChip
         icon={<Layers className="w-3.5 h-3.5" />}
         label={`Formato de batalha: ${formatLabel}`}
         value={compactFormat}

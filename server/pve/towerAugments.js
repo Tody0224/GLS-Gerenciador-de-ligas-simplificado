@@ -911,6 +911,12 @@ export function computeAugmentModifiers(run) {
   const discountedMegaCost = Math.round(
     TOWER_SHOP_COSTS.megaStone * (1 - effectiveItemAbilityDiscountPct / 100)
   );
+  const discountedNatureCost = Math.round(
+    TOWER_SHOP_COSTS.natureSwap * (1 - effectiveShopDiscountPct / 100)
+  );
+  const discountedEvKitCost = Math.round(
+    TOWER_SHOP_COSTS.evKitSwap * (1 - effectiveShopDiscountPct / 100)
+  );
 
   const itemCost = freeItemSwapRemaining > 0 || freeAnyShopRemaining > 0 ? 0 : discountedItemCost;
   const moveCost = freeMoveSwapRemaining > 0 || freeAnyShopRemaining > 0 ? 0 : discountedMoveCost;
@@ -951,10 +957,14 @@ export function computeAugmentModifiers(run) {
       moveSwap: moveCost,
       abilitySwap: abilityCost,
       megaStone: discountedMegaCost,
+      natureSwap: discountedNatureCost,
+      evKitSwap: discountedEvKitCost,
       baseItemSwap: TOWER_SHOP_COSTS.itemSwap,
       baseMoveSwap: TOWER_SHOP_COSTS.moveSwap,
       baseAbilitySwap: TOWER_SHOP_COSTS.abilitySwap,
       baseMegaStone: TOWER_SHOP_COSTS.megaStone,
+      baseNatureSwap: TOWER_SHOP_COSTS.natureSwap,
+      baseEvKitSwap: TOWER_SHOP_COSTS.evKitSwap,
     },
   };
 }

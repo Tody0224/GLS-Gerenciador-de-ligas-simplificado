@@ -234,7 +234,7 @@ function rollPactOfferings(run, format, floorNum, rng) {
     {
       id: 'pact_item',
       title: 'Pacto do Arsenal',
-      rewardLabel: `${rewardItem} grátis`,
+      rewardLabel: `${rewardItem} grátis · +1 troca de EVs e Natureza`,
       rewardDetail: rewardItemMeta?.description || 'Item competitivo enviado direto para sua Mochila.',
       penaltyLabel: 'Rerolls bloqueados na próxima parada',
       debuffType: 'no_rerolls',
@@ -243,13 +243,15 @@ function rollPactOfferings(run, format, floorNum, rng) {
       coinsGain: 0,
       itemGain: rewardItem,
       evoBoostAll: 0,
+      freeEvSwapsGain: 1,
+      freeNatureSwapsGain: 1,
     },
     hasEvolvable
       ? {
           id: 'pact_evo',
           title: 'Pacto da Ascensão',
-          rewardLabel: '+1 vitória de evolução em todo o time',
-          rewardDetail: 'Acelera toda a equipe rumo à próxima forma e já libera quem bater a meta.',
+          rewardLabel: '+1 evolução · +2 trocas de EVs e Natureza',
+          rewardDetail: 'Acelera toda a equipe rumo à próxima forma e concede trocas grátis de treino.',
           penaltyLabel: '-35% moedas na próxima batalha',
           debuffType: 'coin_penalty_next',
           debuffScope: 'next_floor',
@@ -257,12 +259,14 @@ function rollPactOfferings(run, format, floorNum, rng) {
           coinsGain: 0,
           itemGain: null,
           evoBoostAll: 1,
+          freeEvSwapsGain: 2,
+          freeNatureSwapsGain: 2,
         }
       : {
           id: 'pact_contraband',
           title: 'Pacto do Contrabando',
-          rewardLabel: '+140 moedas imediatas',
-          rewardDetail: 'Reserva pesada de moedas para reforçar golpes e habilidades do time final.',
+          rewardLabel: '+140 moedas · +2 trocas de EVs e Natureza',
+          rewardDetail: 'Reserva pesada de moedas e trocas grátis para ajustar a build do time final.',
           penaltyLabel: 'Apenas 1 compra por categoria na próxima parada',
           debuffType: 'limit_shop_one',
           debuffScope: 'shop_stop',
@@ -270,6 +274,8 @@ function rollPactOfferings(run, format, floorNum, rng) {
           coinsGain: 140,
           itemGain: null,
           evoBoostAll: 0,
+          freeEvSwapsGain: 2,
+          freeNatureSwapsGain: 2,
         },
   ];
   return pacts;
@@ -611,6 +617,12 @@ export function resolveSpecialEventAction({
 
     if (pact.coinsGain > 0) {
       run.coins = coins + pact.coinsGain;
+    }
+    if (pact.freeEvSwapsGain > 0) {
+      run.freeEvSwaps = Math.max(0, Number(run.freeEvSwaps) || 0) + pact.freeEvSwapsGain;
+    }
+    if (pact.freeNatureSwapsGain > 0) {
+      run.freeNatureSwaps = Math.max(0, Number(run.freeNatureSwaps) || 0) + pact.freeNatureSwapsGain;
     }
     if (pact.itemGain) {
       const inv = Array.isArray(run.itemInventory)

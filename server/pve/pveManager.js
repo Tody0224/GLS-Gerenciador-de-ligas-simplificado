@@ -598,6 +598,8 @@ export class PvEManager {
       specialShopNextPaidCost,
       specialShopRerollCost,
       freeRecruitRerollsRemaining,
+      freeNatureSwaps: Math.max(0, Number(run?.freeNatureSwaps) || 0),
+      freeEvSwaps: Math.max(0, Number(run?.freeEvSwaps) || 0),
       forceMegaEvent: Boolean(run?.forceMegaEvent),
       recruitCount: Math.max(2, baseMods.recruitCount),
       shopCosts: {
@@ -606,11 +608,15 @@ export class PvEManager {
         abilitySwap: scaleCost(baseMods.shopCosts.abilitySwap),
         megaStone: scaleCost(baseMods.shopCosts.megaStone),
         signatureItem: scaleCost(sigBaseCost),
+        natureSwap: scaleCost(baseMods.shopCosts.natureSwap),
+        evKitSwap: scaleCost(baseMods.shopCosts.evKitSwap),
         baseItemSwap: baseMods.shopCosts.baseItemSwap,
         baseMoveSwap: baseMods.shopCosts.baseMoveSwap,
         baseAbilitySwap: baseMods.shopCosts.baseAbilitySwap,
         baseMegaStone: baseMods.shopCosts.baseMegaStone,
         baseSignatureItem: TOWER_SHOP_COSTS.signatureItem,
+        baseNatureSwap: baseMods.shopCosts.baseNatureSwap,
+        baseEvKitSwap: baseMods.shopCosts.baseEvKitSwap,
       },
     };
   }
@@ -1384,6 +1390,8 @@ export class PvEManager {
       freeAnyShopRemaining: mods.freeAnyShopRemaining,
       freeMoveSwapRemaining: mods.freeMoveSwapRemaining,
       freeItemSwapRemaining: mods.freeItemSwapRemaining,
+      freeNatureSwaps: mods.freeNatureSwaps,
+      freeEvSwaps: mods.freeEvSwaps,
       itemShopBlocked: mods.itemShopBlocked,
       itemShopBlockedBy: mods.itemShopBlockedBy,
       recruitBlocked: mods.recruitBlocked,
@@ -1435,6 +1443,8 @@ export class PvEManager {
       floorsCleared: run.floorsCleared || 0,
       coins: Number(run.coins) || 0,
       lastCoinsEarned: Number(run.lastCoinsEarned) || 0,
+      freeNatureSwaps: Math.max(0, Number(run.freeNatureSwaps) || 0),
+      freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
       starterTarget: 4,
       starterPoolSize: 6,
       starterRerollsUsed,
@@ -2104,6 +2114,8 @@ export class PvEManager {
       currentFloorRewardModifiers: null,
       pendingEvent: null,
       eventDebuffs: [],
+      freeNatureSwaps: 0,
+      freeEvSwaps: 0,
       startedAt: now,
       updatedAt: now,
     };
@@ -3727,6 +3739,45 @@ export class PvEManager {
       throw new Error('Kit de EVs inválido.');
     }
 
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const currentMember = run.party[idx];
+    const currentBuild = getBuildForMember(currentMember, format);
+    const alreadyEquipped = !currentBuild.isCustomSp && currentBuild.evKitId === kit.id;
+    const todayDateKey = getTodayDateKey();
+
+    if (alreadyEquipped) {
+      return {
+        ok: true,
+        unchanged: true,
+        cost: 0,
+        usedFreeVoucher: false,
+        freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
+        evKitId: kit.id,
+        evKitLabel: kit.label,
+        towerRun: this.serializeTowerRun(run, todayDateKey),
+        savedRuns: this.serializeTowerSavesList(profile, todayDateKey),
+        maxSaves: MAX_TOWER_SAVES,
+      };
+    }
+
+    const mods = this.computeEffectiveTowerModifiers(run);
+    const availableFree = Math.max(0, Number(run.freeEvSwaps) || 0);
+    const currentCoins = Math.max(0, Number(run.coins) || 0);
+    let cost = 0;
+    let usedFreeVoucher = false;
+    if (availableFree > 0) {
+      run.freeEvSwaps = availableFree - 1;
+      usedFreeVoucher = true;
+    } else {
+      cost = Math.max(0, Number(mods.shopCosts.evKitSwap) || 0);
+      if (currentCoins < cost) {
+        throw new Error(
+          `Moedas insuficientes para trocar os EVs (necessário ${cost}, você tem ${currentCoins}).`
+        );
+      }
+      run.coins = currentCoins - cost;
+    }
+
     run.party = run.party.map((member, memberIdx) =>
       memberIdx === idx
         ? {
@@ -3738,12 +3789,14 @@ export class PvEManager {
     );
     run.updatedAt = new Date().toISOString();
 
-    const todayDateKey = getTodayDateKey();
     const nextProfile = this.applyTowerRunState(profile, run);
     await this.storage.savePvEProfile(nextProfile);
 
     return {
       ok: true,
+      cost,
+      usedFreeVoucher,
+      freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
       evKitId: kit.id,
       evKitLabel: kit.label,
       towerRun: this.serializeTowerRun(run, todayDateKey),
@@ -3774,6 +3827,60 @@ export class PvEManager {
     }
 
     const sanitized = sanitizeTowerSpMap(spMap);
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const currentMember = run.party[idx];
+    const currentBuild = getBuildForMember(currentMember, format);
+    const currentSp = currentMember.customSp
+      ? sanitizeTowerSpMap(currentMember.customSp)
+      : (() => {
+          const parsed = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+          const raw = String(currentBuild.evs || '');
+          const statKeys = { hp: 'hp', atk: 'atk', def: 'def', spa: 'spa', spd: 'spd', spe: 'spe' };
+          for (const part of raw.split('/')) {
+            const m = part.trim().match(/^(\d+)\s+([a-zA-Z]+)$/);
+            if (m && statKeys[m[2].toLowerCase()]) {
+              parsed[statKeys[m[2].toLowerCase()]] = Number(m[1]);
+            }
+          }
+          return parsed;
+        })();
+    const unchanged = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'].every(
+      (k) => (sanitized[k] || 0) === (currentSp[k] || 0)
+    );
+    const todayDateKey = getTodayDateKey();
+
+    if (unchanged) {
+      return {
+        ok: true,
+        unchanged: true,
+        cost: 0,
+        usedFreeVoucher: false,
+        freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
+        spMap: sanitized,
+        towerRun: this.serializeTowerRun(run, todayDateKey),
+        savedRuns: this.serializeTowerSavesList(profile, todayDateKey),
+        maxSaves: MAX_TOWER_SAVES,
+      };
+    }
+
+    const mods = this.computeEffectiveTowerModifiers(run);
+    const availableFree = Math.max(0, Number(run.freeEvSwaps) || 0);
+    const currentCoins = Math.max(0, Number(run.coins) || 0);
+    let cost = 0;
+    let usedFreeVoucher = false;
+    if (availableFree > 0) {
+      run.freeEvSwaps = availableFree - 1;
+      usedFreeVoucher = true;
+    } else {
+      cost = Math.max(0, Number(mods.shopCosts.evKitSwap) || 0);
+      if (currentCoins < cost) {
+        throw new Error(
+          `Moedas insuficientes para trocar os EVs (necessário ${cost}, você tem ${currentCoins}).`
+        );
+      }
+      run.coins = currentCoins - cost;
+    }
+
     run.party = run.party.map((member, memberIdx) =>
       memberIdx === idx
         ? {
@@ -3784,12 +3891,14 @@ export class PvEManager {
     );
     run.updatedAt = new Date().toISOString();
 
-    const todayDateKey = getTodayDateKey();
     const nextProfile = this.applyTowerRunState(profile, run);
     await this.storage.savePvEProfile(nextProfile);
 
     return {
       ok: true,
+      cost,
+      usedFreeVoucher,
+      freeEvSwaps: Math.max(0, Number(run.freeEvSwaps) || 0),
       spMap: sanitized,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
@@ -3819,6 +3928,43 @@ export class PvEManager {
       throw new Error('Natureza inválida.');
     }
 
+    const format = run.format === 'doubles' ? 'doubles' : 'singles';
+    const currentMember = run.party[idx];
+    const currentBuild = getBuildForMember(currentMember, format);
+    const todayDateKey = getTodayDateKey();
+
+    if (currentBuild.nature === nat.name) {
+      return {
+        ok: true,
+        unchanged: true,
+        cost: 0,
+        usedFreeVoucher: false,
+        freeNatureSwaps: Math.max(0, Number(run.freeNatureSwaps) || 0),
+        nature: nat.name,
+        towerRun: this.serializeTowerRun(run, todayDateKey),
+        savedRuns: this.serializeTowerSavesList(profile, todayDateKey),
+        maxSaves: MAX_TOWER_SAVES,
+      };
+    }
+
+    const mods = this.computeEffectiveTowerModifiers(run);
+    const availableFree = Math.max(0, Number(run.freeNatureSwaps) || 0);
+    const currentCoins = Math.max(0, Number(run.coins) || 0);
+    let cost = 0;
+    let usedFreeVoucher = false;
+    if (availableFree > 0) {
+      run.freeNatureSwaps = availableFree - 1;
+      usedFreeVoucher = true;
+    } else {
+      cost = Math.max(0, Number(mods.shopCosts.natureSwap) || 0);
+      if (currentCoins < cost) {
+        throw new Error(
+          `Moedas insuficientes para trocar a natureza (necessário ${cost}, você tem ${currentCoins}).`
+        );
+      }
+      run.coins = currentCoins - cost;
+    }
+
     run.party = run.party.map((member, memberIdx) =>
       memberIdx === idx
         ? {
@@ -3829,12 +3975,14 @@ export class PvEManager {
     );
     run.updatedAt = new Date().toISOString();
 
-    const todayDateKey = getTodayDateKey();
     const nextProfile = this.applyTowerRunState(profile, run);
     await this.storage.savePvEProfile(nextProfile);
 
     return {
       ok: true,
+      cost,
+      usedFreeVoucher,
+      freeNatureSwaps: Math.max(0, Number(run.freeNatureSwaps) || 0),
       nature: nat.name,
       towerRun: this.serializeTowerRun(run, todayDateKey),
       savedRuns: this.serializeTowerSavesList(nextProfile, todayDateKey),
@@ -4325,12 +4473,24 @@ export class PvEManager {
       if (workshopRerolls > 0) {
         run.bonusShopRerolls = (Number(run.bonusShopRerolls) || 0) + workshopRerolls;
       }
+      const workshopFreeEvs = Math.max(0, Number(workshop.bonusFreeEvSwaps) || 0);
+      const workshopFreeNats = Math.max(0, Number(workshop.bonusFreeNatureSwaps) || 0);
+      if (workshopFreeEvs > 0) {
+        run.freeEvSwaps = Math.max(0, Number(run.freeEvSwaps) || 0) + workshopFreeEvs;
+      }
+      if (workshopFreeNats > 0) {
+        run.freeNatureSwaps = Math.max(0, Number(run.freeNatureSwaps) || 0) + workshopFreeNats;
+      }
       chosenShopDivision = workshop.freeDivision;
       routeFreeRewardClaimed = false;
       forceMegaEvent = Boolean(workshop.opensSpecialShop);
       nodeLabelForHistory = workshop.title;
-      gainLabelForHistory = `+${coinsEarned} moedas · 1 grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? ` · +${workshopRerolls} roll grátis de loja` : ''}`;
-      notice = `Oficina de Campo: +${coinsEarned} moedas, 1 melhoria grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? ` e +${workshopRerolls} roll grátis de loja` : ''}.`;
+      const freeSwapLabel =
+        workshopFreeEvs > 0 || workshopFreeNats > 0
+          ? ` · +${workshopFreeEvs} EVs / +${workshopFreeNats} Natureza grátis`
+          : '';
+      gainLabelForHistory = `+${coinsEarned} moedas · 1 grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? ` · +${workshopRerolls} roll grátis de loja` : ''}${freeSwapLabel}`;
+      notice = `Oficina de Campo: +${coinsEarned} moedas, 1 melhoria grátis em ${workshop.freeDivisionLabel}${workshopRerolls > 0 ? `, +${workshopRerolls} roll grátis de loja` : ''}${freeSwapLabel}.`;
     } else {
       const eventData =
         run.pendingEvent?.eventData || getTowerEventForNode(seedKey, floorNum, targetNode.laneIndex);
@@ -4365,6 +4525,21 @@ export class PvEManager {
         run.bonusShopRerolls = (Number(run.bonusShopRerolls) || 0) + option.grantShopRerolls;
         buffParts.push(
           `+${option.grantShopRerolls} ${option.grantShopRerolls === 1 ? 'roll grátis de loja' : 'rolls grátis de loja'}`
+        );
+      }
+
+      if (option.grantFreeEvSwaps > 0) {
+        run.freeEvSwaps = Math.max(0, Number(run.freeEvSwaps) || 0) + option.grantFreeEvSwaps;
+        buffParts.push(
+          `+${option.grantFreeEvSwaps} ${option.grantFreeEvSwaps === 1 ? 'troca grátis de EVs' : 'trocas grátis de EVs'}`
+        );
+      }
+
+      if (option.grantFreeNatureSwaps > 0) {
+        run.freeNatureSwaps =
+          Math.max(0, Number(run.freeNatureSwaps) || 0) + option.grantFreeNatureSwaps;
+        buffParts.push(
+          `+${option.grantFreeNatureSwaps} ${option.grantFreeNatureSwaps === 1 ? 'troca grátis de Natureza' : 'trocas grátis de Natureza'}`
         );
       }
 

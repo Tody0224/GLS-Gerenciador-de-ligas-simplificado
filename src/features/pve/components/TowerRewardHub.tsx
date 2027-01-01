@@ -2263,22 +2263,22 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: EVs & NATUREZA (GRATUITO) ================= */}
+          {/* ================= ABA: EVs & NATUREZA ================= */}
           {activeTab === 'evs' && (
             <div className="space-y-4">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                  <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0" />
-                  <h2>EVs &amp; Natureza</h2>
-                </div>
-                <p className="text-xs text-[#8793A1]">
-                  Troque EVs e natureza de graça. IVs sempre 31.
-                </p>
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0" />
+                <h2>EVs &amp; Natureza</h2>
               </div>
               <TowerEvKitManager
                 party={run.party}
                 format={run.format}
                 mutatingRun={mutatingRun}
+                coins={run.coins}
+                natureSwapCost={run.shop?.costs?.natureSwap}
+                evKitSwapCost={run.shop?.costs?.evKitSwap}
+                freeNatureSwaps={run.freeNatureSwaps ?? run.shop?.freeNatureSwaps ?? 0}
+                freeEvSwaps={run.freeEvSwaps ?? run.shop?.freeEvSwaps ?? 0}
                 selectedPartyIndex={safeShopPartyIdx}
                 onSelectPartyIndex={selectPartyMember}
                 hideInlinePartySelector

@@ -292,4 +292,193 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
       ]).toContain(t);
     }
   });
+
+  it('cobra moedas para trocar Natureza e EVs, usa vouchers grátis quando disponíveis e rejeita sem saldo', async () => {
+    const storage = createInMemoryStorage();
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    const userId = 'u-cost-swap';
+    await storage.savePvEProfile({
+      userId,
+      towerRun: {
+        runId: 'run-cost-swap',
+        towerMode: 'classic',
+        format: 'doubles',
+        phase: 'ready',
+        currentFloor: 2,
+        floorsCleared: 1,
+        coins: 40,
+        freeNatureSwaps: 0,
+        freeEvSwaps: 0,
+        party: [
+          {
+            lineId: 'charmander',
+            stageIndex: 0,
+            branchId: null,
+            setIndex: 0,
+            customItem: 'Sitrus Berry',
+            customAbility: 'Blaze',
+            customNature: 'Adamant',
+            customEvKit: 'physical_fast',
+            customSp: null,
+            battlesWon: 1,
+            levelOffset: 0,
+          },
+        ],
+        itemInventory: [],
+        pendingChoices: [],
+        pendingBranchEvolutions: [],
+        pendingSignatureMoves: [],
+        rewardStepsDone: [],
+        rewardStepsSkipped: [],
+        eventDebuffs: [],
+      },
+      towerSaves: [],
+    });
+
+    // 1. Re-selecionar a mesma natureza ou kit não cobra nada
+    const sameNat = await manager.changeTowerMemberNature({
+      userId,
+      partyIndex: 0,
+      nature: 'Adamant',
+    });
+    expect(sameNat.ok).toBe(true);
+    expect(sameNat.unchanged).toBe(true);
+    expect(sameNat.cost).toBe(0);
+    expect(sameNat.towerRun.coins).toBe(40);
+
+    const sameEv = await manager.changeTowerMemberEvKit({
+      userId,
+      partyIndex: 0,
+      evKitId: 'physical_fast',
+    });
+    expect(sameEv.ok).toBe(true);
+    expect(sameEv.unchanged).toBe(true);
+    expect(sameEv.cost).toBe(0);
+    expect(sameEv.towerRun.coins).toBe(40);
+
+    // 2. Troca de Natureza cobra 30 moedas (sobram 10)
+    const natRes = await manager.changeTowerMemberNature({
+      userId,
+      partyIndex: 0,
+      nature: 'Jolly',
+    });
+    expect(natRes.ok).toBe(true);
+    expect(natRes.cost).toBe(30);
+    expect(natRes.usedFreeVoucher).toBe(false);
+    expect(natRes.towerRun.coins).toBe(10);
+
+    // 3. Sem moedas nem vouchers, trocar EVs falha com erro claro e não altera run
+    await expect(
+      manager.changeTowerMemberEvKit({
+        userId,
+        partyIndex: 0,
+        evKitId: 'special_fast',
+      })
+    ).rejects.toThrow(/Moedas insuficientes para trocar os EVs/);
+    expect((await storage.getPvEProfile(userId)).towerRun.coins).toBe(10);
+
+    // 4. Com voucher grátis de evento, troca de EVs e Natureza custa 0 moedas e decrementa o contador
+    const prof2 = await storage.getPvEProfile(userId);
+    prof2.towerRun.freeEvSwaps = 1;
+    prof2.towerRun.freeNatureSwaps = 1;
+    await storage.savePvEProfile(prof2);
+
+    const freeEv = await manager.changeTowerMemberEvKit({
+      userId,
+      partyIndex: 0,
+      evKitId: 'special_fast',
+    });
+    expect(freeEv.ok).toBe(true);
+    expect(freeEv.cost).toBe(0);
+    expect(freeEv.usedFreeVoucher).toBe(true);
+    expect(freeEv.freeEvSwaps).toBe(0);
+    expect(freeEv.towerRun.freeEvSwaps).toBe(0);
+    expect(freeEv.towerRun.coins).toBe(10);
+
+    const freeNat = await manager.changeTowerMemberNature({
+      userId,
+      partyIndex: 0,
+      nature: 'Timid',
+    });
+    expect(freeNat.ok).toBe(true);
+    expect(freeNat.cost).toBe(0);
+    expect(freeNat.usedFreeVoucher).toBe(true);
+    expect(freeNat.freeNatureSwaps).toBe(0);
+    expect(freeNat.towerRun.freeNatureSwaps).toBe(0);
+    expect(freeNat.towerRun.coins).toBe(10);
+  });
+
+  it('Pacto de Risco concede trocas grátis de EVs e Natureza e serializa nos dados da Torre', async () => {
+    const storage = createInMemoryStorage();
+    const manager = new PvEManager({ showdownLocalServer: null, storage, aiDecisionDelayMs: 0 });
+    const userId = 'u-pact-vouchers';
+    const runId = 'run-pact-vouchers';
+    const key = `${runId}:2:1`;
+    await storage.savePvEProfile({
+      userId,
+      towerRun: {
+        runId,
+        towerMode: 'classic',
+        format: 'doubles',
+        phase: 'reward_draft',
+        currentFloor: 2,
+        floorsCleared: 1,
+        coins: 100,
+        freeNatureSwaps: 0,
+        freeEvSwaps: 0,
+        party: [
+          {
+            lineId: 'charmander',
+            stageIndex: 0,
+            branchId: null,
+            setIndex: 0,
+            customItem: 'Sitrus Berry',
+            customAbility: 'Blaze',
+            battlesWon: 1,
+            levelOffset: 0,
+          },
+        ],
+        itemInventory: [],
+        pendingChoices: [],
+        pendingBranchEvolutions: [],
+        pendingSignatureMoves: [],
+        rewardStepsDone: [],
+        rewardStepsSkipped: [],
+        eventDebuffs: [],
+        specialEventStock: {
+          key,
+          type: 'risk_pact',
+          resolved: false,
+          resolvedSummary: null,
+          tradeResult: null,
+          forgeOutputs: [],
+          pacts: [
+            {
+              id: 'pact_evo',
+              title: 'Pacto da Ascensão',
+              rewardLabel: '+1 evolução · +2 trocas de EVs e Natureza',
+              rewardDetail: 'Teste de voucher grátis.',
+              penaltyLabel: '-35% moedas na próxima batalha',
+              debuffType: 'coin_penalty_next',
+              debuffScope: 'next_floor',
+              debuffTargetFloor: 2,
+              coinsGain: 0,
+              itemGain: null,
+              evoBoostAll: 0,
+              freeEvSwapsGain: 2,
+              freeNatureSwapsGain: 2,
+            },
+          ],
+        },
+      },
+      towerSaves: [],
+    });
+
+    const res = await manager.resolveTowerSpecialEvent({ userId, pactId: 'pact_evo' });
+    expect(res.ok).toBe(true);
+    expect(res.towerRun.freeEvSwaps).toBe(2);
+    expect(res.towerRun.freeNatureSwaps).toBe(2);
+    expect(res.towerRun.shop?.freeEvSwaps).toBe(2);
+    expect(res.towerRun.shop?.freeNatureSwaps).toBe(2);
+  });
 });

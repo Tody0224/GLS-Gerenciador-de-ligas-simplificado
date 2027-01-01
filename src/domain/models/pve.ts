@@ -350,6 +350,8 @@ export interface PvETowerEventOption {
   coinReward: number;
   grantRandomItems: number;
   grantShopRerolls?: number;
+  grantFreeEvSwaps?: number;
+  grantFreeNatureSwaps?: number;
   openMegaEvent: boolean;
   evoTrainingDelta: number;
   rewardDivision: PvEShopDivision | null;
@@ -605,11 +607,15 @@ export interface PvETowerShopState {
     abilitySwap?: number;
     megaStone?: number;
     signatureItem?: number;
+    natureSwap?: number;
+    evKitSwap?: number;
     baseItemSwap?: number;
     baseMoveSwap?: number;
     baseAbilitySwap?: number;
     baseMegaStone?: number;
     baseSignatureItem?: number;
+    baseNatureSwap?: number;
+    baseEvKitSwap?: number;
   };
   items: PvETowerShopItemOption[];
   itemPurchasedThisFloor?: boolean;
@@ -638,6 +644,8 @@ export interface PvETowerShopState {
   freeAnyShopRemaining?: number;
   freeMoveSwapRemaining?: number;
   freeItemSwapRemaining?: number;
+  freeNatureSwaps?: number;
+  freeEvSwaps?: number;
   itemShopBlocked?: boolean;
   itemShopBlockedBy?: string | null;
   recruitBlocked?: boolean;
@@ -731,6 +739,8 @@ export interface PvERoguelikeRun {
   floorsCleared: number;
   coins?: number;
   lastCoinsEarned?: number;
+  freeNatureSwaps?: number;
+  freeEvSwaps?: number;
   starterTarget: number;
   starterPoolSize?: number;
   starterRerollsUsed?: number;

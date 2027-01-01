@@ -1427,6 +1427,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
                 party={activeRun.party}
                 format={activeRun.format}
                 mutatingRun={mutatingRun}
+                coins={activeRun.coins}
+                natureSwapCost={activeRun.shop?.costs?.natureSwap}
+                evKitSwapCost={activeRun.shop?.costs?.evKitSwap}
+                freeNatureSwaps={activeRun.freeNatureSwaps ?? activeRun.shop?.freeNatureSwaps ?? 0}
+                freeEvSwaps={activeRun.freeEvSwaps ?? activeRun.shop?.freeEvSwaps ?? 0}
                 selectedPartyIndex={safeSelectedPartyIndex}
                 onSelectPartyIndex={setSelectedPartyIndex}
                 hideInlinePartySelector
@@ -1848,6 +1853,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               party={activeRun.party}
               format={activeRun.format}
               mutatingRun={mutatingRun}
+              coins={activeRun.coins}
+              natureSwapCost={activeRun.shop?.costs?.natureSwap}
+              evKitSwapCost={activeRun.shop?.costs?.evKitSwap}
+              freeNatureSwaps={activeRun.freeNatureSwaps ?? activeRun.shop?.freeNatureSwaps ?? 0}
+              freeEvSwaps={activeRun.freeEvSwaps ?? activeRun.shop?.freeEvSwaps ?? 0}
               selectedPartyIndex={safeSelectedPartyIndex}
               onSelectPartyIndex={setSelectedPartyIndex}
               hideInlinePartySelector
