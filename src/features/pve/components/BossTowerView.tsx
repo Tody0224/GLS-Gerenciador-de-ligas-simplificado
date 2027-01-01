@@ -938,7 +938,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       <div
         className={
           hasEndedParty
-            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-stretch'
             : 'flex flex-col'
         }
       >
@@ -1339,7 +1339,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       <div
         className={
           activeRun.party.length > 0
-            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-stretch'
             : 'flex flex-col'
         }
       >
@@ -1596,7 +1596,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     <div
       className={
         activeRun.party.length > 0
-          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-stretch'
           : 'flex flex-col'
       }
     >

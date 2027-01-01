@@ -34,6 +34,9 @@ import { FriendlyBattleInviteModal } from './FriendlyBattleInviteModal';
 export const FriendlyBattleOverlay: React.FC = () => {
   const location = useLocation();
   const isSocialChatPage = location.pathname.startsWith('/amigos');
+  const isPvePage =
+    location.pathname === '/pve' || location.pathname.startsWith('/pve/');
+  const isDockHiddenRoute = isSocialChatPage || isPvePage;
   const session = useAuthStore((s) => s.session);
   const dbAvailable = useAuthStore((s) => s.dbAvailable);
   const users = useAuthStore((s) => s.users);
@@ -189,10 +192,10 @@ export const FriendlyBattleOverlay: React.FC = () => {
         hasNew = true;
       }
     }
-    if (hasNew && !activeArena && !isSocialChatPage) {
+    if (hasNew && !activeArena && !isDockHiddenRoute) {
       setIsDockOpen(true);
     }
-  }, [incomingInvites, activeArena, isSocialChatPage]);
+  }, [incomingInvites, activeArena, isDockHiddenRoute]);
 
   const handleQuickChallengeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -286,8 +289,8 @@ export const FriendlyBattleOverlay: React.FC = () => {
 
   return (
     <>
-      {/* Aba retrátil destacada no canto inferior direito (oculta em /amigos, que já possui controles dedicados e campo de envio de chat no rodapé) */}
-      {!activeArena && !isSocialChatPage && (
+      {/* Aba retrátil destacada no canto inferior direito (oculta em /amigos e /pve) */}
+      {!activeArena && !isDockHiddenRoute && (
         <div className="fixed bottom-[4.6rem] right-3 lg:bottom-0 lg:right-4 z-40 flex flex-col items-end">
           <div
             className={`overflow-hidden bg-[#11151B] border border-[#28313C] border-t-2 border-t-[#38C8E8] shadow-2xl transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-sm lg:rounded-b-none lg:border-b-0 ${

@@ -889,7 +889,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     <div
       className={
         run.party.length > 0 && onToggleTeamDrawer
-          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start'
+          ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-stretch'
           : 'flex flex-col'
       }
     >

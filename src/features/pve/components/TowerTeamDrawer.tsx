@@ -235,10 +235,10 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
       aria-label="Gaveta do time da Torre"
       data-testid="tower-team-drawer"
       data-open={isOpen ? 'true' : 'false'}
-      className="fixed right-0 top-[74px] z-30 pointer-events-none flex items-start xl:sticky xl:top-[72px] xl:right-auto xl:z-20 xl:pointer-events-auto xl:block xl:w-full"
+      className="fixed right-0 top-[74px] z-30 pointer-events-none flex items-start xl:static xl:h-full xl:right-auto xl:z-20 xl:pointer-events-auto xl:flex xl:flex-col xl:w-full"
     >
       <div
-        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform xl:translate-x-0 xl:w-full ${
+        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform xl:translate-x-0 xl:w-full xl:h-full xl:flex xl:flex-col ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -285,7 +285,7 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
 
         {/* Corpo da lateral fixa do Time */}
         <div
-          className={`w-[320px] xl:w-full max-h-[calc(100vh-92px)] flex flex-col rounded-l-sm xl:rounded-sm border border-r-0 xl:border-r border-[#28313C] bg-[#0B0F15]/96 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] xl:shadow-[0_12px_32px_rgba(0,0,0,0.45)] transition-opacity duration-200 xl:opacity-100 xl:pointer-events-auto ${
+          className={`w-[320px] xl:w-full max-h-[calc(100vh-92px)] xl:max-h-none xl:flex-1 flex flex-col rounded-l-sm xl:rounded-sm border border-r-0 xl:border-r border-[#28313C] bg-[#0B0F15]/96 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] xl:shadow-[0_12px_32px_rgba(0,0,0,0.45)] transition-opacity duration-200 xl:opacity-100 xl:pointer-events-auto ${
             isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
@@ -373,8 +373,8 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
             </div>
           )}
 
-          {/* Corpo rolável: lista reordenável + ficha detalhada do Pokémon selecionado logo abaixo */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
+          {/* Corpo da lateral: rolável apenas em telas menores (< xl); no desktop expande junto com a coluna esquerda */}
+          <div className="flex-1 min-h-0 overflow-y-auto xl:overflow-visible p-2.5 space-y-2.5">
             {/* 1. Lista do time (seleção + drag-and-drop de ordem de entrada) */}
             <div className="space-y-1">
               {canReorderParty && (
