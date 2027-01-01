@@ -163,7 +163,7 @@ export function formatFriendlyBattleSummaryLabel(params: {
   const base = params.battleFormat === 'singles' ? 'Singles Custom' : 'Doubles Custom';
   const parts = [base];
   if (params.statSystem === 'champions_sp') {
-    parts.push('Champions SP');
+    parts.push('EVs Champions');
   }
   if (params.regulationName) {
     parts.push(`Regulação: ${params.regulationName}`);

@@ -285,7 +285,7 @@ export const SpeedComparisonView: React.FC<SpeedComparisonViewProps> = ({
 
       const spreadParts = [
         ...(selectedStat === 'hp' ? [] : [`${member.nature}`]),
-        `${member.evs[selectedStat]} ${isChampionsSp ? 'SP' : 'EV'}`,
+        `${member.evs[selectedStat]} EV`,
         `${isChampionsSp ? CHAMPIONS_FIXED_IV : member.ivs[selectedStat]} IV`,
         `Nv.${memberLevel}`,
       ];

@@ -130,9 +130,9 @@ export function getBenchmarksForStat(
   statSystem: StatTrainingSystem = 'ev'
 ): StatBenchmarkMeta[] {
   const isChampions = statSystem === 'champions_sp';
-  const maxLabel = isChampions ? '32 SP' : '252 EV';
+  const maxLabel = isChampions ? '32 EV' : '252 EV';
   const maxShort = isChampions ? '32' : '252';
-  const zeroLabel = isChampions ? '0 SP' : '0 EV';
+  const zeroLabel = '0 EV';
 
   if (stat === 'speed') {
     return getOpponentSpeedBenchmarks(statSystem);
@@ -142,7 +142,7 @@ export function getBenchmarksForStat(
       {
         id: 'max-neutral',
         label: `HP máximo (${maxLabel}, 31 IV)`,
-        shortLabel: `${maxShort}${isChampions ? ' SP' : ''} HP`,
+        shortLabel: `${maxShort}${isChampions ? ' EV' : ''} HP`,
         description: 'Investimento máximo em HP (defensivos e volumosos)',
       },
       {
@@ -150,7 +150,7 @@ export function getBenchmarksForStat(
         label: `Sem investimento (${zeroLabel}, 31 IV)`,
         shortLabel: `${zeroLabel} HP`,
         description: isChampions
-          ? 'Atacantes sem SP aplicados em HP (IVs fixos em 31)'
+          ? 'Atacantes sem EVs aplicados em HP (IVs fixos em 31)'
           : 'Atacantes sem investimento de EVs em HP',
       },
     ];
@@ -209,19 +209,19 @@ export function getBenchmarksForStat(
     {
       id: 'max-neutral',
       label: `Máximo neutro (natureza neutra, ${maxLabel}, 31 IV)`,
-      shortLabel: `${maxShort}${isChampions ? ' SP' : ''} Neutro`,
+      shortLabel: `${maxShort}${isChampions ? ' EV' : ''} Neutro`,
       description: `${maxLabel} em ${meta.label} com natureza neutra`,
     },
     {
       id: 'uninvested-neutral',
       label: `Sem investimento (natureza neutra, ${zeroLabel}, 31 IV)`,
       shortLabel: `${zeroLabel} Neutro`,
-      description: `Pokémon sem ${isChampions ? 'SP' : 'EVs'} aplicados em ${meta.label}`,
+      description: `Pokémon sem EVs aplicados em ${meta.label}`,
     },
     {
       id: 'min-negative',
       label: isChampions
-        ? `Mínimo (-natureza, 0 SP, 31 IV fixo)`
+        ? `Mínimo (-natureza, 0 EV, 31 IV fixo)`
         : `Mínimo (-natureza, 0 EV, 0 IV)`,
       shortLabel: isChampions ? `0- ${meta.shortLabel} (31 IV)` : `0- ${meta.shortLabel}`,
       description:

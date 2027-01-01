@@ -267,8 +267,8 @@ export const RegulationsPage: React.FC = () => {
                           }
                         >
                           {reg.statSystem === 'champions_sp'
-                            ? 'Champions SP (66 SP)'
-                            : 'EVs Clássicos (510 EV)'}
+                            ? 'EVs Champions (66 EVs)'
+                            : 'EVs Clássicos (510 EVs)'}
                         </span>
                       </p>
                     </div>

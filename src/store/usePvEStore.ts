@@ -841,7 +841,7 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       }
       return { ok: true };
     } catch {
-      const msg = 'Falha de rede ao trocar o kit de SP.';
+      const msg = 'Falha de rede ao trocar o kit de EVs.';
       set({ mutatingRun: false, error: msg });
       return { ok: false, error: msg };
     }

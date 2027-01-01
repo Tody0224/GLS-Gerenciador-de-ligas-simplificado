@@ -3689,7 +3689,7 @@ export class PvEManager {
     }
 
     if (!spMap || typeof spMap !== 'object') {
-      throw new Error('Distribuição de SP inválida.');
+      throw new Error('Distribuição de EVs inválida.');
     }
 
     const sanitized = sanitizeTowerSpMap(spMap);

@@ -536,10 +536,10 @@ export const FriendlyBattleInviteModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Sistema de Treinamento (EVs / Champions SP) */}
+          {/* Sistema de EVs */}
           <div className="space-y-2">
             <span className="block font-mono text-[11px] uppercase tracking-wider font-semibold text-[#8793A1]">
-              Sistema de Atributos (EVs / SP)
+              Sistema de EVs
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
@@ -573,13 +573,13 @@ export const FriendlyBattleInviteModal: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-xs font-bold text-[#F0F2F5]">Champions SP</span>
+                  <span className="font-display text-xs font-bold text-[#F0F2F5]">EVs Champions</span>
                   <span className="font-mono text-[10px] uppercase font-bold px-1.5 py-0.5 rounded-sm bg-[#38C8E8]/15 border border-[#38C8E8]/40 text-[#38C8E8]">
-                    66 SP
+                    66 EVs
                   </span>
                 </div>
                 <div className="text-[11px] text-[#8793A1] mt-0.5">
-                  0–32 SP por atributo • Máx. 66 SP • IVs 31 • Nv. 50
+                  0–32 EVs por atributo • Máx. 66 EVs • IVs 31 • Nv. 50
                 </div>
               </button>
             </div>

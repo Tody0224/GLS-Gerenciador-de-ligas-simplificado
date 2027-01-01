@@ -117,7 +117,7 @@ export function validateTeamAgainstRegulation(
         issues.push({
           slot: slotNumber,
           severity: 'error',
-          message: `Aba ${slotNumber} (${displayName}): Total de SP (${totalPoints}) excede o limite de ${limits.maxTotal} SP.`,
+          message: `Aba ${slotNumber} (${displayName}): Total de EVs (${totalPoints}) excede o limite de ${limits.maxTotal} EVs.`,
         });
       }
 
@@ -128,7 +128,7 @@ export function validateTeamAgainstRegulation(
         issues.push({
           slot: slotNumber,
           severity: 'error',
-          message: `Aba ${slotNumber} (${displayName}): Nenhum atributo pode ultrapassar ${limits.maxPerStat} SP.`,
+          message: `Aba ${slotNumber} (${displayName}): Nenhum atributo pode ultrapassar ${limits.maxPerStat} EVs.`,
         });
       }
 
@@ -137,7 +137,7 @@ export function validateTeamAgainstRegulation(
         issues.push({
           slot: slotNumber,
           severity: 'error',
-          message: `Aba ${slotNumber} (${displayName}): No modo Champions SP, todos os IVs devem estar fixados em ${CHAMPIONS_FIXED_IV}.`,
+          message: `Aba ${slotNumber} (${displayName}): No modo Champions, todos os IVs devem estar fixados em ${CHAMPIONS_FIXED_IV}.`,
         });
       }
     } else {

@@ -164,11 +164,11 @@ describe('statComparison (todos os 6 status)', () => {
     expect(benchMaxSpe).toBe(169);
 
     const speedBenchmarks = getBenchmarksForStat('speed', 'champions_sp');
-    expect(speedBenchmarks.some((b) => b.label.includes('32 SP'))).toBe(true);
+    expect(speedBenchmarks.some((b) => b.label.includes('32 EV'))).toBe(true);
     expect(speedBenchmarks.every((b) => !b.label.includes('0 IV'))).toBe(true);
 
     const minAtkBench = getBenchmarksForStat('attack', 'champions_sp').find((b) => b.id === 'min-negative');
     expect(minAtkBench?.label).toContain('31 IV');
-    expect(minAtkBench?.label).toContain('0 SP');
+    expect(minAtkBench?.label).toContain('0 EV');
   });
 });

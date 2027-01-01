@@ -294,7 +294,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                 </label>
                 {isChampions ? (
                   <span
-                    title="Nível fixo em 50 no modo Champions SP"
+                    title="Nível fixo em 50 no modo Champions"
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-sm bg-[#11151B] border border-[#28313C] text-xs font-mono tabular-nums text-[#38C8E8]"
                   >
                     <span>{CHAMPIONS_FIXED_LEVEL}</span>
@@ -519,7 +519,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[10px] font-mono">
                 <span className="uppercase tracking-wider text-[#8793A1] font-bold">
-                  {isChampions ? 'SP · IV 31 · Estágios' : 'EVs · IVs · Estágios'}
+                  {isChampions ? 'EVs · IV 31 · Estágios' : 'EVs · IVs · Estágios'}
                 </span>
                 <span
                   className={`tabular-nums font-bold ${
@@ -538,7 +538,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                         : 'text-[#8793A1] hover:text-[#F0F2F5]'
                     }`}
                   >
-                    EV
+                    0–252
                   </button>
                   <button
                     type="button"
@@ -549,7 +549,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                         : 'text-[#8793A1] hover:text-[#F0F2F5]'
                     }`}
                   >
-                    SP
+                    0–32
                   </button>
                 </div>
               </div>
@@ -678,7 +678,7 @@ export const DamageCalcCombatantCard: React.FC<DamageCalcCombatantCardProps> = (
                         <td className="py-1 px-1">
                           {isChampions ? (
                             <div
-                              title="IVs fixos em 31 no modo Champions SP"
+                              title="IVs fixos em 31 no modo Champions"
                               className="w-full px-1 py-0.5 rounded-sm bg-[#11151B]/50 border border-[#28313C]/60 text-center tabular-nums text-[#8793A1] select-none"
                             >
                               {CHAMPIONS_FIXED_IV}

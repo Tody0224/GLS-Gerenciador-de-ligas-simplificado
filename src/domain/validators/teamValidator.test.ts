@@ -136,8 +136,8 @@ describe('validação de golpes da Pokédex Nacional', () => {
     const issues = validateTeamAgainstRegulation(invalidSpTeam, championsReg);
     expect(issues).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ severity: 'error', message: expect.stringContaining('66 SP') }),
-        expect.objectContaining({ severity: 'error', message: expect.stringContaining('32 SP') }),
+        expect.objectContaining({ severity: 'error', message: expect.stringContaining('66 EVs') }),
+        expect.objectContaining({ severity: 'error', message: expect.stringContaining('32 EVs') }),
         expect.objectContaining({ severity: 'error', message: expect.stringContaining('fixados em 31') }),
       ])
     );

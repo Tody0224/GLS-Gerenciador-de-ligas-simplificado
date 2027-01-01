@@ -855,7 +855,7 @@ export const TeamBuilderPage: React.FC = () => {
               >
                 {(['ev', 'champions_sp'] as const).map((mode) => {
                   const isActiveMode = activeStatSystem === mode;
-                  const label = mode === 'champions_sp' ? 'Champions SP' : 'EVs';
+                  const label = mode === 'champions_sp' ? 'Champions (66)' : 'Clássico (510)';
                   return (
                     <button
                       key={mode}
@@ -868,7 +868,7 @@ export const TeamBuilderPage: React.FC = () => {
                       }}
                       title={
                         mode === 'champions_sp'
-                          ? 'Champions SP: 0–32 por atributo, máximo 66 SP, IVs fixos em 31 e Nv. 50'
+                          ? 'EVs Champions: 0–32 por atributo, máximo 66 EVs, IVs fixos em 31 e Nv. 50'
                           : 'EVs Clássicos: 0–252 por atributo, máximo 510 EVs e IVs livres'
                       }
                       className={`px-2 py-1 rounded-sm text-[11px] font-mono whitespace-nowrap transition-colors disabled:opacity-50 ${
@@ -939,7 +939,7 @@ export const TeamBuilderPage: React.FC = () => {
                 disabled={activeTeam.members.every((m) => m === null)}
                 title={
                   activeStatSystem === 'champions_sp'
-                    ? 'Copiar equipe no formato Champions SP (pronto para Showdown Champions)'
+                    ? 'Copiar equipe no formato Champions (EVs 0–32, pronto para Showdown Champions)'
                     : 'Copiar equipe completa no formato Pokémon Showdown'
                 }
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-[#F0F2F5] transition-colors whitespace-nowrap"
@@ -952,7 +952,7 @@ export const TeamBuilderPage: React.FC = () => {
                 ) : (
                   <>
                     <FileText className="w-3.5 h-3.5 text-[#38C8E8]" />
-                    <span>{activeStatSystem === 'champions_sp' ? 'PokePaste (SP)' : 'PokePaste'}</span>
+                    <span>{activeStatSystem === 'champions_sp' ? 'PokePaste (Champions)' : 'PokePaste'}</span>
                   </>
                 )}
               </button>
@@ -972,7 +972,7 @@ export const TeamBuilderPage: React.FC = () => {
                     window.setTimeout(() => setCopiedPasteMode(null), 2200);
                   }}
                   disabled={activeTeam.members.every((m) => m === null)}
-                  title="Converter SP para EVs tradicionais (0–252, máx. 510) e copiar PokePaste"
+                  title="Converter para EVs clássicos (0–252, máx. 510) e copiar PokePaste"
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-amber-400/70 border border-[#28313C] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-amber-200 transition-colors whitespace-nowrap"
                 >
                   {copiedPasteMode === 'ev' ? (
@@ -983,7 +983,7 @@ export const TeamBuilderPage: React.FC = () => {
                   ) : (
                     <>
                       <FileText className="w-3.5 h-3.5 text-amber-300" />
-                      <span>Exportar EVs</span>
+                      <span>Exportar EVs 0–252</span>
                     </>
                   )}
                 </button>

@@ -355,7 +355,7 @@ export const TournamentRegulationEditorModal: React.FC<
 
               <div className="space-y-2">
                 <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8793A1]">
-                  Sistema de Treinamento (EVs / SP)
+                  Sistema de EVs
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {([
@@ -366,8 +366,8 @@ export const TournamentRegulationEditorModal: React.FC<
                     },
                     {
                       value: 'champions_sp' as StatTrainingSystem,
-                      title: 'Champions SP',
-                      subtitle: '0–32 SP por atributo • 66 SP total • IVs 31 • Nv. 50',
+                      title: 'EVs Champions',
+                      subtitle: '0–32 EV por atributo • 66 EV total • IVs 31 • Nv. 50',
                     },
                   ]).map((opt) => {
                     const selected = (draft.statSystem ?? 'ev') === opt.value;

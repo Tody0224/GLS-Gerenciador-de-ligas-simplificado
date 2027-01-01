@@ -421,14 +421,14 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                 }`}
               >
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
                     <span
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold min-w-0 ${
                         opt.isMilestone ? 'text-fuchsia-300' : ui.accentText
                       }`}
                     >
                       <RewardIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="whitespace-nowrap">
+                      <span className="truncate">
                         {isFinalFloor
                           ? 'Campeão Final'
                           : opt.isMilestone
@@ -436,17 +436,9 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                             : ui.shortTitle}
                       </span>
                     </span>
-                    <span className="inline-flex items-center gap-2 shrink-0">
-                      {isEliteRoute && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold text-rose-300">
-                          <Flame className="w-3 h-3 text-rose-400 shrink-0" />
-                          <span>Elite</span>
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-300 tabular-nums">
-                        <Coins className="w-3.5 h-3.5" />
-                        <span>+{opt.estimatedCoins}</span>
-                      </span>
+                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                      <Coins className="w-3.5 h-3.5 shrink-0" />
+                      <span>+{opt.estimatedCoins}</span>
                     </span>
                   </div>
 
@@ -481,8 +473,14 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                   )}
 
                   <div className="space-y-1.5 border-t border-[#1D2430] pt-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.06em] text-[#6E7C8C]">
+                    <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono uppercase tracking-[0.06em] text-[#6E7C8C]">
                       <span className="whitespace-nowrap shrink-0">Equipe ({opt.teamSize})</span>
+                      {isEliteRoute && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold normal-case tracking-normal text-rose-300 shrink-0">
+                          <Flame className="w-3 h-3 text-rose-400 shrink-0" />
+                          <span>Elite</span>
+                        </span>
+                      )}
                     </div>
                     <div
                       className={`grid gap-1.5 ${
@@ -496,13 +494,13 @@ export const TowerEnemyPicker: React.FC<TowerEnemyPickerProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#1D2430] flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-[#8793A1] whitespace-nowrap">
+                <div className="pt-2 border-t border-[#1D2430] flex items-center justify-between gap-1.5 text-[11px] min-w-0">
+                  <span className="text-[#8793A1] truncate min-w-0">
                     {isFinalFloor
                       ? 'Final'
                       : isBlockedItemRoute
                         ? 'Só moedas'
-                        : `1 grátis em ${ui.shortTitle}`}
+                        : `1 grátis · ${ui.shortTitle}`}
                   </span>
                   {isSelected ? (
                     <span

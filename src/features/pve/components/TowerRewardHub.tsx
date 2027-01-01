@@ -53,7 +53,6 @@ import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerEvKitManager } from './TowerEvKitManager';
 import { TowerMoveFilterBar } from './TowerMoveFilterBar';
-import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerRunHeader } from './TowerRunHeader';
 import { TowerSignatureMoveBanner } from './TowerSignatureMoveBanner';
 import { TowerHubTabId, TowerTabDefinition, TowerTabRail } from './TowerTabRail';
@@ -569,7 +568,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   const tabs: TowerTabDefinition[] = [
     {
       id: 'time',
-      label: 'Time',
+      label: 'Recrutar',
       subtitle:
         hasPendingSignatureMove
           ? 'Golpe grátis!'
@@ -578,10 +577,10 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             : timeStatus === 'skipped'
               ? SKIP_REASON_SUBTITLE[skipReasons.time || 'manual']
               : hasPendingRecruitment
-                ? 'Recrutar'
+                ? 'Novo aliado'
                 : hasPendingBranch
                   ? 'Evoluções'
-                  : 'Revisar',
+                  : 'Pronto',
       status: timeStatus,
       isFree: freeTabs.time,
     },
@@ -645,7 +644,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     },
     {
       id: 'evs',
-      label: 'SP',
+      label: 'EVs',
       subtitle: 'IVs 31 · Natureza',
       status: 'info',
     },
@@ -878,7 +877,9 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   return (
     <div
       className={`flex flex-col ${
-        run.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+        run.party.length > 0
+          ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
+          : ''
       }`}
     >
       {/* Header unificado entre batalhas */}
@@ -972,16 +973,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: TIME ================= */}
+          {/* ================= ABA: RECRUTAR & EVOLUÇÕES ================= */}
           {activeTab === 'time' && (
             <div className="space-y-5">
               <StepSkipHeader
                 icon={<Users className="w-4 h-4 text-[#38C8E8]" />}
-                title="Time & Recrutamento"
-                description="Evolua Pokémon elegíveis e escolha seu novo integrante (se houver). Troque itens e veja a Mochila na aba Itens."
+                title="Recrutamento & Evoluções"
+                description="Evolua Pokémon elegíveis e recrute seu novo aliado. Reordene e inspecione sua equipe pela lateral direita."
                 status={timeStatus}
                 skipReason={skipReasons.time}
-                doneLabel="Time atualizado"
+                doneLabel="Recrutamento concluído"
                 skipDisabled={mutatingRun}
                 onSkip={() => void handleSkipStep('time')}
               />
@@ -1210,48 +1211,27 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 </div>
               ) : null}
 
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs text-[#8793A1]">
-                    Quer arrastar ou trocar itens com a Mochila?
-                  </div>
+              {isPartyFull && selectedChoice && (
+                <div className="rounded border border-amber-500/45 bg-amber-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+                  <span>
+                    Equipe cheia (6/6): clique no Pokémon na lateral direita que vai sair para entrar{' '}
+                    <strong className="text-amber-300">{selectedChoice.preview.species}</strong>.
+                  </span>
                   <button
                     type="button"
-                    onClick={() => handleSelectTab('items')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
+                    onClick={() => setPendingSwapChoiceId(null)}
+                    className="px-2.5 py-1 rounded border border-amber-400/45 bg-[#11151B] text-[11px] font-semibold text-amber-200 hover:bg-amber-500/15 cursor-pointer"
                   >
-                    <Package className="w-3.5 h-3.5" />
-                    <span>Gerenciar Itens & Mochila ({inventory.length}/{maxInventorySlots})</span>
+                    Cancelar troca
                   </button>
                 </div>
+              )}
 
-                <TowerPartySummaryGrid
-                  party={run.party}
-                  format={run.format}
-                  columns={3}
-                  headerTitle={`Sua Equipe (${run.party.length}/6)`}
-                  headerSubtitle={
-                    isPartyFull && selectedChoice
-                      ? `Selecione qual Pokémon sai para entrar ${selectedChoice.preview.species}.`
-                      : 'Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste SP e Natureza na aba SP.'
-                  }
-                  enablePartyReorder={Boolean(onReorderParty)}
-                  enableMoveReorder={Boolean(onReorderMoves)}
-                  mutatingRun={mutatingRun}
-                  onReorderParty={onReorderParty}
-                  onReorderMoves={onReorderMoves}
-                  replacementTargetSpecies={
-                    isPartyFull && selectedChoice ? selectedChoice.preview.species : null
-                  }
-                  onSelectReplacementSlot={(idx) => {
-                    if (!selectedChoice) return;
-                    const chosenId = selectedChoice.choiceId;
-                    setPendingSwapChoiceId(null);
-                    onPickChoice({ choiceId: chosenId, replaceIndex: idx });
-                  }}
-                  onCancelReplacement={() => setPendingSwapChoiceId(null)}
-                />
-              </div>
+              {!hasPendingRecruitment && !hasPendingBranch && !hasPendingSignatureMove && (
+                <div className="rounded border border-[#222B36] bg-[#0B0E14] px-4 py-3 text-xs text-[#8793A1]">
+                  Nenhum recrutamento ou evolução pendente neste andar. Inspecione e reordene sua equipe na lateral direita ou avance para as demais abas.
+                </div>
+              )}
             </div>
           )}
 
@@ -2247,16 +2227,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: SP & NATUREZA (GRATUITO) ================= */}
+          {/* ================= ABA: EVs & NATUREZA (GRATUITO) ================= */}
           {activeTab === 'evs' && (
             <div className="space-y-4">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
                   <SlidersHorizontal className="w-4 h-4 text-cyan-300 shrink-0" />
-                  <h2>SP &amp; Natureza</h2>
+                  <h2>EVs &amp; Natureza</h2>
                 </div>
                 <p className="text-xs text-[#8793A1]">
-                  Troque SP e natureza de graça. IVs sempre 31.
+                  Troque EVs e natureza de graça. IVs sempre 31.
                 </p>
               </div>
               <TowerEvKitManager
@@ -2392,13 +2372,26 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
       {run.party.length > 0 && onToggleTeamDrawer && (
         <TowerTeamDrawer
           party={run.party}
+          format={run.format}
           selectedPartyIndex={safeShopPartyIdx}
           onSelectPartyIndex={selectPartyMember}
           activeTab={activeTab}
           coins={coins}
           isOpen={isTeamDrawerOpen}
           onToggleOpen={onToggleTeamDrawer}
-          onOpenFullTeamTab={() => setActiveTab('time')}
+          mutatingRun={mutatingRun}
+          onReorderParty={onReorderParty}
+          onReorderMoves={onReorderMoves}
+          replacementTargetSpecies={
+            isPartyFull && selectedChoice ? selectedChoice.preview.species : null
+          }
+          onSelectReplacementSlot={(idx) => {
+            if (!selectedChoice) return;
+            const chosenId = selectedChoice.choiceId;
+            setPendingSwapChoiceId(null);
+            onPickChoice({ choiceId: chosenId, replaceIndex: idx });
+          }}
+          onCancelReplacement={() => setPendingSwapChoiceId(null)}
         />
       )}
     </div>

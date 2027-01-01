@@ -423,7 +423,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
             </label>
 
             <label
-              title={isChampions ? 'Nível fixo em 50 no modo Champions SP' : undefined}
+              title={isChampions ? 'Nível fixo em 50 no modo Champions' : undefined}
               className={`flex min-w-0 items-center gap-1 bg-[#080A0E] border rounded-sm px-2 py-1 ${
                 isChampions
                   ? 'border-[#28313C]/80 opacity-85'
@@ -738,7 +738,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-mono font-semibold text-[#F0F2F5] flex items-center gap-1">
                 <BarChart3 className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>{isChampions ? 'Champions SP & Status Final' : 'EVs & Status Final'}</span>
+                <span>EVs &amp; Status Final</span>
               </span>
               <span
                 data-testid="stat-budget-summary"
@@ -777,11 +777,11 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
               <span>Stat</span>
               <span className="text-right">Base</span>
               <span className="text-center">
-                {isChampions ? 'SP (0–32)' : 'EVs (0–252)'}
+                {isChampions ? 'EVs (0–32)' : 'EVs (0–252)'}
               </span>
               <span
                 className="text-center inline-flex items-center justify-center gap-1"
-                title={isChampions ? 'IVs fixos em 31 no modo Champions SP' : undefined}
+                title={isChampions ? 'IVs fixos em 31 no modo Champions' : undefined}
               >
                 <span>IV</span>
                 {isChampions && <Lock className="w-2.5 h-2.5 text-[#38C8E8]" />}
@@ -855,7 +855,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
                   <div className="flex justify-center">
                     {isChampions ? (
                       <div
-                        title="IVs fixos em 31 no modo Champions SP"
+                        title="IVs fixos em 31 no modo Champions"
                         className="w-full px-2 py-1 rounded-sm bg-[#080A0E]/60 border border-[#28313C]/70 flex items-center justify-end gap-1 font-mono tabular-nums text-xs text-[#8793A1] select-none"
                       >
                         <span>31</span>

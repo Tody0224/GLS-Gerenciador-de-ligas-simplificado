@@ -61,8 +61,8 @@ export function getStatSystemLimits(statSystem: StatTrainingSystem): StatSystemL
       statSystem: 'champions_sp',
       maxPerStat: MAX_SINGLE_STAT_SP,
       maxTotal: MAX_TOTAL_SP,
-      unitLabel: 'SP',
-      unitPluralLabel: 'SP',
+      unitLabel: 'EV',
+      unitPluralLabel: 'EVs',
       fixedIv: CHAMPIONS_FIXED_IV,
       fixedLevel: CHAMPIONS_FIXED_LEVEL,
     };

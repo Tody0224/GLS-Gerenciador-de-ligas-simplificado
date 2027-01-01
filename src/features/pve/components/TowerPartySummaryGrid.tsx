@@ -716,7 +716,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                 <div className="min-w-0 col-span-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <span className="text-[10px] uppercase tracking-[0.06em] text-[#6E7C8C]">
-                      SP
+                      EVs
                     </span>
                     <span
                       className="font-mono text-[10px] text-[#38C8E8] break-words text-right"
@@ -769,7 +769,7 @@ export const TowerPartySummaryGrid: React.FC<TowerPartySummaryGridProps> = ({
                           }`}
                           title={
                             baseVal !== undefined
-                              ? `${label}: ${finalVal} (Base ${baseVal} · ${evVal} SP · 31 IV)`
+                              ? `${label}: ${finalVal} (Base ${baseVal} · ${evVal} EV · 31 IV)`
                               : `${label}: ${finalVal}`
                           }
                         >

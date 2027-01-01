@@ -44,7 +44,6 @@ import {
 import { useAuthStore } from '../../../store/useAuthStore';
 import { shouldUseLocalBrowserCache } from '../../../services/storage/localBrowserCache';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
-import { TowerPartySummaryGrid } from './TowerPartySummaryGrid';
 import { TowerAugmentDraftView } from './TowerAugmentDraftView';
 import { ActiveAugmentsStrip } from './TowerAugmentHud';
 import { TowerEvKitManager } from './TowerEvKitManager';
@@ -297,7 +296,7 @@ const RoguelikeChoiceCard: React.FC<{
           )}
           {mon.evs && (
             <div className="flex items-center justify-between gap-2 text-[#C3CCD6]">
-              <span className="text-[#8793A1]">SP</span>
+              <span className="text-[#8793A1]">EVs</span>
               <span className="font-mono text-[10px] text-[#38C8E8] truncate text-right" title={mon.evs}>
                 {mon.evs}
               </span>
@@ -478,15 +477,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
     const landingTabs: TowerTabDefinition[] = [
       {
-        id: 'time',
-        label: 'Time',
-        subtitle: hasEndedParty
-          ? `${activeRun?.party.length ?? 0}/6 final`
-          : 'Sem time',
-        status: hasEndedParty ? 'info' : 'locked',
-        badgeText: hasEndedParty ? undefined : 'Draft',
-      },
-      {
         id: 'loja',
         label: 'Loja',
         subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
@@ -516,7 +506,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
       {
         id: 'evs',
-        label: 'SP',
+        label: 'EVs',
         subtitle: isEndedRun ? 'Run encerrada' : 'Após vencer',
         status: 'locked',
         badgeText: endedStatusLabel,
@@ -529,8 +519,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
     ];
 
-    const landingViewTab: TowerHubTabId =
-      hasEndedParty && activeHubTab === 'time' ? 'time' : 'combate';
+    const landingViewTab: TowerHubTabId = 'combate';
 
     const newRunPanel = (
       <section className="gls-panel p-4 sm:p-5 space-y-4 min-w-0 h-full flex flex-col">
@@ -897,7 +886,11 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     );
 
     return (
-      <div className="flex flex-col">
+      <div
+        className={`flex flex-col ${
+          hasEndedParty ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]' : ''
+        }`}
+      >
         <TowerRunHeader
           attachedBottom
           accentStyle={isEndedRun ? (isVictory ? 'emerald' : 'danger') : 'rainbow'}
@@ -955,7 +948,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           tabs={landingTabs}
           activeTab={landingViewTab}
           onSelectTab={(tabId) => {
-            if (tabId === 'combate' || (tabId === 'time' && hasEndedParty)) {
+            if (tabId === 'combate') {
               setActiveHubTab(tabId);
             }
           }}
@@ -966,17 +959,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
         <div className="mt-4 space-y-4">
           {errorBanner}
-          {landingViewTab === 'time' && hasEndedParty && activeRun ? (
-            <main className="gls-panel p-4 sm:p-5 min-w-0">
-              <TowerPartySummaryGrid
-                party={activeRun.party}
-                format={activeRun.format}
-                columns={3}
-                headerTitle="Equipe da Escalada Anterior"
-                headerSubtitle="Resumo competitivo completo (nível, natureza, SP, IVs, atributos finais, item, habilidade e golpes)."
-              />
-            </main>
-          ) : hasEndedMap && activeRun ? (
+          {hasEndedMap && activeRun ? (
             <main className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-stretch min-w-0">
               <div className="order-2 xl:order-1 min-w-0 xl:relative">
                 <div className="xl:absolute xl:inset-0 min-w-0">
@@ -998,6 +981,19 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <main className="min-w-0">{newRunPanel}</main>
           )}
         </div>
+        {hasEndedParty && activeRun && (
+          <TowerTeamDrawer
+            party={activeRun.party}
+            format={activeRun.format}
+            selectedPartyIndex={safeSelectedPartyIndex}
+            onSelectPartyIndex={setSelectedPartyIndex}
+            activeTab={landingViewTab}
+            coins={activeRun.coins ?? 0}
+            isOpen={isTeamDrawerOpen}
+            onToggleOpen={handleToggleTeamDrawer}
+            readOnly
+          />
+        )}
       </div>
     );
   }
@@ -1025,7 +1021,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     const draftTabs: TowerTabDefinition[] = [
       {
         id: 'time',
-        label: 'Time',
+        label: 'Iniciais',
         subtitle: `Draft ${selectedStarterIds.length}/${starterTarget}`,
         status: isComplete ? 'done' : 'pending',
       },
@@ -1059,7 +1055,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
       {
         id: 'evs',
-        label: 'SP',
+        label: 'EVs',
         subtitle: 'Após vencer',
         status: 'locked',
         badgeText: 'Pós-luta',
@@ -1252,12 +1248,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
     const augmentTabs: TowerTabDefinition[] = [
       {
-        id: 'time',
-        label: 'Time',
-        subtitle: `${activeRun.party.length}/6 Pokémon`,
-        status: 'info',
-      },
-      {
         id: 'loja',
         label: 'Loja',
         subtitle: 'Após vencer',
@@ -1286,7 +1276,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
       {
         id: 'evs',
-        label: 'SP',
+        label: 'EVs',
         subtitle: 'IVs 31 · Natureza',
         status: 'info',
       },
@@ -1298,14 +1288,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       },
     ];
     const augmentViewTab: TowerHubTabId =
-      activeHubTab === 'time' || activeHubTab === 'items' || activeHubTab === 'evs'
-        ? activeHubTab
-        : 'combate';
+      activeHubTab === 'items' || activeHubTab === 'evs' ? activeHubTab : 'combate';
 
     return (
       <div
         className={`flex flex-col ${
-          activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+          activeRun.party.length > 0
+            ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
+            : ''
         }`}
       >
         <TowerRunHeader
@@ -1344,7 +1334,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           tabs={augmentTabs}
           activeTab={augmentViewTab}
           onSelectTab={(tabId) => {
-            if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
+            if (tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
               setActiveHubTab(tabId);
             }
           }}
@@ -1364,45 +1354,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             />
           )}
 
-          {augmentViewTab === 'time' ? (
-            <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-[#8793A1]">
-                  Quer trocar itens, acessar a Mochila ou ajustar SP e Natureza?
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveHubTab('evs')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>SP &amp; Natureza</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveHubTab('items')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
-                  >
-                    <Package className="w-3.5 h-3.5" />
-                    <span>Abrir Itens & Mochila ({invAug.length}/{maxInvAug})</span>
-                  </button>
-                </div>
-              </div>
-              <TowerPartySummaryGrid
-                party={activeRun.party}
-                format={activeRun.format}
-                columns={3}
-                headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-                headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste SP e Natureza na aba SP."
-                enablePartyReorder={Boolean(onReorderParty)}
-                enableMoveReorder={Boolean(onReorderMoves)}
-                mutatingRun={mutatingRun}
-                onReorderParty={onReorderParty}
-                onReorderMoves={onReorderMoves}
-              />
-            </main>
-          ) : augmentViewTab === 'items' ? (
+          {augmentViewTab === 'items' ? (
             <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
@@ -1429,10 +1381,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
                   <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                  <span>SP &amp; Natureza</span>
+                  <span>EVs &amp; Natureza</span>
                 </div>
                 <p className="text-xs text-[#8793A1]">
-                  Troque SP e natureza de graça. IVs sempre 31.
+                  Troque EVs e natureza de graça. IVs sempre 31.
                 </p>
               </div>
               <TowerEvKitManager
@@ -1468,13 +1420,16 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         {activeRun.party.length > 0 && (
           <TowerTeamDrawer
             party={activeRun.party}
+            format={activeRun.format}
             selectedPartyIndex={safeSelectedPartyIndex}
             onSelectPartyIndex={setSelectedPartyIndex}
             activeTab={augmentViewTab}
             coins={activeRun.coins ?? 0}
             isOpen={isTeamDrawerOpen}
             onToggleOpen={handleToggleTeamDrawer}
-            onOpenFullTeamTab={() => setActiveHubTab('time')}
+            mutatingRun={mutatingRun}
+            onReorderParty={onReorderParty}
+            onReorderMoves={onReorderMoves}
           />
         )}
       </div>
@@ -1547,15 +1502,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
   const readyTabs: TowerTabDefinition[] = [
     {
-      id: 'time',
-      label: 'Time',
-      subtitle: hasReadyPendingSignatureMove
-        ? 'Golpe assinatura grátis!'
-        : `${activeRun.party.length}/6 Pokémon`,
-      status: 'info',
-      isFree: hasReadyPendingSignatureMove,
-    },
-    {
       id: 'loja',
       label: 'Loja',
       subtitle: 'Após vencer',
@@ -1584,7 +1530,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     },
     {
       id: 'evs',
-      label: 'SP',
+      label: 'EVs',
       subtitle: 'IVs 31 · Natureza',
       status: 'info',
     },
@@ -1596,14 +1542,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     },
   ];
   const readyViewTab: TowerHubTabId =
-    activeHubTab === 'time' || activeHubTab === 'items' || activeHubTab === 'evs'
-      ? activeHubTab
-      : 'combate';
+    activeHubTab === 'items' || activeHubTab === 'evs' ? activeHubTab : 'combate';
 
   return (
     <div
       className={`flex flex-col ${
-        activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+        activeRun.party.length > 0
+          ? 'xl:pr-[348px] min-[1400px]:pr-[280px] 2xl:pr-[228px]'
+          : ''
       }`}
     >
       <TowerRunHeader
@@ -1678,7 +1624,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         tabs={readyTabs}
         activeTab={readyViewTab}
         onSelectTab={(tabId) => {
-          if (tabId === 'time' || tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
+          if (tabId === 'items' || tabId === 'evs' || tabId === 'combate') {
             setActiveHubTab(tabId);
           }
         }}
@@ -1836,45 +1782,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
         </section>
       )}
 
-        {readyViewTab === 'time' ? (
-          <main className="gls-panel p-4 sm:p-5 space-y-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-[#8793A1]">
-                Quer arrastar itens com a Mochila ou ajustar SP e Natureza?
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveHubTab('evs')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-cyan-400/45 bg-[#121822] text-cyan-200 hover:border-cyan-300 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>SP &amp; Natureza</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveHubTab('items')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-amber-400/45 bg-[#121822] text-amber-200 hover:border-amber-300 cursor-pointer"
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Abrir Itens & Mochila ({inventoryReady.length}/{maxInventorySlotsReady})</span>
-                </button>
-              </div>
-            </div>
-            <TowerPartySummaryGrid
-              party={activeRun.party}
-              format={activeRun.format}
-              columns={3}
-              headerTitle={`Sua Equipe (${activeRun.party.length}/6)`}
-              headerSubtitle="Arraste os cards para mudar a ordem de entrada ou os golpes para reordenar. Ajuste SP e Natureza na aba SP."
-              enablePartyReorder={Boolean(onReorderParty)}
-              enableMoveReorder={Boolean(onReorderMoves)}
-              mutatingRun={mutatingRun}
-              onReorderParty={onReorderParty}
-              onReorderMoves={onReorderMoves}
-            />
-          </main>
-        ) : readyViewTab === 'items' ? (
+        {readyViewTab === 'items' ? (
           <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
@@ -1901,10 +1809,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
                 <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                <span>SP &amp; Natureza</span>
+                <span>EVs &amp; Natureza</span>
               </div>
               <p className="text-xs text-[#8793A1]">
-                Troque SP e natureza de graça. IVs sempre 31.
+                Troque EVs e natureza de graça. IVs sempre 31.
               </p>
             </div>
             <TowerEvKitManager
@@ -1980,13 +1888,16 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
       {activeRun.party.length > 0 && (
         <TowerTeamDrawer
           party={activeRun.party}
+          format={activeRun.format}
           selectedPartyIndex={safeSelectedPartyIndex}
           onSelectPartyIndex={setSelectedPartyIndex}
           activeTab={readyViewTab}
           coins={activeRun.coins ?? 0}
           isOpen={isTeamDrawerOpen}
           onToggleOpen={handleToggleTeamDrawer}
-          onOpenFullTeamTab={() => setActiveHubTab('time')}
+          mutatingRun={mutatingRun}
+          onReorderParty={onReorderParty}
+          onReorderMoves={onReorderMoves}
         />
       )}
     </div>

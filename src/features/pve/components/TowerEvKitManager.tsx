@@ -169,7 +169,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
     setErrorMessage(null);
     const res = await onChangeEvKit(safeIdx, evKitId);
     if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
-      setErrorMessage(res.error || 'Não foi possível alterar o kit de SP.');
+      setErrorMessage(res.error || 'Não foi possível alterar o kit de EVs.');
     }
   };
 
@@ -305,7 +305,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                     )}
                   </span>
                   <span className="text-[#38C8E8]" data-testid="ev-tab-selected-evs">
-                    SP: {selectedMon.evs || activeKit.evs}
+                    EVs: {selectedMon.evs || activeKit.evs}
                   </span>
                   {displayedStats && displayedStats.hp > 1 && displayedStats.hp % 2 === 0 && (
                     <span className="px-1.5 py-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 text-[10px] font-mono text-emerald-300">
@@ -343,8 +343,8 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                         }`}
                         title={
                           baseVal !== undefined
-                            ? `${label} (Nv.${level}): ${finalVal} · Base ${baseVal} · ${spVal} SP · 31 IV`
-                            : `${label} (Nv.${level}): ${finalVal} · ${spVal} SP · 31 IV`
+                            ? `${label} (Nv.${level}): ${finalVal} · Base ${baseVal} · ${spVal} EV · 31 IV`
+                            : `${label} (Nv.${level}): ${finalVal} · ${spVal} EV · 31 IV`
                         }
                       >
                         <div
@@ -386,7 +386,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                               spVal > 0 ? 'text-[#38C8E8]' : 'text-[#4B5868]'
                             }`}
                           >
-                            {spVal} SP
+                            {spVal} EV
                           </div>
                         )}
                       </div>
@@ -444,12 +444,12 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
           )}
         </div>
 
-        {/* Kits prontos de SP */}
+        {/* Kits prontos de EVs */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
             <span className="inline-flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
-              <span>Kits de SP (66 SP · gratuito)</span>
+              <span>Kits de EVs (66 EVs · gratuito)</span>
             </span>
             <span className="text-[10px] normal-case text-emerald-300/90">
               HP ajustado para valor par

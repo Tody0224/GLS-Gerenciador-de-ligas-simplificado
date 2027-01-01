@@ -224,7 +224,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
 
           <div className="space-y-2">
             <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8793A1]">
-              Sistema de Treinamento (EVs / SP)
+              Sistema de EVs
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -266,14 +266,14 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-[#38C8E8]">
-                    Champions SP
+                    EVs Champions
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-[#38C8E8]">
-                    32 / 66 SP
+                    32 / 66 EVs
                   </span>
                 </div>
                 <p className="text-[11px] text-[#8793A1] mt-1">
-                  0 a 32 SP por atributo (teto 66 SP), IVs fixos em 31 e Nv. 50.
+                  0 a 32 EVs por atributo (teto 66 EVs), IVs fixos em 31 e Nv. 50.
                 </p>
               </button>
             </div>
