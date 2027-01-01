@@ -381,7 +381,29 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onToggleTeamDrawer,
   onOpenTeamDrawer,
 }) => {
-  const [activeTab, setActiveTab] = useState<TowerHubTabId>('time');
+  const rewardHubKey = `${run.runId}:${run.currentFloor}`;
+  const [activeTab, setActiveTab] = useState<TowerHubTabId>(() => {
+    try {
+      const raw = window.localStorage.getItem('gls_tower_reward_tab');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { key?: string; tab?: TowerHubTabId };
+        if (parsed.key === rewardHubKey && parsed.tab) return parsed.tab;
+      }
+    } catch {
+      // ignora erro de armazenamento
+    }
+    return 'time';
+  });
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        'gls_tower_reward_tab',
+        JSON.stringify({ key: rewardHubKey, tab: activeTab })
+      );
+    } catch {
+      // ignora erro de armazenamento
+    }
+  }, [rewardHubKey, activeTab]);
   const [pendingSwapChoiceId, setPendingSwapChoiceId] = useState<string | null>(null);
   const [pendingCombatModalOpen, setPendingCombatModalOpen] = useState(false);
   const [shopPartyIndex, setShopPartyIndex] = useState(0);

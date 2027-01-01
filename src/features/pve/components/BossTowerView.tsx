@@ -416,10 +416,43 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     return window.innerWidth >= 1280;
   });
 
+  const towerHubRunKey = activeRun
+    ? `${activeRun.runId}:${activeRun.phase}:${activeRun.currentFloor}`
+    : null;
+
+  const readSavedTowerHubTab = (key: string | null): TowerHubTabId | null => {
+    if (!key) return null;
+    try {
+      const raw = window.localStorage.getItem('gls_tower_hub_tab');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { key?: string; tab?: TowerHubTabId };
+      if (parsed.key === key && parsed.tab) return parsed.tab;
+    } catch {
+      // ignora erro de armazenamento
+    }
+    return null;
+  };
+
   // Estado local da navegação da barra de abas esquerda
-  const [activeHubTab, setActiveHubTab] = useState<TowerHubTabId>(
-    activeRun?.phase === 'drafting_starter' ? 'time' : 'combate'
-  );
+  const [activeHubTab, setActiveHubTabState] = useState<TowerHubTabId>(() => {
+    const saved = readSavedTowerHubTab(towerHubRunKey);
+    if (saved) return saved;
+    return activeRun?.phase === 'drafting_starter' ? 'time' : 'combate';
+  });
+
+  const setActiveHubTab = (nextTab: TowerHubTabId) => {
+    setActiveHubTabState(nextTab);
+    if (towerHubRunKey) {
+      try {
+        window.localStorage.setItem(
+          'gls_tower_hub_tab',
+          JSON.stringify({ key: towerHubRunKey, tab: nextTab })
+        );
+      } catch {
+        // ignora erro de armazenamento
+      }
+    }
+  };
 
   useEffect(() => {
     setSelectedPartyIndex(0);
@@ -431,7 +464,10 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
     setPendingSwapChoiceId(null);
     setConfirmDeleteSaveId(null);
     setConfirmReset(false);
-    setActiveHubTab(activeRun?.phase === 'drafting_starter' ? 'time' : 'combate');
+    const saved = readSavedTowerHubTab(towerHubRunKey);
+    setActiveHubTabState(
+      saved ?? (activeRun?.phase === 'drafting_starter' ? 'time' : 'combate')
+    );
   }, [activeRun?.runId, activeRun?.phase, activeRun?.currentFloor]);
 
   const safeSelectedPartyIndex = Math.max(

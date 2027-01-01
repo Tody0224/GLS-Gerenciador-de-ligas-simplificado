@@ -247,19 +247,54 @@ async function pveFetch(
   return attachLocalCacheCapture(res);
 }
 
+const PVE_ACTIVE_TAB_KEY = 'gls_pve_active_tab';
+const PVE_DAILY_FORMAT_KEY = 'gls_pve_daily_format';
+
+function readStoredPvETab(): PvEMode {
+  try {
+    const val = window.localStorage.getItem(PVE_ACTIVE_TAB_KEY);
+    return val === 'tower' ? 'tower' : 'daily';
+  } catch {
+    return 'daily';
+  }
+}
+
+function readStoredDailyFormat(): PvEFormat | null {
+  try {
+    const val = window.localStorage.getItem(PVE_DAILY_FORMAT_KEY);
+    return val === 'singles' || val === 'doubles' ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 export const usePvEStore = create<PvEState>((set, get) => ({
   overview: null,
   loading: false,
   starting: false,
   mutatingRun: false,
   error: null,
-  activeTab: 'daily',
-  dailyFormat: 'singles',
+  activeTab: readStoredPvETab(),
+  dailyFormat: readStoredDailyFormat() ?? 'singles',
   activeSession: null,
 
-  setActiveTab: (tab) => set({ activeTab: tab, error: null }),
+  setActiveTab: (tab) => {
+    try {
+      window.localStorage.setItem(PVE_ACTIVE_TAB_KEY, tab);
+    } catch {
+      // ignora erro de armazenamento
+    }
+    set({ activeTab: tab, error: null });
+  },
 
-  setDailyFormat: (dailyFormat) => set({ dailyFormat, error: null }),
+  setDailyFormat: (dailyFormat) => {
+    try {
+      window.localStorage.setItem(PVE_DAILY_FORMAT_KEY, dailyFormat);
+    } catch {
+      // ignora erro de armazenamento
+    }
+    set({ dailyFormat, error: null });
+  },
 
   clearError: () => set({ error: null }),
 
@@ -301,10 +336,10 @@ export const usePvEStore = create<PvEState>((set, get) => ({
       }
 
       const isInitialLoad = get().overview === null;
+      const storedDailyFormat = readStoredDailyFormat();
       const nextDailyFormat: PvEFormat = isInitialLoad
-        ? data.dailyChallenge?.format === 'doubles'
-          ? 'doubles'
-          : 'singles'
+        ? storedDailyFormat ??
+          (data.dailyChallenge?.format === 'doubles' ? 'doubles' : 'singles')
         : get().dailyFormat;
 
       const nextOverview = data as PvEOverviewResponse;
