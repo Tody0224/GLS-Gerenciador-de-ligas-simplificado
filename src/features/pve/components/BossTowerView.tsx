@@ -408,13 +408,6 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
   const [selectedPartyIndex, setSelectedPartyIndex] = useState(0);
   const [isTeamDrawerOpen, setIsTeamDrawerOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    try {
-      const saved = window.localStorage.getItem('gls_tower_team_drawer_open');
-      if (saved === '0') return false;
-      if (saved === '1') return true;
-    } catch {
-      // ignora indisponibilidade de storage
-    }
     return window.innerWidth >= 1280;
   });
 
@@ -1311,8 +1304,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
     return (
       <div
-        className={`flex flex-col transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          isTeamDrawerOpen && activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+        className={`flex flex-col ${
+          activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
         }`}
       >
         <TowerRunHeader
@@ -1478,6 +1471,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
             selectedPartyIndex={safeSelectedPartyIndex}
             onSelectPartyIndex={setSelectedPartyIndex}
             activeTab={augmentViewTab}
+            coins={activeRun.coins ?? 0}
             isOpen={isTeamDrawerOpen}
             onToggleOpen={handleToggleTeamDrawer}
             onOpenFullTeamTab={() => setActiveHubTab('time')}
@@ -1608,8 +1602,8 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
   return (
     <div
-      className={`flex flex-col transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-        isTeamDrawerOpen && activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+      className={`flex flex-col ${
+        activeRun.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
       }`}
     >
       <TowerRunHeader
@@ -1989,6 +1983,7 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
           selectedPartyIndex={safeSelectedPartyIndex}
           onSelectPartyIndex={setSelectedPartyIndex}
           activeTab={readyViewTab}
+          coins={activeRun.coins ?? 0}
           isOpen={isTeamDrawerOpen}
           onToggleOpen={handleToggleTeamDrawer}
           onOpenFullTeamTab={() => setActiveHubTab('time')}

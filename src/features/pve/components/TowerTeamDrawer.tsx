@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Coins, Users } from 'lucide-react';
 import { PvERoguelikeMemberPreview } from '../../../domain/models/pve';
 import { getPvESpriteCandidates, resolveEvKitDisplay } from '../../../domain/pveRules';
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
@@ -10,6 +10,7 @@ interface TowerTeamDrawerProps {
   selectedPartyIndex: number;
   onSelectPartyIndex: (partyIndex: number) => void;
   activeTab: TowerHubTabId;
+  coins?: number;
   isOpen: boolean;
   onToggleOpen: () => void;
   onOpenFullTeamTab?: () => void;
@@ -66,6 +67,7 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
   selectedPartyIndex,
   onSelectPartyIndex,
   activeTab,
+  coins,
   isOpen,
   onToggleOpen,
   onOpenFullTeamTab,
@@ -84,11 +86,11 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
       className="fixed right-0 top-[76px] z-30 pointer-events-none flex items-start"
     >
       <div
-        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
+        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform xl:translate-x-0 ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        {/* Aba/Indicador retrátil grudado na borda esquerda da gaveta */}
+        {/* Aba/Indicador retrátil apenas em telas menores (< xl); no desktop a gaveta permanece sempre aberta */}
         <button
           type="button"
           onClick={onToggleOpen}
@@ -96,7 +98,7 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
           aria-expanded={isOpen}
           aria-label={isOpen ? 'Recolher gaveta do time' : 'Abrir gaveta do time'}
           title={isOpen ? 'Recolher time' : `Abrir time (${party.length}/6)`}
-          className={`absolute right-full top-5 flex flex-col items-center justify-center gap-1.5 rounded-l-sm border border-r-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
+          className={`xl:hidden absolute right-full top-5 flex flex-col items-center justify-center gap-1.5 rounded-l-sm border border-r-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
             isOpen
               ? 'w-7 py-3 border-[#28313C] bg-[#0D131D]/95 text-[#8793A1] hover:text-[#38C8E8] hover:border-[#38C8E8]/60 shadow-[-6px_4px_18px_rgba(0,0,0,0.4)]'
               : 'w-12 py-2.5 px-1.5 border-[#38C8E8]/65 bg-[#0D1522]/95 text-[#F0F2F5] hover:border-[#38C8E8] hover:bg-[#111E30] shadow-[-8px_6px_24px_rgba(0,0,0,0.55)]'
@@ -131,10 +133,9 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
 
         {/* Corpo da gaveta flutuante */}
         <div
-          className={`w-[276px] sm:w-[292px] max-h-[calc(100vh-164px)] flex flex-col rounded-l-sm border border-r-0 border-[#28313C] bg-[#0B0F15]/95 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] transition-opacity duration-200 ${
+          className={`w-[276px] sm:w-[292px] max-h-[calc(100vh-164px)] flex flex-col rounded-l-sm border border-r-0 border-[#28313C] bg-[#0B0F15]/95 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] transition-opacity duration-200 xl:opacity-100 xl:pointer-events-auto ${
             isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
-          aria-hidden={!isOpen}
         >
           <div className="h-[2px] w-full gls-rainbow-line opacity-75 shrink-0" />
 
@@ -154,15 +155,27 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onToggleOpen}
-              tabIndex={isOpen ? 0 : -1}
-              aria-label="Fechar gaveta do time"
-              className="p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#17202D] transition-colors cursor-pointer shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {typeof coins === 'number' && (
+                <div
+                  data-testid="tower-drawer-coins"
+                  title={`${coins} moedas`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-bold tabular-nums leading-none"
+                >
+                  <Coins className="w-3 h-3 shrink-0" />
+                  <span>{coins}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onToggleOpen}
+                aria-label="Fechar gaveta do time"
+                className="xl:hidden p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#17202D] transition-colors cursor-pointer shrink-0"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
@@ -173,7 +186,6 @@ export const TowerTeamDrawer: React.FC<TowerTeamDrawerProps> = ({
                 <button
                   key={`${mon.lineId}-drawer-${idx}`}
                   type="button"
-                  tabIndex={isOpen ? 0 : -1}
                   data-testid={`tower-drawer-member-${idx}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelectPartyIndex(idx)}

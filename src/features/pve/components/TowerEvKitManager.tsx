@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Lock, RotateCcw, Search, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
+import { Check, Lock, Search, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
 import { PvEEvKitId, PvEFormat, PvERoguelikeMemberPreview, PvEStatKey, PvEStatMap } from '../../../domain/models/pve';
 import {
   filterTowerNatures,
@@ -9,9 +9,6 @@ import {
   TOWER_NATURE_LIST,
   TOWER_NATURE_STAT_ORDER,
 } from '../../../domain/pveRules';
-
-const MAX_SINGLE_SP = 32;
-const MAX_TOTAL_SP = 66;
 
 interface TowerEvKitManagerProps {
   party: PvERoguelikeMemberPreview[];
@@ -51,40 +48,6 @@ const STAT_COLUMNS: Array<{ key: PvEStatKey; label: string }> = [
   { key: 'spd', label: 'SpD' },
   { key: 'spe', label: 'Spe' },
 ];
-
-function computeLiveSpStats(
-  baseStats: PvEStatMap | undefined,
-  spMap: PvEStatMap,
-  naturePlus: Exclude<PvEStatKey, 'hp'> | null | undefined,
-  natureMinus: Exclude<PvEStatKey, 'hp'> | null | undefined,
-  speciesId?: string
-): PvEStatMap | null {
-  if (!baseStats) return null;
-  const isShedinja = speciesId === 'shedinja' || baseStats.hp === 1;
-  const hp = isShedinja ? 1 : baseStats.hp + 75 + spMap.hp;
-  const calcOther = (key: Exclude<PvEStatKey, 'hp'>) => {
-    const raw = baseStats[key] + 20 + spMap[key];
-    if (naturePlus === key) return Math.floor((raw * 11) / 10);
-    if (natureMinus === key) return Math.floor((raw * 9) / 10);
-    return raw;
-  };
-  return {
-    hp,
-    atk: calcOther('atk'),
-    def: calcOther('def'),
-    spa: calcOther('spa'),
-    spd: calcOther('spd'),
-    spe: calcOther('spe'),
-  };
-}
-
-function formatSpSpreadSummary(spMap: PvEStatMap): string {
-  const parts: string[] = [];
-  for (const { key, label } of STAT_COLUMNS) {
-    if (spMap[key] > 0) parts.push(`${spMap[key]} ${label}`);
-  }
-  return parts.join(' / ') || '0 HP';
-}
 
 const EvPartySprite: React.FC<{
   dexNum: number;
@@ -127,7 +90,6 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   hideInlinePartySelector = false,
   onOpenTeamDrawer,
   onChangeEvKit,
-  onChangeSp,
   onChangeNature,
 }) => {
   const [internalPartyIdx, setInternalPartyIdx] = useState(0);
@@ -162,64 +124,9 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   const selectedMon = party[safeIdx];
   const memberStatKey = selectedMon ? `${safeIdx}:${selectedMon.lineId}:${selectedMon.species}` : '';
 
-  const savedSpMap: PvEStatMap = useMemo(
-    () => ({
-      hp: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.hp ?? 0)),
-      atk: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.atk ?? 0)),
-      def: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.def ?? 0)),
-      spa: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.spa ?? 0)),
-      spd: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.spd ?? 0)),
-      spe: Math.max(0, Math.min(MAX_SINGLE_SP, selectedMon?.evsMap?.spe ?? 0)),
-    }),
-    [
-      selectedMon?.evsMap?.hp,
-      selectedMon?.evsMap?.atk,
-      selectedMon?.evsMap?.def,
-      selectedMon?.evsMap?.spa,
-      selectedMon?.evsMap?.spd,
-      selectedMon?.evsMap?.spe,
-    ]
-  );
-
-  const [draftSp, setDraftSp] = useState<PvEStatMap>(savedSpMap);
-
   useEffect(() => {
-    setDraftSp(savedSpMap);
     setErrorMessage(null);
-  }, [memberStatKey, savedSpMap]);
-
-  const isSpDirty = STAT_COLUMNS.some(({ key }) => draftSp[key] !== savedSpMap[key]);
-  const draftTotalSp =
-    draftSp.hp + draftSp.atk + draftSp.def + draftSp.spa + draftSp.spd + draftSp.spe;
-
-  const displayedStats = useMemo(() => {
-    if (!selectedMon) return null;
-    if (!isSpDirty && selectedMon.stats) return selectedMon.stats;
-    return (
-      computeLiveSpStats(
-        selectedMon.baseStats,
-        draftSp,
-        selectedMon.naturePlus,
-        selectedMon.natureMinus,
-        selectedMon.speciesId
-      ) ??
-      selectedMon.stats ??
-      null
-    );
-  }, [selectedMon, isSpDirty, draftSp]);
-
-  const displayedMegaStats = useMemo(() => {
-    if (!selectedMon?.megaForm) return null;
-    if (!isSpDirty) return selectedMon.megaForm.stats;
-    return (
-      computeLiveSpStats(
-        selectedMon.megaForm.baseStats,
-        draftSp,
-        selectedMon.naturePlus,
-        selectedMon.natureMinus
-      ) ?? selectedMon.megaForm.stats
-    );
-  }, [selectedMon, isSpDirty, draftSp]);
+  }, [memberStatKey]);
 
   useEffect(() => {
     if (!selectedMon?.stats) {
@@ -254,30 +161,11 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
   const activeKit = resolveEvKitDisplay(selectedMon);
   const isCustomSpread = selectedMon.evKitLabel === 'Personalizado';
   const level = 50;
-
-  const handleDraftSpChange = (stat: PvEStatKey, rawVal: number) => {
-    const clean = Math.max(0, Math.min(MAX_SINGLE_SP, Math.floor(Number(rawVal) || 0)));
-    setDraftSp((prev) => {
-      const othersTotal = draftTotalSp - prev[stat];
-      const maxAllowed = Math.min(MAX_SINGLE_SP, Math.max(0, MAX_TOTAL_SP - othersTotal));
-      return {
-        ...prev,
-        [stat]: Math.min(clean, maxAllowed),
-      };
-    });
-  };
-
-  const handleCommitSp = async (nextSp: PvEStatMap) => {
-    if (!onChangeSp) return;
-    setErrorMessage(null);
-    const res = await onChangeSp(safeIdx, nextSp);
-    if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
-      setErrorMessage(res.error || 'Não foi possível ajustar os SPs.');
-    }
-  };
+  const displayedStats = selectedMon.stats ?? null;
+  const displayedMegaStats = selectedMon.megaForm?.stats ?? null;
 
   const handleApplyKit = async (evKitId: PvEEvKitId) => {
-    if (!onChangeEvKit || (!isCustomSpread && !isSpDirty && evKitId === activeKit.id)) return;
+    if (!onChangeEvKit || (!isCustomSpread && evKitId === activeKit.id)) return;
     setErrorMessage(null);
     const res = await onChangeEvKit(safeIdx, evKitId);
     if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
@@ -393,7 +281,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                     <button
                       type="button"
                       onClick={onOpenTeamDrawer}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#28313C] bg-[#111722] hover:border-[#38C8E8]/70 text-[10px] font-mono text-[#C3CCD6] hover:text-[#38C8E8] transition-colors cursor-pointer"
+                      className="xl:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#28313C] bg-[#111722] hover:border-[#38C8E8]/70 text-[10px] font-mono text-[#C3CCD6] hover:text-[#38C8E8] transition-colors cursor-pointer"
                     >
                       <Users className="w-3 h-3" />
                       <span>Trocar</span>
@@ -417,7 +305,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                     )}
                   </span>
                   <span className="text-[#38C8E8]" data-testid="ev-tab-selected-evs">
-                    SP: {isSpDirty ? formatSpSpreadSummary(draftSp) : selectedMon.evs || activeKit.evs}
+                    SP: {selectedMon.evs || activeKit.evs}
                   </span>
                   {displayedStats && displayedStats.hp > 1 && displayedStats.hp % 2 === 0 && (
                     <span className="px-1.5 py-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 text-[10px] font-mono text-emerald-300">
@@ -438,10 +326,10 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   {STAT_COLUMNS.map(({ key, label }) => {
                     const isPlus = selectedMon.naturePlus === key;
                     const isMinus = selectedMon.natureMinus === key;
-                    const spVal = draftSp[key];
+                    const spVal = selectedMon.evsMap?.[key] ?? 0;
                     const baseVal = selectedMon.baseStats?.[key];
                     const finalVal = displayedStats[key];
-                    const delta = isSpDirty ? 0 : (statDeltas[key] ?? 0);
+                    const delta = statDeltas[key] ?? 0;
                     return (
                       <div
                         key={key}
@@ -556,105 +444,15 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
           )}
         </div>
 
-        {/* Ajuste manual de SP (0–32, teto 66 SP) */}
-        {onChangeSp && (
-          <div className="space-y-2.5 border-b border-[#1D2430] pb-4" data-testid="tower-sp-sliders">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>Distribuição de SP (0–32)</span>
-                <span className="text-[#38C8E8] font-semibold tabular-nums">
-                  {draftTotalSp} / {MAX_TOTAL_SP} SP
-                </span>
-                <span className="text-[#6E7C8C] tabular-nums">
-                  ({Math.max(0, MAX_TOTAL_SP - draftTotalSp)} rest.)
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={mutatingRun || draftTotalSp === 0}
-                  onClick={() =>
-                    setDraftSp({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
-                  }
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#28313C] bg-[#0E131B] hover:border-[#3A4859] text-[11px] font-mono text-[#8793A1] hover:text-[#F0F2F5] disabled:opacity-40 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Zerar</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={mutatingRun || !isSpDirty}
-                  data-testid="tower-apply-sp-btn"
-                  onClick={() => void handleCommitSp(draftSp)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded bg-[#38C8E8] hover:bg-[#58d2ee] text-[11px] font-mono font-bold text-[#080A0E] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                >
-                  <Check className="w-3 h-3" />
-                  <span>Aplicar SP</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-2">
-              {STAT_COLUMNS.map(({ key, label }) => {
-                const isPlus = selectedMon.naturePlus === key;
-                const isMinus = selectedMon.natureMinus === key;
-                const val = draftSp[key];
-                const finalVal = displayedStats?.[key] ?? '—';
-                return (
-                  <div key={`sp-row-${key}`} className="flex items-center gap-2.5">
-                    <span
-                      className={`w-10 text-[11px] font-mono font-semibold uppercase shrink-0 ${
-                        isPlus
-                          ? 'text-emerald-300'
-                          : isMinus
-                            ? 'text-rose-300'
-                            : 'text-[#C3CCD6]'
-                      }`}
-                    >
-                      {label}
-                      {isPlus ? '+' : isMinus ? '-' : ''}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={MAX_SINGLE_SP}
-                      step={1}
-                      value={val}
-                      disabled={mutatingRun}
-                      aria-label={`${label} SP`}
-                      onChange={(e) => handleDraftSpChange(key, Number(e.target.value))}
-                      className="flex-1 h-1.5 accent-[#38C8E8] bg-[#1A222D] rounded-lg cursor-pointer"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_SINGLE_SP}
-                      value={val}
-                      disabled={mutatingRun}
-                      aria-label={`Valor de ${label} SP`}
-                      onChange={(e) => handleDraftSpChange(key, Number(e.target.value))}
-                      className="w-12 px-1.5 py-1 rounded bg-[#080B10] border border-[#28313C] text-xs font-mono text-right text-[#F0F2F5] tabular-nums focus:outline-none focus:border-[#38C8E8]"
-                    />
-                    <span className="w-9 text-right text-xs font-mono font-bold tabular-nums text-[#8793A1]">
-                      {finalVal}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Kits prontos de SP */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-[0.06em] text-[#8793A1]">
             <span className="inline-flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
-              <span>Kits rápidos de SP (66 SP · gratuito)</span>
+              <span>Kits de SP (66 SP · gratuito)</span>
             </span>
             <span className="text-[10px] normal-case text-emerald-300/90">
-              HP ajustado para valor par nos kits
+              HP ajustado para valor par
             </span>
           </div>
 
@@ -673,7 +471,7 @@ export const TowerEvKitManager: React.FC<TowerEvKitManagerProps> = ({
                   } gap-2`}
                 >
                   {group.kits.map((kit) => {
-                    const isCurrent = !isCustomSpread && !isSpDirty && kit.id === activeKit.id;
+                    const isCurrent = !isCustomSpread && kit.id === activeKit.id;
                     return (
                       <button
                         key={kit.id}

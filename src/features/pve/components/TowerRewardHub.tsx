@@ -862,7 +862,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           <button
             type="button"
             onClick={onOpenTeamDrawer}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-semibold border border-[#38C8E8]/45 bg-[#121822] text-[#38C8E8] hover:border-[#38C8E8] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-semibold border border-[#38C8E8]/45 bg-[#121822] text-[#38C8E8] hover:border-[#38C8E8] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Users className="w-3.5 h-3.5" />
             <span>Trocar na gaveta</span>
@@ -877,8 +877,8 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
 
   return (
     <div
-      className={`flex flex-col transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-        isTeamDrawerOpen && run.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
+      className={`flex flex-col ${
+        run.party.length > 0 ? 'xl:pr-[248px] 2xl:pr-[210px]' : ''
       }`}
     >
       {/* Header unificado entre batalhas */}
@@ -2395,6 +2395,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
           selectedPartyIndex={safeShopPartyIdx}
           onSelectPartyIndex={selectPartyMember}
           activeTab={activeTab}
+          coins={coins}
           isOpen={isTeamDrawerOpen}
           onToggleOpen={onToggleTeamDrawer}
           onOpenFullTeamTab={() => setActiveTab('time')}
