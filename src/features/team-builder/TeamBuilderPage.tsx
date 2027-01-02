@@ -62,6 +62,7 @@ import {
 } from '../../domain/calculators/speedTier';
 import { TeamPokemonTabs } from './components/TeamPokemonTabs';
 import { PokemonCompetitiveEditor } from './components/PokemonCompetitiveEditor';
+import { TeamBuilderTeamDrawer } from './components/TeamBuilderTeamDrawer';
 import { AllowedPokemonResultCard } from './components/AllowedPokemonResultCard';
 import { SpeedComparisonView } from './components/SpeedComparisonView';
 import { ImportPokePasteModal } from './components/ImportPokePasteModal';
@@ -127,6 +128,7 @@ export const TeamBuilderPage: React.FC = () => {
   const { tournaments, submitParticipantTeam } = useTournamentsStore();
 
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
+  const [isTeamDrawerOpen, setIsTeamDrawerOpen] = useState<boolean>(false);
   const [activeViewTab, setActiveViewTab] = useState<'builder' | 'speed' | 'synergy' | 'damage'>('builder');
   const [tournamentSubmitError, setTournamentSubmitError] = useState('');
   const [isImportPokePasteOpen, setIsImportPokePasteOpen] = useState(false);
@@ -1134,7 +1136,7 @@ export const TeamBuilderPage: React.FC = () => {
         </div>
       ) : (
         <div className="shrink-0 space-y-6">
-          <div className="grid grid-cols-1 lg:h-[41rem] lg:grid-cols-[minmax(190px,22%)_minmax(0,1fr)] items-stretch gap-2">
+          <div className="grid grid-cols-1 lg:h-[41rem] lg:grid-cols-[minmax(190px,22%)_minmax(0,1fr)] xl:grid-cols-[minmax(215px,225px)_minmax(0,1fr)_312px] items-stretch gap-2">
             <TeamPokemonTabs
               members={activeTeam.members}
               activeSlot={selectedSlot}
@@ -1187,6 +1189,33 @@ export const TeamBuilderPage: React.FC = () => {
                 </div>
               )}
             </div>
+            <TeamBuilderTeamDrawer
+              team={activeTeam}
+              activeSlot={selectedSlot}
+              regulation={currentRegulation}
+              statSystem={activeStatSystem}
+              detailsById={pokemonDetailsById}
+              isOpen={isTeamDrawerOpen}
+              onToggleOpen={() => setIsTeamDrawerOpen((prev) => !prev)}
+              onSelectSlot={(idx) => setSelectedSlot(idx)}
+              onSwapSlots={(from, to) => {
+                const nextMembers = [...activeTeam.members];
+                [nextMembers[from], nextMembers[to]] = [nextMembers[to] ?? null, nextMembers[from] ?? null];
+                replaceTeamMembers(activeTeam.id, nextMembers);
+                if (selectedSlot === from) setSelectedSlot(to);
+                else if (selectedSlot === to) setSelectedSlot(from);
+              }}
+              onReorderMoves={(slotIndex, fromMoveSlot, toMoveSlot) => {
+                const target = activeTeam.members[slotIndex];
+                if (!target) return;
+                const nextMoves = [...target.moves];
+                [nextMoves[fromMoveSlot], nextMoves[toMoveSlot]] = [
+                  nextMoves[toMoveSlot] ?? null,
+                  nextMoves[fromMoveSlot] ?? null,
+                ];
+                updateTeamSlotMember(activeTeam.id, slotIndex, { moves: nextMoves });
+              }}
+            />
           </div>
       <div
         ref={catalogSectionRef}

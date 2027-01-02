@@ -217,11 +217,11 @@ export const TowerSpecialEventPanel: React.FC<TowerSpecialEventPanelProps> = ({
               {specialEvent.type === 'hidden_ability_mentor' &&
                 specialEvent.normalAbilityCost &&
                 specialEvent.normalAbilityCost > specialEvent.cost && (
-                  <span className="line-through text-[#6E7C8C] font-normal mr-0.5">
-                    {specialEvent.normalAbilityCost}m
+                  <span className="line-through text-[#6E7C8C] font-normal mr-0.5 tabular-nums">
+                    {specialEvent.normalAbilityCost}
                   </span>
                 )}
-              <span>{specialEvent.cost}m</span>
+              <span className="tabular-nums">{specialEvent.cost}</span>
             </span>
           ) : (
             <span className="text-emerald-300 font-semibold">Grátis</span>
@@ -232,8 +232,18 @@ export const TowerSpecialEventPanel: React.FC<TowerSpecialEventPanelProps> = ({
       {!canAfford && specialEvent.cost > 0 && (
         <div className="rounded border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
-          <span>
-            Moedas insuficientes ({coins}m disponíveis · custa {specialEvent.cost}m).
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <span>Moedas insuficientes (</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+              <Coins className="w-3 h-3 text-amber-300" />
+              {coins}
+            </span>
+            <span>disponíveis · custa</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+              <Coins className="w-3 h-3 text-rose-300" />
+              {specialEvent.cost}
+            </span>
+            <span>).</span>
           </span>
         </div>
       )}
@@ -294,9 +304,13 @@ export const TowerSpecialEventPanel: React.FC<TowerSpecialEventPanelProps> = ({
                       e.stopPropagation();
                       void runAction({ partyIndex: target.partyIndex });
                     }}
-                    className="px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
                   >
-                    Ativar · {specialEvent.cost}m
+                    <span>Ativar ·</span>
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <Coins className="w-3.5 h-3.5" />
+                      {specialEvent.cost}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -352,9 +366,13 @@ export const TowerSpecialEventPanel: React.FC<TowerSpecialEventPanelProps> = ({
                       e.stopPropagation();
                       void runAction({ partyIndex: target.partyIndex });
                     }}
-                    className="px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
                   >
-                    Despertar · {specialEvent.cost}m
+                    <span>Despertar ·</span>
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <Coins className="w-3.5 h-3.5" />
+                      {specialEvent.cost}
+                    </span>
                   </button>
                 </div>
               </div>

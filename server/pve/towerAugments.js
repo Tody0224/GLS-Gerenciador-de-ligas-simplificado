@@ -472,7 +472,7 @@ export const PLAYER_AUGMENT_CATALOG = [
     tier: 'prismatic',
     category: 'team',
     icon: 'package',
-    summary: 'Item competitivo no líder + 1 item grátis/andar + 100m',
+    summary: 'Item competitivo no líder + 1 item grátis/andar + 100 moedas',
     description: 'Equipa imediatamente 1 item competitivo no líder, libera 1 item grátis na Loja por andar e concede +100 moedas.',
     drawback: null,
     conflictsWith: ['tudo-ou-nada'],

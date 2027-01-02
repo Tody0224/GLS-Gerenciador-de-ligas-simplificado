@@ -254,6 +254,12 @@
   }
 }
 
+@media (min-width: 1280px) {
+  .showdown-team-builder {
+    padding-inline: max(1.5rem, calc((100% - 92rem) / 2 + 1.5rem));
+  }
+}
+
 .showdown-team-builder > .showdown-command-bar {
   background:
     linear-gradient(180deg, rgba(56, 200, 232, 0.045), rgba(17, 21, 27, 0.98)),

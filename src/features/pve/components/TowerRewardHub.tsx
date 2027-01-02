@@ -643,7 +643,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             ? `${moveUsed}/${moveMax} usados`
             : freeTabs.moves
               ? `Grátis · ${moveUsed}/${moveMax}`
-              : `${moveUsed}/${moveMax} · ${moveCost}m`,
+              : `${moveUsed}/${moveMax} · ${moveCost} moedas`,
       status: movesStatus,
       isFree: freeTabs.moves,
     },
@@ -657,7 +657,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             ? `${abilityUsed}/${abilityMax} usadas`
             : freeTabs.abilities
               ? `Grátis · ${abilityUsed}/${abilityMax}`
-              : `${abilityUsed}/${abilityMax} · ${abilityCost}m`,
+              : `${abilityUsed}/${abilityMax} · ${abilityCost} moedas`,
       status: abilitiesStatus,
       isFree: freeTabs.abilities,
     },
@@ -671,7 +671,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             ? `${itemUsed}/${itemMax} usados`
             : freeTabs.items
               ? `Grátis · ${itemUsed}/${itemMax}`
-              : `${itemUsed}/${itemMax} · ${itemCost}m`,
+              : `${itemUsed}/${itemMax} · ${itemCost} moedas`,
       status: itemsStatus,
       isFree: freeTabs.items,
     },
@@ -1367,11 +1367,11 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                           {megaCost < baseMegaCost && (
                             <span className="line-through text-[#6E7C8C] mr-1">{baseMegaCost}</span>
                           )}
-                          <strong>{megaCost}m</strong>
+                          <strong className="tabular-nums">{megaCost}</strong>
                         </span>
                         <span className="text-[#4F5D6E]">·</span>
                         <span className="text-amber-300">
-                          Assinatura <strong>{megaSignatureCost}m</strong>
+                          Assinatura <strong className="tabular-nums">{megaSignatureCost}</strong>
                         </span>
                         <span className="text-[#4F5D6E]">·</span>
                         <span className="text-cyan-300">
@@ -1381,7 +1381,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                               {baseMegaRegularItemCost}
                             </span>
                           )}
-                          <strong>{megaRegularItemCost}m</strong>
+                          <strong className="tabular-nums">{megaRegularItemCost}</strong>
                           {megaRegularItemCost < itemCost && (
                             <span className="ml-1 text-[10px] text-emerald-300">(-20%)</span>
                           )}

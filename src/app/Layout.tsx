@@ -198,13 +198,13 @@ export const Layout: React.FC = () => {
                 </>
               )}
             </NavLink>
-            <NavLink to="/pokedex" className={linkClass}>
+            <NavLink to="/campeonatos" className={linkClass}>
               {({ isActive }) => (
                 <>
-                  <GlsGlyphPokedex
+                  <GlsGlyphTournaments
                     className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#38C8E8]' : ''}`}
                   />
-                  <span>Pokédex</span>
+                  <span>Campeonatos</span>
                 </>
               )}
             </NavLink>
@@ -218,16 +218,6 @@ export const Layout: React.FC = () => {
                 </>
               )}
             </NavLink>
-            <NavLink to="/campeonatos" className={linkClass}>
-              {({ isActive }) => (
-                <>
-                  <GlsGlyphTournaments
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#38C8E8]' : ''}`}
-                  />
-                  <span>Campeonatos</span>
-                </>
-              )}
-            </NavLink>
             <NavLink to="/pve" className={linkClass}>
               {({ isActive }) => (
                 <>
@@ -235,6 +225,16 @@ export const Layout: React.FC = () => {
                     className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#38C8E8]' : ''}`}
                   />
                   <span>PvE</span>
+                </>
+              )}
+            </NavLink>
+            <NavLink to="/pokedex" className={linkClass}>
+              {({ isActive }) => (
+                <>
+                  <GlsGlyphPokedex
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#38C8E8]' : ''}`}
+                  />
+                  <span>Pokédex</span>
                 </>
               )}
             </NavLink>
@@ -354,21 +354,21 @@ export const Layout: React.FC = () => {
           <GlsGlyphRegulations className="h-5 w-5" />
           <span>Regras</span>
         </NavLink>
-        <NavLink to="/pokedex" className={mobileLinkClass}>
-          <GlsGlyphPokedex className="h-5 w-5" />
-          <span>Pokédex</span>
+        <NavLink to="/campeonatos" className={mobileLinkClass}>
+          <GlsGlyphTournaments className="h-5 w-5" />
+          <span>Torneios</span>
         </NavLink>
         <NavLink to="/team-builder" className={mobileLinkClass}>
           <GlsGlyphTeams className="h-5 w-5" />
           <span>Equipes</span>
         </NavLink>
-        <NavLink to="/campeonatos" className={mobileLinkClass}>
-          <GlsGlyphTournaments className="h-5 w-5" />
-          <span>Torneios</span>
-        </NavLink>
         <NavLink to="/pve" className={mobileLinkClass}>
           <Swords className="h-5 w-5" />
           <span>PvE</span>
+        </NavLink>
+        <NavLink to="/pokedex" className={mobileLinkClass}>
+          <GlsGlyphPokedex className="h-5 w-5" />
+          <span>Pokédex</span>
         </NavLink>
         <NavLink to="/amigos" className={mobileLinkClass}>
           <GlsGlyphSocial className="h-5 w-5" />
