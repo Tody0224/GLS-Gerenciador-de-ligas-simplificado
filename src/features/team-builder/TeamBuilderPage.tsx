@@ -1328,9 +1328,7 @@ export const TeamBuilderPage: React.FC = () => {
           />
       <div
         ref={catalogSectionRef}
-        className={`rounded-sm bg-[#11151B] border border-[#28313C] p-5 space-y-5 min-h-[calc(100vh-5.5rem)] transition-[padding] duration-200 ${
-          isCatalogVisible && isTeamDrawerOpen ? 'lg:pr-[276px]' : ''
-        }`}
+        className="rounded-sm bg-[#11151B] border border-[#28313C] p-5 space-y-5 min-h-[calc(100vh-5.5rem)]"
       >
         <div className="-mx-5 px-5 pt-4 pb-4 bg-[#11151B] border-b border-[#28313C] space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1382,7 +1380,7 @@ export const TeamBuilderPage: React.FC = () => {
           />
         </div>
 
-        <div className="min-h-[52vh]">
+        <div className="min-h-[52vh] lg:pr-[256px]">
         {hasSearchError ? (
           <AsyncStateNotice
             state="error"
