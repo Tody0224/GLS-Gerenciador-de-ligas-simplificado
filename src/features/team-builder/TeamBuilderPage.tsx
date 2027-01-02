@@ -129,11 +129,15 @@ export const TeamBuilderPage: React.FC = () => {
 
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
   const [isTeamDrawerOpen, setIsTeamDrawerOpen] = useState<boolean>(false);
+  const [isCatalogVisible, setIsCatalogVisible] = useState<boolean>(false);
+  const [selectedCatalogPokemon, setSelectedCatalogPokemon] = useState<PokemonDetail | null>(null);
   const [activeViewTab, setActiveViewTab] = useState<'builder' | 'speed' | 'synergy' | 'damage'>('builder');
   const [tournamentSubmitError, setTournamentSubmitError] = useState('');
   const [isImportPokePasteOpen, setIsImportPokePasteOpen] = useState(false);
   const [detailModalPokemonId, setDetailModalPokemonId] = useState<number | null>(null);
   const [copiedPasteMode, setCopiedPasteMode] = useState<'full' | 'ev' | 'ots' | null>(null);
+  const pageScrollRef = useRef<HTMLDivElement | null>(null);
+  const wasCatalogVisibleRef = useRef<boolean>(false);
   const catalogSectionRef = useRef<HTMLDivElement | null>(null);
   const catalogSearchRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -629,6 +633,44 @@ export const TeamBuilderPage: React.FC = () => {
   );
 
   useEffect(() => {
+    setSelectedCatalogPokemon(null);
+  }, [activeTeam?.id, activeViewTab]);
+
+  useEffect(() => {
+    if (activeViewTab !== 'builder' || !activeTeam) {
+      wasCatalogVisibleRef.current = false;
+      setIsCatalogVisible(false);
+      return;
+    }
+
+    const container = pageScrollRef.current;
+    if (!container) return;
+
+    const updateVisibility = () => {
+      const catalogEl = catalogSectionRef.current;
+      if (!catalogEl) return;
+      const containerRect = container.getBoundingClientRect();
+      const catalogRect = catalogEl.getBoundingClientRect();
+      const enteredCatalog =
+        container.scrollTop > 180 &&
+        catalogRect.top - containerRect.top <= containerRect.height * 0.72;
+      setIsCatalogVisible(enteredCatalog);
+      if (enteredCatalog && !wasCatalogVisibleRef.current) {
+        setIsTeamDrawerOpen(typeof window === 'undefined' ? true : window.innerWidth >= 1024);
+      }
+      wasCatalogVisibleRef.current = enteredCatalog;
+    };
+
+    updateVisibility();
+    container.addEventListener('scroll', updateVisibility, { passive: true });
+    window.addEventListener('resize', updateVisibility);
+    return () => {
+      container.removeEventListener('scroll', updateVisibility);
+      window.removeEventListener('resize', updateVisibility);
+    };
+  }, [activeViewTab, activeTeam?.id]);
+
+  useEffect(() => {
     const handleKeyboardShortcut = (event: KeyboardEvent) => {
       const target = event.target;
       const isEditing =
@@ -763,8 +805,60 @@ export const TeamBuilderPage: React.FC = () => {
   const selectedMember = activeTeam.members[selectedSlot] ?? null;
   const targetSlotIndex = selectedSlot;
 
+  const placePokemonDetailInSlot = (
+    detail: PokemonDetail,
+    destinationSlot: number,
+    advanceSlot: boolean
+  ) => {
+    const defaultAbility =
+      detail.abilities.find((a) => !a.isHidden) ?? detail.abilities[0];
+    const isChampionsMode = activeStatSystem === 'champions_sp';
+    const maxIv = isChampionsMode
+      ? 31
+      : currentRegulation && currentRegulation.generation <= 2
+      ? 15
+      : 31;
+
+    setTeamSlotMember(activeTeam.id, destinationSlot, {
+      slot: destinationSlot + 1,
+      pokemonId: detail.id,
+      speciesName: detail.name,
+      level: isChampionsMode ? CHAMPIONS_FIXED_LEVEL : 50,
+      heldItem: getRequiredMegaStoneForSpecies(detail.name),
+      ability: defaultAbility?.name ?? '',
+      isHiddenAbility: Boolean(defaultAbility?.isHidden),
+      nature: 'Hardy',
+      evs: {
+        hp: 0,
+        attack: 0,
+        defense: 0,
+        specialAttack: 0,
+        specialDefense: 0,
+        speed: 0,
+      },
+      ivs: isChampionsMode
+        ? { ...CHAMPIONS_FIXED_IVS }
+        : {
+            hp: maxIv,
+            attack: maxIv,
+            defense: maxIv,
+            specialAttack: maxIv,
+            specialDefense: maxIv,
+            speed: maxIv,
+          },
+      moves: [null, null, null, null],
+    });
+    setSelectedCatalogPokemon(null);
+    setSelectedSlot(
+      advanceSlot ? nextSelectedSlot(activeTeam.members, destinationSlot) : destinationSlot
+    );
+  };
+
   return (
-    <div className="team-builder showdown-team-builder h-full min-h-0 flex flex-col gap-3.5 overflow-y-auto overscroll-y-contain [overflow-anchor:none]">
+    <div
+      ref={pageScrollRef}
+      className="team-builder showdown-team-builder h-full min-h-0 flex flex-col gap-3.5 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
+    >
       {targetTournament && (
         <div className="shrink-0 rounded-sm bg-[#11151B] border border-[#38C8E8]/50 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-[#F0F2F5]">
@@ -1136,7 +1230,7 @@ export const TeamBuilderPage: React.FC = () => {
         </div>
       ) : (
         <div className="shrink-0 space-y-6">
-          <div className="grid grid-cols-1 lg:h-[41rem] lg:grid-cols-[minmax(190px,22%)_minmax(0,1fr)] xl:grid-cols-[minmax(215px,225px)_minmax(0,1fr)_312px] items-stretch gap-2">
+          <div className="grid grid-cols-1 lg:h-[41rem] lg:grid-cols-[minmax(190px,22%)_minmax(0,1fr)] xl:grid-cols-[minmax(215px,225px)_minmax(0,1fr)] items-stretch gap-2">
             <TeamPokemonTabs
               members={activeTeam.members}
               activeSlot={selectedSlot}
@@ -1189,37 +1283,54 @@ export const TeamBuilderPage: React.FC = () => {
                 </div>
               )}
             </div>
-            <TeamBuilderTeamDrawer
-              team={activeTeam}
-              activeSlot={selectedSlot}
-              regulation={currentRegulation}
-              statSystem={activeStatSystem}
-              detailsById={pokemonDetailsById}
-              isOpen={isTeamDrawerOpen}
-              onToggleOpen={() => setIsTeamDrawerOpen((prev) => !prev)}
-              onSelectSlot={(idx) => setSelectedSlot(idx)}
-              onSwapSlots={(from, to) => {
-                const nextMembers = [...activeTeam.members];
-                [nextMembers[from], nextMembers[to]] = [nextMembers[to] ?? null, nextMembers[from] ?? null];
-                replaceTeamMembers(activeTeam.id, nextMembers);
-                if (selectedSlot === from) setSelectedSlot(to);
-                else if (selectedSlot === to) setSelectedSlot(from);
-              }}
-              onReorderMoves={(slotIndex, fromMoveSlot, toMoveSlot) => {
-                const target = activeTeam.members[slotIndex];
-                if (!target) return;
-                const nextMoves = [...target.moves];
-                [nextMoves[fromMoveSlot], nextMoves[toMoveSlot]] = [
-                  nextMoves[toMoveSlot] ?? null,
-                  nextMoves[fromMoveSlot] ?? null,
-                ];
-                updateTeamSlotMember(activeTeam.id, slotIndex, { moves: nextMoves });
-              }}
-            />
           </div>
+          <TeamBuilderTeamDrawer
+            team={activeTeam}
+            activeSlot={selectedSlot}
+            regulation={currentRegulation}
+            statSystem={activeStatSystem}
+            detailsById={pokemonDetailsById}
+            visible={isCatalogVisible}
+            isOpen={isTeamDrawerOpen}
+            onToggleOpen={() => setIsTeamDrawerOpen((prev) => !prev)}
+            onSelectSlot={(idx) => setSelectedSlot(idx)}
+            onSwapSlots={(from, to) => {
+              const nextMembers = [...activeTeam.members];
+              [nextMembers[from], nextMembers[to]] = [nextMembers[to] ?? null, nextMembers[from] ?? null];
+              replaceTeamMembers(activeTeam.id, nextMembers);
+              if (selectedSlot === from) setSelectedSlot(to);
+              else if (selectedSlot === to) setSelectedSlot(from);
+            }}
+            onReorderMoves={(slotIndex, fromMoveSlot, toMoveSlot) => {
+              const target = activeTeam.members[slotIndex];
+              if (!target) return;
+              const nextMoves = [...target.moves];
+              [nextMoves[fromMoveSlot], nextMoves[toMoveSlot]] = [
+                nextMoves[toMoveSlot] ?? null,
+                nextMoves[fromMoveSlot] ?? null,
+              ];
+              updateTeamSlotMember(activeTeam.id, slotIndex, { moves: nextMoves });
+            }}
+            selectedCatalogPokemon={
+              selectedCatalogPokemon
+                ? {
+                    pokemonId: selectedCatalogPokemon.id,
+                    speciesName: selectedCatalogPokemon.name,
+                    spriteUrl: selectedCatalogPokemon.spriteUrl,
+                  }
+                : null
+            }
+            onCancelCatalogSelection={() => setSelectedCatalogPokemon(null)}
+            onPlaceCatalogPokemonInSlot={(slotIdx) => {
+              if (!selectedCatalogPokemon) return;
+              placePokemonDetailInSlot(selectedCatalogPokemon, slotIdx, false);
+            }}
+          />
       <div
         ref={catalogSectionRef}
-        className="rounded-sm bg-[#11151B] border border-[#28313C] p-5 space-y-5 min-h-[calc(100vh-5.5rem)]"
+        className={`rounded-sm bg-[#11151B] border border-[#28313C] p-5 space-y-5 min-h-[calc(100vh-5.5rem)] transition-[padding] duration-200 ${
+          isCatalogVisible && isTeamDrawerOpen ? 'lg:pr-[276px]' : ''
+        }`}
       >
         <div className="-mx-5 px-5 pt-4 pb-4 bg-[#11151B] border-b border-[#28313C] space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1322,49 +1433,18 @@ export const TeamBuilderPage: React.FC = () => {
                     pokemon={pokemon}
                     isAlreadyInTeam={alreadyInTeam}
                     targetSlotLabel={targetLabel}
+                    isSelectedForSwap={selectedCatalogPokemon?.id === pokemon.id}
+                    onToggleSelectForSwap={(detail) => {
+                      setSelectedCatalogPokemon((prev) =>
+                        prev?.id === detail.id ? null : detail
+                      );
+                      if (isCatalogVisible && !isTeamDrawerOpen) {
+                        setIsTeamDrawerOpen(true);
+                      }
+                    }}
                     onOpenDetail={(pokemonId) => setDetailModalPokemonId(pokemonId)}
                     onAddToTeam={(detail) => {
-                      const defaultAbility =
-                        detail.abilities.find((a) => !a.isHidden) ?? detail.abilities[0];
-                      const isChampionsMode = activeStatSystem === 'champions_sp';
-                      const maxIv = isChampionsMode
-                        ? 31
-                        : currentRegulation && currentRegulation.generation <= 2
-                        ? 15
-                        : 31;
-
-                      const destinationSlot = selectedSlot;
-
-                      setTeamSlotMember(activeTeam.id, destinationSlot, {
-                        slot: destinationSlot + 1,
-                        pokemonId: detail.id,
-                        speciesName: detail.name,
-                        level: isChampionsMode ? CHAMPIONS_FIXED_LEVEL : 50,
-                        heldItem: getRequiredMegaStoneForSpecies(detail.name),
-                        ability: defaultAbility?.name ?? '',
-                        isHiddenAbility: Boolean(defaultAbility?.isHidden),
-                        nature: 'Hardy',
-                        evs: {
-                          hp: 0,
-                          attack: 0,
-                          defense: 0,
-                          specialAttack: 0,
-                          specialDefense: 0,
-                          speed: 0,
-                        },
-                        ivs: isChampionsMode
-                          ? { ...CHAMPIONS_FIXED_IVS }
-                          : {
-                              hp: maxIv,
-                              attack: maxIv,
-                              defense: maxIv,
-                              specialAttack: maxIv,
-                              specialDefense: maxIv,
-                              speed: maxIv,
-                            },
-                        moves: [null, null, null, null],
-                      });
-                      setSelectedSlot(nextSelectedSlot(activeTeam.members, destinationSlot));
+                      placePokemonDetailInSlot(detail, selectedSlot, true);
                     }}
                   />
                 );

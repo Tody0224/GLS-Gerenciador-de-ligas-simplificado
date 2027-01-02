@@ -6,7 +6,10 @@ import {
   ChevronRight,
   Copy,
   GripVertical,
+  Plus,
+  RefreshCw,
   Users,
+  X,
 } from 'lucide-react';
 import { CompetitiveTeam, StatSpread, TeamMember } from '../../../domain/models/team';
 import { Regulation, StatTrainingSystem } from '../../../domain/models/regulation';
@@ -24,17 +27,27 @@ import { fetchMoveDetail, getOfficialSpriteUrl } from '../../../services/pokeapi
 import { ItemSprite } from '../../../components/pokemon/ItemSprite';
 import { TypeBadge } from '../../../components/pokemon/TypeBadge';
 
+export interface SelectedCatalogSwapTarget {
+  pokemonId: number;
+  speciesName: string;
+  spriteUrl?: string;
+}
+
 interface TeamBuilderTeamDrawerProps {
   team: CompetitiveTeam;
   activeSlot: number;
   regulation: Regulation | null;
   statSystem: StatTrainingSystem;
   detailsById: Record<number, PokemonDetail>;
+  visible?: boolean;
   isOpen: boolean;
   onToggleOpen: () => void;
   onSelectSlot: (slotIndex: number) => void;
   onSwapSlots: (fromIndex: number, toIndex: number) => void;
   onReorderMoves: (slotIndex: number, fromMoveSlot: number, toMoveSlot: number) => void;
+  selectedCatalogPokemon?: SelectedCatalogSwapTarget | null;
+  onCancelCatalogSelection?: () => void;
+  onPlaceCatalogPokemonInSlot?: (slotIndex: number) => void;
 }
 
 const STAT_COLUMNS: Array<{ key: StatKey; label: string }> = [
@@ -119,11 +132,15 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
   regulation,
   statSystem,
   detailsById,
+  visible = true,
   isOpen,
   onToggleOpen,
   onSelectSlot,
   onSwapSlots,
   onReorderMoves,
+  selectedCatalogPokemon = null,
+  onCancelCatalogSelection,
+  onPlaceCatalogPokemonInSlot,
 }) => {
   const [copied, setCopied] = useState(false);
   const [dragPartySlot, setDragPartySlot] = useState<number | null>(null);
@@ -250,16 +267,20 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
   return (
     <aside
       aria-label="Gaveta de resumo da equipe"
+      aria-hidden={!visible}
       data-testid="team-builder-team-drawer"
+      data-visible={visible ? 'true' : 'false'}
       data-open={isOpen ? 'true' : 'false'}
-      className="fixed right-0 top-[74px] z-30 pointer-events-none flex items-start xl:static xl:h-full xl:min-h-0 xl:right-auto xl:z-20 xl:pointer-events-auto xl:flex xl:flex-col xl:w-full"
+      className={`fixed right-0 top-[74px] z-30 pointer-events-none flex items-start transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        visible ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full'
+      }`}
     >
       <div
-        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform xl:translate-x-0 xl:w-full xl:h-full xl:min-h-0 xl:flex xl:flex-col ${
+        className={`relative pointer-events-auto transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        {/* Alça retrátil apenas em telas menores (< xl); no desktop permanece sempre visível */}
+        {/* Alça retrátil lateral */}
         <button
           type="button"
           onClick={onToggleOpen}
@@ -267,7 +288,9 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
           aria-expanded={isOpen}
           aria-label={isOpen ? 'Recolher gaveta da equipe' : 'Abrir gaveta da equipe'}
           title={isOpen ? 'Recolher equipe' : `Abrir equipe (${populatedEntries.length}/6)`}
-          className={`xl:hidden absolute right-full top-5 flex flex-col items-center justify-center gap-1.5 rounded-l-sm border border-r-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
+          className={`absolute right-full top-5 flex flex-col items-center justify-center gap-1.5 rounded-l-sm border border-r-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
+            !visible ? 'pointer-events-none' : ''
+          } ${
             isOpen
               ? 'w-7 py-3 border-[#28313C] bg-[#0D131D]/95 text-[#8793A1] hover:text-[#38C8E8] hover:border-[#38C8E8]/60 shadow-[-6px_4px_18px_rgba(0,0,0,0.4)]'
               : 'w-12 py-2.5 px-1.5 border-[#38C8E8]/65 bg-[#0D1522]/95 text-[#F0F2F5] hover:border-[#38C8E8] hover:bg-[#111E30] shadow-[-8px_6px_24px_rgba(0,0,0,0.55)]'
@@ -301,10 +324,10 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
           )}
         </button>
 
-        {/* Corpo da lateral fixa do Time */}
+        {/* Corpo da gaveta flutuante do Time */}
         <div
-          className={`w-[320px] xl:w-full max-h-[calc(100vh-92px)] xl:max-h-full xl:flex-1 xl:min-h-0 flex flex-col rounded-l-sm xl:rounded-sm border border-r-0 xl:border-r border-[#28313C] bg-[#0B0F15]/96 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] xl:shadow-[0_12px_32px_rgba(0,0,0,0.45)] transition-opacity duration-200 xl:opacity-100 xl:pointer-events-auto ${
-            isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          className={`w-[316px] max-h-[calc(100vh-92px)] flex flex-col rounded-l-sm border border-r-0 border-[#28313C] bg-[#0B0F15]/96 backdrop-blur-md shadow-[-14px_8px_36px_rgba(0,0,0,0.62)] transition-opacity duration-200 ${
+            isOpen && visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         >
           <div className="h-[2px] w-full gls-rainbow-line opacity-75 shrink-0" />
@@ -348,7 +371,7 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
                 type="button"
                 onClick={onToggleOpen}
                 aria-label="Fechar gaveta da equipe"
-                className="xl:hidden p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#17202D] transition-colors cursor-pointer shrink-0"
+                className="p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#17202D] transition-colors cursor-pointer shrink-0"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -357,144 +380,255 @@ export const TeamBuilderTeamDrawer: React.FC<TeamBuilderTeamDrawerProps> = ({
 
           {/* Corpo rolável interno */}
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
-            {/* 1. Lista do time */}
-            <div className="space-y-1" data-testid="team-builder-drawer-roster">
-              {populatedEntries.length === 0 ? (
-                <div className="rounded border border-dashed border-[#243040] bg-[#0D131D] px-3 py-4 text-center text-[11px] font-mono text-[#8793A1]">
-                  Nenhum Pokémon na equipe ainda. Escolha abaixo para preencher os slots.
+            {selectedCatalogPokemon && onPlaceCatalogPokemonInSlot && (
+              <div
+                data-testid="team-builder-drawer-swap-banner"
+                className="rounded border border-[#38C8E8]/60 bg-[#0F2030] p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <DrawerPokemonSprite
+                      pokemonId={selectedCatalogPokemon.pokemonId}
+                      speciesName={selectedCatalogPokemon.speciesName}
+                      sizeClass="w-8 h-8"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#38C8E8] font-bold">
+                        Trocar por
+                      </div>
+                      <div className="text-xs font-bold text-[#F0F2F5] truncate">
+                        {formatIdentifier(selectedCatalogPokemon.speciesName)}
+                      </div>
+                    </div>
+                  </div>
+                  {onCancelCatalogSelection && (
+                    <button
+                      type="button"
+                      onClick={onCancelCatalogSelection}
+                      aria-label="Cancelar seleção do catálogo"
+                      className="p-1 rounded text-[#8793A1] hover:text-[#F0F2F5] hover:bg-[#182738] cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
-              ) : (
-                populatedEntries.map(({ member, slotIndex }) => {
-                  const isSelected = slotIndex === activeSlot;
-                  const isLead = slotIndex === 0 || (isDoubles && slotIndex === 1);
-                  const isDragSource = dragPartySlot === slotIndex;
-                  const isDropTarget =
-                    dragPartySlot !== null &&
-                    dragOverPartySlot === slotIndex &&
-                    dragPartySlot !== slotIndex;
-                  const detail = detailsById[member.pokemonId];
-                  const effectiveItem =
-                    getRequiredMegaStoneForSpecies(detail?.name ?? member.speciesName) ??
-                    member.heldItem;
-                  const displayName =
-                    member.nickname?.trim() || formatIdentifier(member.speciesName);
 
+                <button
+                  type="button"
+                  data-testid="team-builder-drawer-swap-active-btn"
+                  onClick={() => onPlaceCatalogPokemonInSlot(activeSlot)}
+                  className="w-full py-1.5 px-2.5 rounded bg-[#38C8E8] hover:bg-[#5DD5F0] text-[#080A0E] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {selectedMember
+                      ? `Trocar #${activeSlot + 1} (${formatIdentifier(selectedMember.speciesName)})`
+                      : `Colocar no Slot #${activeSlot + 1}`}
+                  </span>
+                </button>
+                <p className="text-[10px] text-[#9BC4D8] leading-tight">
+                  Ou clique em qualquer slot abaixo para trocar direto.
+                </p>
+              </div>
+            )}
+
+            {/* 1. Todos os 6 slots do time */}
+            <div className="space-y-1" data-testid="team-builder-drawer-roster">
+              {[0, 1, 2, 3, 4, 5].map((slotIndex) => {
+                const member = team.members[slotIndex] ?? null;
+                const isSelected = slotIndex === activeSlot;
+                const isLead = slotIndex === 0 || (isDoubles && slotIndex === 1);
+                const isSwapReady = Boolean(selectedCatalogPokemon && onPlaceCatalogPokemonInSlot);
+
+                if (!member) {
                   return (
-                    <div
-                      key={`${member.pokemonId}-drawer-${slotIndex}`}
-                      role="button"
-                      tabIndex={0}
+                    <button
+                      key={`empty-slot-${slotIndex}`}
+                      type="button"
                       data-testid={`team-builder-drawer-member-${slotIndex}`}
                       aria-pressed={isSelected}
-                      draggable={canReorderParty}
-                      onClick={() => onSelectSlot(slotIndex)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onSelectSlot(slotIndex);
+                      onClick={() => {
+                        if (isSwapReady && onPlaceCatalogPokemonInSlot) {
+                          onPlaceCatalogPokemonInSlot(slotIndex);
+                          return;
                         }
+                        onSelectSlot(slotIndex);
                       }}
-                      onDragStart={(e) => {
-                        if (!canReorderParty) return;
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', `tb-drawer-party:${slotIndex}`);
-                        setDragPartySlot(slotIndex);
-                      }}
-                      onDragOver={(e) => {
-                        if (!canReorderParty || dragPartySlot === null) return;
+                      className={`w-full rounded border border-dashed px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
+                        isSwapReady
+                          ? 'border-[#38C8E8]/55 bg-[#0F1B28] hover:border-[#38C8E8] hover:bg-[#142537] text-[#C3E9F5]'
+                          : isSelected
+                            ? 'border-[#38C8E8] bg-[#111E2E] text-[#F0F2F5]'
+                            : 'border-[#1E2734] bg-[#0B0F16] text-[#7E8C9B] hover:border-[#38C8E8]/55 hover:text-[#C3CCD6]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[9.5px] px-1 py-0.5 rounded border border-[#242E3B] bg-[#111722] text-[#7E8C9B] leading-none shrink-0">
+                          #{slotIndex + 1}
+                          {isLead ? ' Líder' : ''}
+                        </span>
+                        <span className="text-[11px] font-mono truncate">
+                          Slot vazio
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-mono shrink-0 text-[#38C8E8]">
+                        {isSwapReady ? (
+                          <>
+                            <Plus className="w-3 h-3" />
+                            <span>Colocar</span>
+                          </>
+                        ) : isSelected ? (
+                          <span>Ativo</span>
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                }
+
+                const isDragSource = dragPartySlot === slotIndex;
+                const isDropTarget =
+                  dragPartySlot !== null &&
+                  dragOverPartySlot === slotIndex &&
+                  dragPartySlot !== slotIndex;
+                const detail = detailsById[member.pokemonId];
+                const effectiveItem =
+                  getRequiredMegaStoneForSpecies(detail?.name ?? member.speciesName) ??
+                  member.heldItem;
+                const displayName =
+                  member.nickname?.trim() || formatIdentifier(member.speciesName);
+
+                return (
+                  <div
+                    key={`${member.pokemonId}-drawer-${slotIndex}`}
+                    role="button"
+                    tabIndex={0}
+                    data-testid={`team-builder-drawer-member-${slotIndex}`}
+                    aria-pressed={isSelected}
+                    draggable={canReorderParty && !isSwapReady}
+                    onClick={() => {
+                      if (isSwapReady && onPlaceCatalogPokemonInSlot) {
+                        onPlaceCatalogPokemonInSlot(slotIndex);
+                        return;
+                      }
+                      onSelectSlot(slotIndex);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dragOverPartySlot !== slotIndex) setDragOverPartySlot(slotIndex);
-                      }}
-                      onDrop={(e) => {
-                        if (!canReorderParty || dragPartySlot === null) return;
-                        e.preventDefault();
-                        const from = dragPartySlot;
-                        setDragPartySlot(null);
-                        setDragOverPartySlot(null);
-                        if (from !== slotIndex) {
-                          onSwapSlots(from, slotIndex);
+                        if (isSwapReady && onPlaceCatalogPokemonInSlot) {
+                          onPlaceCatalogPokemonInSlot(slotIndex);
+                          return;
                         }
-                      }}
-                      onDragEnd={() => {
-                        setDragPartySlot(null);
-                        setDragOverPartySlot(null);
-                      }}
-                      className={`w-full rounded border px-2 py-1.5 text-left transition-all duration-150 flex items-center gap-2 select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
-                        isDropTarget
-                          ? 'border-[#38C8E8] bg-[#132234] ring-1 ring-[#38C8E8]/60 cursor-grabbing'
-                          : isDragSource
-                            ? 'border-[#38C8E8]/60 bg-[#0D1219] opacity-60 cursor-grabbing'
+                        onSelectSlot(slotIndex);
+                      }
+                    }}
+                    onDragStart={(e) => {
+                      if (!canReorderParty || isSwapReady) return;
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `tb-drawer-party:${slotIndex}`);
+                      setDragPartySlot(slotIndex);
+                    }}
+                    onDragOver={(e) => {
+                      if (!canReorderParty || dragPartySlot === null) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverPartySlot !== slotIndex) setDragOverPartySlot(slotIndex);
+                    }}
+                    onDrop={(e) => {
+                      if (!canReorderParty || dragPartySlot === null) return;
+                      e.preventDefault();
+                      const from = dragPartySlot;
+                      setDragPartySlot(null);
+                      setDragOverPartySlot(null);
+                      if (from !== slotIndex) {
+                        onSwapSlots(from, slotIndex);
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setDragPartySlot(null);
+                      setDragOverPartySlot(null);
+                    }}
+                    className={`group w-full rounded border px-2 py-1.5 text-left transition-all duration-150 flex items-center gap-2 select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38C8E8] ${
+                      isDropTarget
+                        ? 'border-[#38C8E8] bg-[#132234] ring-1 ring-[#38C8E8]/60 cursor-grabbing'
+                        : isDragSource
+                          ? 'border-[#38C8E8]/60 bg-[#0D1219] opacity-60 cursor-grabbing'
+                          : isSwapReady
+                            ? 'border-[#2E465E] bg-[#0F1824] hover:border-[#38C8E8] hover:bg-[#142537] cursor-pointer'
                             : isSelected
                               ? 'border-[#38C8E8] bg-[#111E2E] shadow-[inset_0_0_0_1px_rgba(56,200,232,0.18)] cursor-pointer'
                               : 'border-[#1E2734] bg-[#0D1219] hover:border-[#3A4859] hover:bg-[#111822] cursor-pointer'
-                      }`}
-                    >
-                      {canReorderParty && (
-                        <GripVertical
-                          className="w-3.5 h-3.5 text-[#566475] shrink-0 cursor-grab active:cursor-grabbing"
-                          aria-hidden="true"
-                        />
-                      )}
-
-                      <DrawerPokemonSprite
-                        pokemonId={member.pokemonId}
-                        speciesName={member.speciesName}
-                        shiny={member.shiny}
-                        detail={detail}
-                        sizeClass="w-8 h-8"
+                    }`}
+                  >
+                    {canReorderParty && !isSwapReady && (
+                      <GripVertical
+                        className="w-3.5 h-3.5 text-[#566475] shrink-0 cursor-grab active:cursor-grabbing"
+                        aria-hidden="true"
                       />
+                    )}
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1 min-w-0">
-                            <span
-                              className={`font-mono text-[9.5px] px-1 py-0.5 rounded border leading-none shrink-0 ${
-                                isLead
-                                  ? 'border-[#38C8E8]/45 bg-[#38C8E8]/12 text-[#38C8E8] font-bold'
-                                  : 'border-[#242E3B] bg-[#111722] text-[#7E8C9B]'
-                              }`}
-                            >
-                              #{slotIndex + 1}
-                              {isLead ? ' Líder' : ''}
-                            </span>
-                            <span className="text-xs font-bold text-[#F0F2F5] truncate">
-                              {displayName}
-                            </span>
-                          </div>
-                          {isSelected && (
-                            <span className="font-mono text-[9px] uppercase tracking-[0.05em] text-[#38C8E8] font-semibold shrink-0">
-                              Ativo
-                            </span>
+                    <DrawerPokemonSprite
+                      pokemonId={member.pokemonId}
+                      speciesName={member.speciesName}
+                      shiny={member.shiny}
+                      detail={detail}
+                      sizeClass="w-8 h-8"
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span
+                            className={`font-mono text-[9.5px] px-1 py-0.5 rounded border leading-none shrink-0 ${
+                              isLead
+                                ? 'border-[#38C8E8]/45 bg-[#38C8E8]/12 text-[#38C8E8] font-bold'
+                                : 'border-[#242E3B] bg-[#111722] text-[#7E8C9B]'
+                            }`}
+                          >
+                            #{slotIndex + 1}
+                            {isLead ? ' Líder' : ''}
+                          </span>
+                          <span className="text-xs font-bold text-[#F0F2F5] truncate">
+                            {displayName}
+                          </span>
+                        </div>
+                        {isSwapReady ? (
+                          <span className="inline-flex items-center gap-0.5 font-mono text-[9px] uppercase tracking-[0.04em] text-[#38C8E8] font-semibold shrink-0">
+                            <RefreshCw className="w-2.5 h-2.5" />
+                            Trocar
+                          </span>
+                        ) : isSelected ? (
+                          <span className="font-mono text-[9px] uppercase tracking-[0.05em] text-[#38C8E8] font-semibold shrink-0">
+                            Ativo
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[#8793A1] mt-0.5 min-w-0">
+                        <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                          {effectiveItem ? (
+                            <>
+                              <ItemSprite
+                                name={effectiveItem}
+                                className="w-3 h-3 object-contain shrink-0"
+                                loading="lazy"
+                              />
+                              <span className="truncate text-[#C3CCD6]">
+                                {formatIdentifier(effectiveItem)}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[#5C6877]">Sem item</span>
                           )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[#8793A1] mt-0.5 min-w-0">
-                          <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                            {effectiveItem ? (
-                              <>
-                                <ItemSprite
-                                  name={effectiveItem}
-                                  className="w-3 h-3 object-contain shrink-0"
-                                  loading="lazy"
-                                />
-                                <span className="truncate text-[#C3CCD6]">
-                                  {formatIdentifier(effectiveItem)}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[#5C6877]">Sem item</span>
-                            )}
-                          </span>
-                          <span className="text-[9.5px] text-[#6E7C8C] truncate shrink-0">
-                            {member.nature}
-                          </span>
-                        </div>
+                        </span>
+                        <span className="text-[9.5px] text-[#6E7C8C] truncate shrink-0">
+                          {member.nature}
+                        </span>
                       </div>
                     </div>
-                  );
-                })
-              )}
+                  </div>
+                );
+              })}
             </div>
 
             {/* 2. Ficha completa do Pokémon selecionado */}
