@@ -5,6 +5,11 @@ import {
   validateCustomShowdownRules,
   validateTeamAgainstFormat,
 } from './showdownLocalServer.js';
+import { RANDOM_DOUBLES_CUSTOM_RULES } from './randomDoublesTeams.js';
+import {
+  isPokemonExcludedByRegulationTags,
+  sanitizeExcludedTags,
+} from './regulationExclusionTags.js';
 
 const BRIDGE_SECRET =
   process.env.SHOWDOWN_BRIDGE_SECRET || crypto.randomBytes(32).toString('hex');
@@ -165,7 +170,7 @@ function convertSpSpreadToEvServer(rawSp) {
   return result;
 }
 
-function serializeTeamSnapshotToPokePaste(teamSnapshot, options = {}) {
+export function serializeTeamSnapshotToPokePaste(teamSnapshot, options = {}) {
   if (!teamSnapshot || !Array.isArray(teamSnapshot.members)) return '';
   const targetStatSystem = normalizeStatSystem(options.targetStatSystem);
   const sourceStatSystem = normalizeStatSystem(teamSnapshot.statSystem);
@@ -474,6 +479,36 @@ export class ShowdownBridge {
     return Date.now() - (playerSlot.lastSeenAt || 0) <= READY_HEARTBEAT_TTL_MS;
   }
 
+  isLiveRoomIdActive(battleRoomId) {
+    if (!battleRoomId || !String(battleRoomId).startsWith('battle-')) return false;
+    if (this.finalizedRooms.has(battleRoomId)) return false;
+    const localRoom = this.showdownLocalServer?.rooms?.get?.(battleRoomId);
+    if (localRoom && localRoom.ended) return false;
+    return true;
+  }
+
+  getLiveTournamentMatchRoomMap(tournamentId) {
+    const map = new Map();
+    if (!tournamentId) return map;
+    for (const [roomId, meta] of this.activeMatches.entries()) {
+      if (meta?.tournamentId === tournamentId && meta?.matchId && this.isLiveRoomIdActive(roomId)) {
+        map.set(meta.matchId, roomId);
+      }
+    }
+    for (const state of this.pendingRooms.values()) {
+      if (
+        state?.tournamentId === tournamentId &&
+        state?.matchId &&
+        state?.battleRoomId &&
+        !map.has(state.matchId) &&
+        this.isLiveRoomIdActive(state.battleRoomId)
+      ) {
+        map.set(state.matchId, state.battleRoomId);
+      }
+    }
+    return map;
+  }
+
   getOrCreatePendingState(tournament, match, gameNumber) {
     const key = `${tournament.id}:${match.id}:g${gameNumber}`;
     let state = this.pendingRooms.get(key);
@@ -481,6 +516,9 @@ export class ShowdownBridge {
     if (!state) {
       const participantA = tournament.participants.find((p) => p.userId === match.playerAId);
       const participantB = tournament.participants.find((p) => p.userId === match.playerBId);
+      const initialRoomId = this.isLiveRoomIdActive(match.showdownBattleRoomId)
+        ? match.showdownBattleRoomId
+        : null;
 
       state = {
         tournamentId: tournament.id,
@@ -501,16 +539,29 @@ export class ShowdownBridge {
           ready: false,
           lastSeenAt: 0,
         },
-        battleRoomId: match.showdownBattleRoomId || null,
-        status: match.showdownBattleRoomId ? 'active' : 'waiting',
+        battleRoomId: initialRoomId,
+        status: initialRoomId ? 'active' : 'waiting',
       };
       this.pendingRooms.set(key, state);
+    } else if (state.battleRoomId && !this.isLiveRoomIdActive(state.battleRoomId)) {
+      state.battleRoomId = null;
+      state.status = 'waiting';
     }
 
     return { key, state };
   }
 
   buildFormatString(tournament) {
+    const reg = tournament.regulationSnapshot || {};
+    const gen = Number.isInteger(reg.generation) ? reg.generation : 9;
+    const isChampions = normalizeStatSystem(reg.statSystem) === 'champions_sp';
+
+    if (tournament.format === 'random_doubles') {
+      return isChampions
+        ? `gen9championsdoublescustomgame@@@${RANDOM_DOUBLES_CUSTOM_RULES}`
+        : `gen${gen}doublescustomgame@@@${RANDOM_DOUBLES_CUSTOM_RULES}`;
+    }
+
     if (tournament.showdownFormat && String(tournament.showdownFormat).trim()) {
       const rawCustom = String(tournament.showdownFormat).trim();
       if (rawCustom.includes('@@@')) {
@@ -528,10 +579,7 @@ export class ShowdownBridge {
       return rawCustom;
     }
 
-    const reg = tournament.regulationSnapshot || {};
-    const gen = Number.isInteger(reg.generation) ? reg.generation : 9;
     const isDoubles = reg.battleFormat === 'doubles';
-    const isChampions = normalizeStatSystem(reg.statSystem) === 'champions_sp';
     if (isChampions) {
       return isDoubles
         ? `gen9championsdoublescustomgame@@@${DEFAULT_DOUBLES_CUSTOM_RULES}`
@@ -546,10 +594,13 @@ export class ShowdownBridge {
     const reg = tournament.regulationSnapshot || {};
     const voteOverrides = tournament.pokemonVoteOverrides || {};
 
-    const isPokemonLegal = (pokemonId) => {
+    const isPokemonLegal = (pokemonId, speciesName = null) => {
       const override = voteOverrides[String(pokemonId)];
       if (override === 'ban') return false;
       if (override === 'unban') return true;
+      if (isPokemonExcludedByRegulationTags(pokemonId, speciesName, reg)) {
+        return false;
+      }
       if (reg.ruleType === 'only_selected') {
         return Array.isArray(reg.allowedPokemonIds) && reg.allowedPokemonIds.includes(pokemonId);
       }
@@ -593,14 +644,24 @@ export class ShowdownBridge {
       );
     }
 
-    const team = participant.teamSnapshot || fallbackTeamSnapshot;
+    const isRandomDoubles = tournament.format === 'random_doubles';
+    const team = isRandomDoubles
+      ? participant.teamSnapshot
+      : participant.teamSnapshot || fallbackTeamSnapshot;
     if (!team || !Array.isArray(team.members)) {
-      throw new Error('Você precisa vincular uma equipe válida ao campeonato antes de batalhar.');
+      throw new Error(
+        isRandomDoubles
+          ? 'Sua equipe sorteada de Random Doubles ainda não foi gerada.'
+          : 'Você precisa vincular uma equipe válida ao campeonato antes de batalhar.'
+      );
     }
 
     const activeMembers = team.members.filter(Boolean);
     if (activeMembers.length === 0) {
       throw new Error('Sua equipe vinculada está vazia.');
+    }
+    if (isRandomDoubles && activeMembers.length < 4) {
+      throw new Error('Sua equipe de Random Doubles precisa ter pelo menos 4 Pokémon sorteados.');
     }
 
     const draftPicks =
@@ -609,7 +670,7 @@ export class ShowdownBridge {
         : null;
 
     for (const member of activeMembers) {
-      if (!isPokemonLegal(member.pokemonId)) {
+      if (!isPokemonLegal(member.pokemonId, member.speciesName)) {
         throw new Error(
           `O Pokémon "${member.speciesName}" está banido pela regulação ou votação do torneio.`
         );
@@ -953,6 +1014,10 @@ export class ShowdownBridge {
       battleFormat,
       ruleType,
       statSystem: normalizeStatSystem(raw.statSystem),
+      ...(Array.isArray(raw.allowedMechanics)
+        ? { allowedMechanics: raw.allowedMechanics.filter((m) => typeof m === 'string') }
+        : {}),
+      excludedTags: sanitizeExcludedTags(raw.excludedTags),
       allowedPokemonIds: [...new Set(allowedPokemonIds)],
       bannedPokemonIds: [...new Set(bannedPokemonIds)],
     };
@@ -1092,10 +1157,16 @@ export class ShowdownBridge {
     if (regulationSnapshot) {
       for (const member of activeMembers) {
         const pid = Number(member.pokemonId);
+        const allowedByTags = !isPokemonExcludedByRegulationTags(
+          pid,
+          member.speciesName,
+          regulationSnapshot
+        );
         const allowed =
-          regulationSnapshot.ruleType === 'only_selected'
+          allowedByTags &&
+          (regulationSnapshot.ruleType === 'only_selected'
             ? regulationSnapshot.allowedPokemonIds.includes(pid)
-            : !regulationSnapshot.bannedPokemonIds.includes(pid);
+            : !regulationSnapshot.bannedPokemonIds.includes(pid));
         if (!allowed) {
           const speciesLabel = String(member.speciesName || `#${pid}`).replace(/-/g, ' ');
           throw new Error(

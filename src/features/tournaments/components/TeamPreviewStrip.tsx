@@ -23,22 +23,23 @@ export const TeamPreviewStrip: React.FC<TeamPreviewStripProps> = ({
 
   if (list.length === 0) {
     return (
-      <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-950/30 border border-dashed border-amber-700/50 text-[11px] font-medium text-amber-300">
+      <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-amber-950/30 border border-dashed border-amber-700/50 text-[11px] font-medium text-amber-300">
         <Clock className="w-3.5 h-3.5 shrink-0" />
         <span>{emptyLabel}</span>
       </div>
     );
   }
 
-  const slots = Array.from({ length: 6 }, (_, idx) =>
+  const slotCount = Math.max(6, list.length);
+  const slots = Array.from({ length: slotCount }, (_, idx) =>
     list.find((p) => p.slot === idx + 1) ?? list[idx] ?? null
   );
 
   return (
     <div className="space-y-1.5">
       {showPrivacyBadge && (
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
-          <EyeOff className="w-3 h-3 text-indigo-400" />
+        <div className="inline-flex items-center gap-1.5 text-[11px] text-[#8793A1]">
+          <EyeOff className="w-3 h-3 text-[#38C8E8]" />
           <span>Prévia da equipe (apenas espécies visíveis • configurações ocultas)</span>
         </div>
       )}
@@ -52,7 +53,7 @@ export const TeamPreviewStrip: React.FC<TeamPreviewStripProps> = ({
                 title="Espaço vazio"
                 className={`${
                   compact ? 'w-8 h-8' : 'w-11 h-11'
-                } rounded-lg bg-slate-950/70 border border-dashed border-slate-800 flex items-center justify-center text-[10px] text-slate-600`}
+                } rounded-sm bg-[#080A0E]/80 border border-dashed border-[#28313C] flex items-center justify-center font-mono text-[10px] text-[#8793A1]/60`}
               >
                 —
               </div>
@@ -65,7 +66,7 @@ export const TeamPreviewStrip: React.FC<TeamPreviewStripProps> = ({
             <div
               key={`${poke.pokemonId}-${idx}`}
               title={formattedName}
-              className={`group relative rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-500/60 flex items-center gap-1.5 transition-colors ${
+              className={`group relative rounded-sm bg-[#080A0E] border border-[#28313C] hover:border-[#38C8E8]/60 flex items-center gap-1.5 transition-colors ${
                 compact ? 'p-0.5' : 'px-2 py-1'
               }`}
             >
@@ -76,7 +77,7 @@ export const TeamPreviewStrip: React.FC<TeamPreviewStripProps> = ({
                 className={`${compact ? 'w-7 h-7' : 'w-8 h-8'} object-contain shrink-0`}
               />
               {!compact && (
-                <span className="text-[11px] font-medium text-slate-200 capitalize max-w-[92px] truncate">
+                <span className="text-[11px] font-medium text-[#F0F2F5] capitalize max-w-[92px] truncate">
                   {formattedName}
                 </span>
               )}

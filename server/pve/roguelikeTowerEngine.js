@@ -2294,8 +2294,8 @@ export const TOWER_SHOP_COSTS = {
   abilitySwap: 80,
   megaStone: 140,
   signatureItem: 95,
-  natureSwap: 30,
-  evKitSwap: 35,
+  natureSwap: 20,
+  evKitSwap: 20,
 };
 
 export const TOWER_SHOP_REROLL_COSTS = {

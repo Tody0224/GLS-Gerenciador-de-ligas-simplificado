@@ -54,6 +54,7 @@ interface PokemonCompetitiveEditorProps {
   onRemove: () => void;
   onRequestReplacePokemon: () => void;
   onOpenDetail?: (pokemonId: number) => void;
+  lockedSpecies?: boolean;
 }
 
 const STAT_KEYS: StatKey[] = [
@@ -147,6 +148,7 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
   onRemove,
   onRequestReplacePokemon,
   onOpenDetail,
+  lockedSpecies = false,
 }) => {
   const [movePickerSlot, setMovePickerSlot] = useState<number | null>(null);
   const [draggedMoveSlot, setDraggedMoveSlot] = useState<number | null>(null);
@@ -493,25 +495,27 @@ export const PokemonCompetitiveEditor: React.FC<PokemonCompetitiveEditorProps> =
               <span className="text-[10px] text-amber-300">Indisponível</span>
             )}
           </div>
-          <div className="flex items-center justify-end gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={onRequestReplacePokemon}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] text-xs font-medium text-[#F0F2F5] transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-[#38C8E8]" />
-              <span>Trocar</span>
-            </button>
+          {!lockedSpecies && (
+            <div className="flex items-center justify-end gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={onRequestReplacePokemon}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:border-[#38C8E8] border border-[#28313C] text-xs font-medium text-[#F0F2F5] transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#38C8E8]" />
+                <span>Trocar</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={onRemove}
-              aria-label="Remover Pokémon do slot"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#080A0E] hover:bg-rose-950/70 border border-rose-800/70 text-xs font-medium text-rose-300 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={onRemove}
+                aria-label="Remover Pokémon do slot"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#080A0E] hover:bg-rose-950/70 border border-rose-800/70 text-xs font-medium text-rose-300 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

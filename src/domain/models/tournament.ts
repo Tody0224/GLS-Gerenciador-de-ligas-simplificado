@@ -11,7 +11,7 @@ export type SeriesFormat = 'MD1' | 'MD3';
 export type TopCutSize = 2 | 4 | 8 | 16;
 export type TournamentPhase = 'swiss' | 'top_cut';
 export type ParticipantTeamStatus = 'pending' | 'submitted';
-export type TournamentFormat = 'standard' | 'snake_draft' | 'pokemon_auction';
+export type TournamentFormat = 'standard' | 'snake_draft' | 'pokemon_auction' | 'random_doubles';
 export type SnakeDraftStatus = 'not_started' | 'in_progress' | 'completed';
 export type PokemonAuctionStatus = 'not_started' | 'in_progress' | 'completed';
 

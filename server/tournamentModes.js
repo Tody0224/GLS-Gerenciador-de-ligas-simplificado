@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
+import { isPokemonExcludedByRegulationTags } from './regulationExclusionTags.js';
 
 export function isPokemonAllowedInTournamentRegulation(pokemonId, regulation) {
+  if (isPokemonExcludedByRegulationTags(pokemonId, null, regulation)) {
+    return false;
+  }
   if (regulation?.ruleType === 'only_selected') {
     return (
       Array.isArray(regulation.allowedPokemonIds) &&
@@ -13,7 +17,7 @@ export function isPokemonAllowedInTournamentRegulation(pokemonId, regulation) {
   );
 }
 
-export function toPublicTournament(tournament, viewerUserId = null) {
+export function toPublicTournament(tournament, viewerUserId = null, liveMatchRoomMap = null) {
   let publicTournament = tournament;
 
   if (publicTournament.format === 'snake_draft' && publicTournament.draft) {
@@ -23,6 +27,25 @@ export function toPublicTournament(tournament, viewerUserId = null) {
         ...publicTournament.draft,
         currentRoundSubmissions: {},
       },
+    };
+  }
+
+  if (
+    publicTournament.format === 'random_doubles' &&
+    Array.isArray(publicTournament.participants)
+  ) {
+    publicTournament = {
+      ...publicTournament,
+      participants: publicTournament.participants.map((participant) => {
+        if (!participant?.teamSnapshot) return participant;
+        if (viewerUserId && participant.userId === viewerUserId) {
+          return participant;
+        }
+        return {
+          ...participant,
+          teamSnapshot: null,
+        };
+      }),
     };
   }
 
@@ -54,6 +77,30 @@ export function toPublicTournament(tournament, viewerUserId = null) {
         };
       }),
     };
+  }
+
+  if (liveMatchRoomMap && Array.isArray(publicTournament.matches)) {
+    const resolveLiveRoomId = (matchId) =>
+      liveMatchRoomMap instanceof Map
+        ? liveMatchRoomMap.get(matchId)
+        : liveMatchRoomMap[matchId];
+    let hasMatchPatch = false;
+    const patchedMatches = publicTournament.matches.map((match) => {
+      if (!match || match.isCompleted || match.isBye) return match;
+      const liveRoomId = resolveLiveRoomId(match.id);
+      if (!liveRoomId || match.showdownBattleRoomId === liveRoomId) return match;
+      hasMatchPatch = true;
+      return {
+        ...match,
+        showdownBattleRoomId: liveRoomId,
+      };
+    });
+    if (hasMatchPatch) {
+      publicTournament = {
+        ...publicTournament,
+        matches: patchedMatches,
+      };
+    }
   }
 
   return publicTournament;

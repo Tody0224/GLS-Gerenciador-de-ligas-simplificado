@@ -31,6 +31,7 @@ import {
 } from '../../../domain/calculators/swissEngine';
 import { getVersionLabel } from '../../../domain/constants/versionGroups';
 import { compressTournamentLogoFile } from '../../../services/storage/logoImageHelper';
+import { GlsCornerTicks } from '../../../components/gls';
 
 export interface CreateTournamentFormValues {
   name: string;
@@ -229,23 +230,19 @@ export const CreateTournamentModal: React.FC<CreateTournamentModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#080A0E]/85 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         className="relative w-full max-w-2xl h-[92vh] rounded-sm bg-[#11151B] border border-[#28313C] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
+        <GlsCornerTicks active />
         <div className="h-[2px] w-full gls-rainbow-line opacity-85 shrink-0" />
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#28313C] shrink-0">
           <div className="flex items-center gap-2.5">
             <Trophy className="w-5 h-5 text-[#38C8E8]" />
-            <div>
-              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-[#38C8E8]">
-                SYS / TOURNAMENT_CREATE
-              </span>
-              <h3 className="font-display text-lg font-bold text-[#F0F2F5]">Novo Campeonato</h3>
-            </div>
+            <h3 className="font-display text-lg font-bold text-[#F0F2F5]">Novo Campeonato</h3>
           </div>
           <button
             type="button"
@@ -350,9 +347,10 @@ export const CreateTournamentModal: React.FC<CreateTournamentModalProps> = ({
             <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8793A1] mb-1.5">
               Estilo do Campeonato
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {([
                 ['standard', 'Tradicional', 'Inscrição e envio de equipe antes das partidas.'],
+                ['random_doubles', 'Random Doubles', 'Inscrição livre; sorteia 10 Pokémon por treinador (escolhe 4 no combate).'],
                 ['snake_draft', 'Draft Snake simultâneo', 'Cada participante envia um pick por rodada.'],
                 ['pokemon_auction', 'Leilão Pokémon', 'Cada participante indica um Pokémon e disputa os lotes por lances.'],
               ] as const).map(([value, title, description]) => (
@@ -450,7 +448,9 @@ export const CreateTournamentModal: React.FC<CreateTournamentModalProps> = ({
                 <p className="mt-1.5 text-[11px] text-[#8793A1] flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5 text-[#38C8E8] shrink-0" />
                   <span>
-                    As regras desta regulação serão fixadas no campeonato para validar automaticamente todas as equipes inscritas.
+                    {format === 'random_doubles'
+                      ? 'Os 10 Pokémon sorteados e a escolha de 4 por combate seguirão as regras, geração e banimentos desta regulação em formato Doubles.'
+                      : 'As regras desta regulação serão fixadas no campeonato para validar automaticamente todas as equipes inscritas.'}
                   </span>
                 </p>
               </>

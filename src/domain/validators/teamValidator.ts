@@ -30,7 +30,8 @@ export interface TeamValidationIssue {
 export function validateTeamAgainstRegulation(
   team: CompetitiveTeam,
   regulation: Regulation | null | undefined,
-  pokemonDetailsById?: Record<number, PokemonDetail | undefined>
+  pokemonDetailsById?: Record<number, PokemonDetail | undefined>,
+  options?: { maxTeamSize?: number }
 ): TeamValidationIssue[] {
   const issues: TeamValidationIssue[] = [];
 
@@ -43,6 +44,7 @@ export function validateTeamAgainstRegulation(
   }
 
   const activeMembers = team.members.filter((m): m is NonNullable<typeof m> => m !== null);
+  const maxTeamSize = options?.maxTeamSize ?? 6;
 
   if (activeMembers.length === 0) {
     issues.push({
@@ -51,10 +53,10 @@ export function validateTeamAgainstRegulation(
     });
   }
 
-  if (team.members.length > 6) {
+  if (team.members.length > maxTeamSize) {
     issues.push({
       severity: 'error',
-      message: 'A equipe ultrapassa o limite máximo de 6 Pokémon.',
+      message: `A equipe ultrapassa o limite máximo de ${maxTeamSize} Pokémon.`,
     });
   }
 

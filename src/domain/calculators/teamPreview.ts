@@ -1,6 +1,7 @@
 import { Regulation } from '../models/regulation';
 import { CompetitiveTeam } from '../models/team';
 import { TeamPreviewPokemon } from '../models/tournament';
+import { sanitizeRegulationExclusionTags } from '../constants/regulationExclusionTags';
 import { getOfficialSpriteUrl } from '../../services/pokeapi/endpoints';
 
 /**
@@ -25,8 +26,13 @@ export function buildTeamPreview(team: CompetitiveTeam): TeamPreviewPokemon[] {
 
 export function cloneRegulationSnapshot(regulation: Regulation): Regulation {
   const { sourceTournamentId: _sourceTournamentId, appliedTournamentVotes: _appliedTournamentVotes, ...snapshot } = regulation;
+  const excludedTags = sanitizeRegulationExclusionTags(regulation.excludedTags);
   return {
     ...snapshot,
+    ...(Array.isArray(regulation.allowedMechanics)
+      ? { allowedMechanics: [...regulation.allowedMechanics] }
+      : {}),
+    ...(excludedTags.length > 0 ? { excludedTags } : { excludedTags: [] }),
     allowedPokemonIds: Array.isArray(regulation.allowedPokemonIds)
       ? [...regulation.allowedPokemonIds]
       : [],

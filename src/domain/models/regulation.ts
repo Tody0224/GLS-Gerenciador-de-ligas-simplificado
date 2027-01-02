@@ -1,3 +1,5 @@
+import { RegulationExclusionTagId } from '../constants/regulationExclusionTags';
+
 export type RegulationRuleType = 'allow_all_except_banned' | 'only_selected';
 export type BattleFormat = 'singles' | 'doubles';
 export type StatTrainingSystem = 'ev' | 'champions_sp';
@@ -17,5 +19,6 @@ export interface Regulation {
   allowedPokemonIds: number[];
   bannedPokemonIds: number[];
   allowedMechanics?: string[];
+  excludedTags?: RegulationExclusionTagId[];
   updatedAt: string;
 }

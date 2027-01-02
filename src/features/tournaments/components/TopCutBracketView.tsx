@@ -297,7 +297,13 @@ export const TopCutBracketView: React.FC<TopCutBracketViewProps> = ({
                           )
                         ) : (
                           onSpectateShowdownBattle && (
-                            <div className="pt-2 border-t border-[#28313C]">
+                            <div className="pt-2 border-t border-[#28313C] space-y-2">
+                              {match.showdownBattleRoomId && (
+                                <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
+                                  <span className="inline-block w-2 h-2 bg-emerald-400 animate-pulse" />
+                                  <span>Batalha ao vivo agora</span>
+                                </div>
+                              )}
                               <button
                                 type="button"
                                 disabled={launchingMatchId === match.id}
@@ -308,6 +314,8 @@ export const TopCutBracketView: React.FC<TopCutBracketViewProps> = ({
                                 <span>
                                   {launchingMatchId === match.id
                                     ? 'Conectando...'
+                                    : match.showdownBattleRoomId
+                                    ? 'Assistir ao Vivo'
                                     : 'Assistir (Espectador)'}
                                 </span>
                               </button>

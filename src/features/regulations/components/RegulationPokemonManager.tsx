@@ -12,6 +12,11 @@ import {
   getOfficialSpriteUrl,
 } from '../../../services/pokeapi/endpoints';
 import { isPokemonAllowedInRegulation, isPokemonEligibleByMechanics } from '../../../domain/validators/regulationValidator';
+import {
+  REGULATION_EXCLUSION_TAGS,
+  RegulationExclusionTagId,
+  sanitizeRegulationExclusionTags,
+} from '../../../domain/constants/regulationExclusionTags';
 import { useRegulationsStore } from '../../../store/useRegulationsStore';
 import { useTournamentsStore } from '../../../store/useTournamentsStore';
 import { useAuthStore } from '../../../store/useAuthStore';
@@ -33,14 +38,16 @@ interface RegulationPokemonManagerProps {
   regulation: Regulation;
   canEditOverride?: boolean;
   onTogglePokemon?: (pokemonId: number) => void;
+  onToggleExclusionTag?: (tagId: RegulationExclusionTagId) => void;
 }
 
 export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> = ({
   regulation,
   canEditOverride,
   onTogglePokemon,
+  onToggleExclusionTag,
 }) => {
-  const { togglePokemonInRegulation } = useRegulationsStore();
+  const { togglePokemonInRegulation, updateRegulation } = useRegulationsStore();
   const tournaments = useTournamentsStore((s) => s.tournaments);
   const session = useAuthStore((s) => s.session);
 
@@ -77,6 +84,23 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
     } else {
       togglePokemonInRegulation(regulation.id, pokemonId);
     }
+  };
+
+  const activeExcludedTags = useMemo(
+    () => sanitizeRegulationExclusionTags(regulation.excludedTags),
+    [regulation.excludedTags]
+  );
+
+  const handleToggleTag = (tagId: RegulationExclusionTagId) => {
+    if (!canEdit) return;
+    if (onToggleExclusionTag) {
+      onToggleExclusionTag(tagId);
+      return;
+    }
+    const nextTags = activeExcludedTags.includes(tagId)
+      ? activeExcludedTags.filter((id) => id !== tagId)
+      : [...activeExcludedTags, tagId];
+    updateRegulation(regulation.id, { excludedTags: nextTags });
   };
 
   const [unifiedFilter, setUnifiedFilter] =
@@ -123,7 +147,7 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
       if (typeIdSet && !typeIdSet.has(p.id)) return false;
       if (!isPokemonEligibleByMechanics(p.name, regulation)) return false;
 
-      const allowed = isPokemonAllowedInRegulation(p.id, regulation, p.name);
+      const allowed = isPokemonAllowedInRegulation(p.id, regulation, p.name, p.dexNumber);
       if (statusFilter === 'allowed' && !allowed) return false;
       if (statusFilter === 'banned' && allowed) return false;
 
@@ -260,6 +284,43 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
         )}
       </div>
 
+      {/* Tags de Exclusão Automática */}
+      <div className="rounded-sm border border-[#28313C] bg-[#11151B] p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Ban className="w-4 h-4 text-rose-400" />
+            <h4 className="font-display font-bold text-sm text-[#F0F2F5]">
+              Tags de Exclusão ({activeExcludedTags.length})
+            </h4>
+          </div>
+          <span className="text-xs text-[#8793A1]">
+            Bloqueie categorias inteiras com um clique.
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {REGULATION_EXCLUSION_TAGS.map((tag) => {
+            const isActive = activeExcludedTags.includes(tag.id);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                disabled={!canEdit}
+                title={tag.description}
+                onClick={() => handleToggleTag(tag.id)}
+                className={`px-2.5 py-1.5 rounded-sm border font-mono text-[11px] font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                  isActive
+                    ? 'bg-rose-950/60 border-rose-500/80 text-rose-200'
+                    : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/50 hover:text-[#F0F2F5]'
+                }`}
+              >
+                {tag.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="rounded-sm bg-[#11151B] border border-[#28313C] p-5 space-y-4">
         <div className="space-y-3">
           <div>
@@ -316,7 +377,12 @@ export const RegulationPokemonManager: React.FC<RegulationPokemonManagerProps> =
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 py-2 px-1">
               {displayedCatalog.map((pokemon) => {
-                const allowed = isPokemonAllowedInRegulation(pokemon.id, regulation, pokemon.name);
+                const allowed = isPokemonAllowedInRegulation(
+                  pokemon.id,
+                  regulation,
+                  pokemon.name,
+                  pokemon.dexNumber
+                );
 
                 return (
                   <div

@@ -18,6 +18,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { filterVisibleRegulationsForSession } from '../../services/storage/localBrowserCache';
 import { Regulation } from '../../domain/models/regulation';
 import { getVersionLabel } from '../../domain/constants/versionGroups';
+import { getRegulationExclusionTagMeta } from '../../domain/constants/regulationExclusionTags';
 import { getRuleTypeLabel } from '../../domain/validators/regulationValidator';
 import {
   downloadRegulationsFile,
@@ -271,6 +272,23 @@ export const RegulationsPage: React.FC = () => {
                             : 'EVs Clássicos (510 EVs)'}
                         </span>
                       </p>
+                      {reg.excludedTags && reg.excludedTags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1.5">
+                          {reg.excludedTags.map((tagId) => {
+                            const meta = getRegulationExclusionTagMeta(tagId);
+                            if (!meta) return null;
+                            return (
+                              <span
+                                key={tagId}
+                                title={meta.description}
+                                className="px-1.5 py-0.5 rounded-sm bg-rose-950/50 border border-rose-700/60 text-[10px] font-mono text-rose-200"
+                              >
+                                {meta.label}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
 

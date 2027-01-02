@@ -5,6 +5,7 @@ import {
   StatTrainingSystem,
 } from '../models/regulation';
 import { GAME_VERSION_OPTIONS, normalizeVersionGroup } from '../constants/versionGroups';
+import { sanitizeRegulationExclusionTags } from '../constants/regulationExclusionTags';
 
 export type PortableRegulationInput = Omit<
   Regulation,
@@ -35,6 +36,7 @@ export function serializeRegulationsToJson(regulations: Regulation[]): string {
       versionGroup: reg.versionGroup,
       battleFormat: reg.battleFormat,
       ...(reg.statSystem ? { statSystem: reg.statSystem } : {}),
+      ...(reg.excludedTags?.length ? { excludedTags: [...reg.excludedTags] } : {}),
       ruleType: reg.ruleType,
       allowedPokemonIds: reg.ruleType === 'only_selected' ? [...reg.allowedPokemonIds] : [],
       bannedPokemonIds:
@@ -142,6 +144,7 @@ function validateSingleRegulation(
     raw.statSystem === 'champions_sp' || raw.statSystem === 'ev'
       ? raw.statSystem
       : undefined;
+  const excludedTags = sanitizeRegulationExclusionTags(raw.excludedTags);
 
   return {
     ok: true,
@@ -152,6 +155,7 @@ function validateSingleRegulation(
       versionGroup: matchedGame.versionGroup,
       battleFormat,
       ...(statSystem ? { statSystem } : {}),
+      ...(excludedTags.length > 0 ? { excludedTags } : {}),
       ruleType,
       allowedPokemonIds,
       bannedPokemonIds,

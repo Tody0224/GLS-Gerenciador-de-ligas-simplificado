@@ -1,4 +1,5 @@
 import { Regulation } from '../models/regulation';
+import { isPokemonExcludedByTags } from '../constants/regulationExclusionTags';
 
 export interface MechanicDefinition {
   id: string;
@@ -35,14 +36,31 @@ export function isPokemonEligibleByMechanics(
   return true;
 }
 
+export function isPokemonEligibleByTags(
+  pokemonId: number,
+  regulation: Regulation | null | undefined,
+  pokemonName?: string,
+  dexNumber?: number
+): boolean {
+  if (!regulation || !Array.isArray(regulation.excludedTags) || regulation.excludedTags.length === 0) {
+    return true;
+  }
+  return !isPokemonExcludedByTags(pokemonId, regulation.excludedTags, pokemonName, dexNumber);
+}
+
 export function isPokemonAllowedInRegulation(
   pokemonId: number,
   regulation: Regulation | null | undefined,
-  pokemonName?: string
+  pokemonName?: string,
+  dexNumber?: number
 ): boolean {
   if (!regulation) return true;
 
   if (!isPokemonEligibleByMechanics(pokemonName, regulation)) {
+    return false;
+  }
+
+  if (!isPokemonEligibleByTags(pokemonId, regulation, pokemonName, dexNumber)) {
     return false;
   }
 

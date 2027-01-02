@@ -16,8 +16,14 @@ import {
 } from '../../../domain/models/regulation';
 import { Tournament } from '../../../domain/models/tournament';
 import { GAME_VERSION_OPTIONS } from '../../../domain/constants/versionGroups';
+import {
+  REGULATION_EXCLUSION_TAGS,
+  RegulationExclusionTagId,
+  sanitizeRegulationExclusionTags,
+} from '../../../domain/constants/regulationExclusionTags';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { RegulationPokemonManager } from '../../regulations/components/RegulationPokemonManager';
+import { GlsCornerTicks } from '../../../components/gls';
 
 interface TournamentRegulationEditorModalProps {
   isOpen: boolean;
@@ -36,6 +42,7 @@ export const TournamentRegulationEditorModal: React.FC<
   const [activeTab, setActiveTab] = useState<EditorTab>('pokemon');
   const [draft, setDraft] = useState<Regulation>(() => ({
     ...tournament.regulationSnapshot,
+    excludedTags: sanitizeRegulationExclusionTags(tournament.regulationSnapshot.excludedTags),
     allowedPokemonIds: [...tournament.regulationSnapshot.allowedPokemonIds],
     bannedPokemonIds: [...tournament.regulationSnapshot.bannedPokemonIds],
   }));
@@ -53,6 +60,7 @@ export const TournamentRegulationEditorModal: React.FC<
     if (!isOpen) return;
     const initial: Regulation = {
       ...tournament.regulationSnapshot,
+      excludedTags: sanitizeRegulationExclusionTags(tournament.regulationSnapshot.excludedTags),
       allowedPokemonIds: [...tournament.regulationSnapshot.allowedPokemonIds],
       bannedPokemonIds: [...tournament.regulationSnapshot.bannedPokemonIds],
     };
@@ -84,6 +92,9 @@ export const TournamentRegulationEditorModal: React.FC<
       if (res.tournament) {
         const synced: Regulation = {
           ...res.tournament.regulationSnapshot,
+          excludedTags: sanitizeRegulationExclusionTags(
+            res.tournament.regulationSnapshot.excludedTags
+          ),
           allowedPokemonIds: [...res.tournament.regulationSnapshot.allowedPokemonIds],
           bannedPokemonIds: [...res.tournament.regulationSnapshot.bannedPokemonIds],
         };
@@ -135,6 +146,30 @@ export const TournamentRegulationEditorModal: React.FC<
     );
   };
 
+  const handleToggleExclusionTag = (tagId: RegulationExclusionTagId, persistImmediately = true) => {
+    const current = draftRef.current;
+    const existing = sanitizeRegulationExclusionTags(current.excludedTags);
+    const exists = existing.includes(tagId);
+    const nextTags = exists ? existing.filter((id) => id !== tagId) : [...existing, tagId];
+    const nextReg: Regulation = {
+      ...current,
+      excludedTags: nextTags,
+      updatedAt: new Date().toISOString(),
+    };
+    if (persistImmediately) {
+      const meta = REGULATION_EXCLUSION_TAGS.find((t) => t.id === tagId);
+      persistRegulation(
+        nextReg,
+        exists
+          ? `Tag "${meta?.label ?? tagId}" removida da regulação.`
+          : `Tag "${meta?.label ?? tagId}" ativada na regulação.`
+      );
+    } else {
+      draftRef.current = nextReg;
+      setDraft(nextReg);
+    }
+  };
+
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     const current = draftRef.current;
@@ -172,6 +207,7 @@ export const TournamentRegulationEditorModal: React.FC<
         className="relative w-full max-w-5xl h-[90vh] rounded-sm bg-[#11151B] border border-[#28313C] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
+        <GlsCornerTicks active />
         <div className="h-[2px] w-full gls-rainbow-line opacity-85 shrink-0" />
         <div className="shrink-0 px-5 py-4 bg-[#080A0E] border-b border-[#28313C] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -256,6 +292,7 @@ export const TournamentRegulationEditorModal: React.FC<
               regulation={draft}
               canEditOverride={true}
               onTogglePokemon={handleTogglePokemon}
+              onToggleExclusionTag={(tagId) => handleToggleExclusionTag(tagId, true)}
             />
           ) : (
             <form onSubmit={handleSaveSettings} className="max-w-2xl mx-auto space-y-5">
@@ -449,6 +486,42 @@ export const TournamentRegulationEditorModal: React.FC<
                     </p>
                   </button>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8793A1]">
+                  Tags de Exclusão Automática
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {REGULATION_EXCLUSION_TAGS.map((tag) => {
+                    const isExcluded = sanitizeRegulationExclusionTags(draft.excludedTags).includes(
+                      tag.id
+                    );
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        title={tag.description}
+                        onClick={() => handleToggleExclusionTag(tag.id, false)}
+                        className={`px-3 py-2 rounded-sm border text-left text-xs font-mono font-semibold flex items-center justify-between gap-2 transition-colors ${
+                          isExcluded
+                            ? 'bg-rose-950/40 border-rose-500/80 text-rose-200'
+                            : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40 hover:text-[#F0F2F5]'
+                        }`}
+                      >
+                        <span className="truncate">{tag.label}</span>
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isExcluded ? 'bg-rose-400' : 'bg-[#28313C]'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#8793A1]">
+                  Ative tags para banir grupos inteiros automaticamente no campeonato e no sorteio de Random Doubles.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#28313C]">

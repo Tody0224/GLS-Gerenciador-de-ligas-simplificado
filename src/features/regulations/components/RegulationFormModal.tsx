@@ -11,6 +11,11 @@ import {
   GAME_VERSION_OPTIONS,
 } from '../../../domain/constants/versionGroups';
 import { AVAILABLE_REGULATION_MECHANICS } from '../../../domain/validators/regulationValidator';
+import {
+  REGULATION_EXCLUSION_TAGS,
+  RegulationExclusionTagId,
+  sanitizeRegulationExclusionTags,
+} from '../../../domain/constants/regulationExclusionTags';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GlsCornerTicks } from '../../../components/gls';
 
@@ -23,6 +28,7 @@ export interface RegulationFormValues {
   statSystem: StatTrainingSystem;
   ruleType: RegulationRuleType;
   allowedMechanics: string[];
+  excludedTags: RegulationExclusionTagId[];
 }
 
 interface RegulationFormModalProps {
@@ -48,6 +54,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
   const [allowedMechanics, setAllowedMechanics] = useState<string[]>(
     AVAILABLE_REGULATION_MECHANICS.map((m) => m.id)
   );
+  const [excludedTags, setExcludedTags] = useState<RegulationExclusionTagId[]>([]);
   const [error, setError] = useState('');
   useEscapeKey(isOpen, onClose);
 
@@ -64,6 +71,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
         setAllowedMechanics(
           initialData.allowedMechanics ?? AVAILABLE_REGULATION_MECHANICS.map((m) => m.id)
         );
+        setExcludedTags(sanitizeRegulationExclusionTags(initialData.excludedTags));
       } else {
         setName('');
         setDescription('');
@@ -73,6 +81,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
         setStatSystemTouched(false);
         setRuleType('allow_all_except_banned');
         setAllowedMechanics(AVAILABLE_REGULATION_MECHANICS.map((m) => m.id));
+        setExcludedTags([]);
       }
       setError('');
     }
@@ -98,6 +107,12 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
     );
   };
 
+  const handleToggleExclusionTag = (tagId: RegulationExclusionTagId) => {
+    setExcludedTags((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -114,6 +129,7 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
       statSystem,
       ruleType,
       allowedMechanics,
+      excludedTags,
     });
     onClose();
   };
@@ -305,6 +321,40 @@ export const RegulationFormModal: React.FC<RegulationFormModalProps> = ({
             </div>
             <p className="text-[11px] text-[#8793A1]">
               Desmarcar uma mecânica oculta e impede automaticamente formas correspondentes (como Mega Evoluções ou Gigantamax) nas listas e montador de equipes.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8793A1]">
+              Tags de Exclusão Automática
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {REGULATION_EXCLUSION_TAGS.map((tag) => {
+                const isExcluded = excludedTags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    title={tag.description}
+                    onClick={() => handleToggleExclusionTag(tag.id)}
+                    className={`px-3 py-2 rounded-sm border text-left text-xs font-mono font-semibold flex items-center justify-between gap-2 transition-colors ${
+                      isExcluded
+                        ? 'bg-rose-950/40 border-rose-500/80 text-rose-200'
+                        : 'bg-[#080A0E] border-[#28313C] text-[#8793A1] hover:border-[#38C8E8]/40 hover:text-[#F0F2F5]'
+                    }`}
+                  >
+                    <span className="truncate">{tag.label}</span>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isExcluded ? 'bg-rose-400' : 'bg-[#28313C]'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#8793A1]">
+              Ative tags para banir grupos inteiros automaticamente no Montador, Campeonatos e Random Doubles.
             </p>
           </div>
 

@@ -200,6 +200,14 @@ interface TournamentsState {
     tournamentId: string,
     eligiblePokemonIds: number[]
   ) => Promise<ActionResult>;
+  startRandomDoubles: (
+    tournamentId: string,
+    catalogEntries?: { id: number; name: string }[]
+  ) => Promise<ActionResult>;
+  saveRandomDoublesTeam: (
+    tournamentId: string,
+    teamSnapshot: CompetitiveTeam
+  ) => Promise<ActionResult>;
   nominateAuctionPokemon: (
     tournamentId: string,
     pokemonId: number,
@@ -785,6 +793,12 @@ export const useTournamentsStore = create<TournamentsState>()(
             error: 'Neste campeonato, o elenco é conquistado durante os leilões.',
           };
         }
+        if (tournament.format === 'random_doubles' && optionalTeam) {
+          return {
+            ok: false,
+            error: 'Neste campeonato, os 10 Pokémon de cada participante são sorteados automaticamente ao iniciar.',
+          };
+        }
 
         let hasValidTeam = false;
         if (optionalTeam) {
@@ -880,6 +894,12 @@ export const useTournamentsStore = create<TournamentsState>()(
           return {
             ok: false,
             error: 'O elenco deste campeonato é formado pelos Pokémon arrematados no leilão.',
+          };
+        }
+        if (tournament.format === 'random_doubles') {
+          return {
+            ok: false,
+            error: 'Neste formato, os 10 Pokémon são sorteados automaticamente quando o organizador iniciar o campeonato.',
           };
         }
 
@@ -1076,6 +1096,8 @@ export const useTournamentsStore = create<TournamentsState>()(
                   (tournament.pokemonAuction?.rosters[participant.userId]?.length ?? 0) ===
                   tournament.pokemonAuction?.rosterSize
               )
+            : tournament.format === 'random_doubles'
+            ? tournament.participants.filter((participant) => !participant.isKicked)
             : tournament.participants.filter(hasParticipantSubmittedTeam);
         const pendingCount = tournament.participants.length - readyParticipants.length;
 
@@ -1311,6 +1333,87 @@ export const useTournamentsStore = create<TournamentsState>()(
           return {
             ok: false,
             error: 'Não foi possível iniciar o leilão. Verifique a conexão e tente novamente.',
+          };
+        }
+      },
+
+      startRandomDoubles: async (tournamentId, catalogEntries = []) => {
+        const session = useAuthStore.getState().session;
+        const tournament = get().tournaments.find((item) => item.id === tournamentId);
+        if (!tournament || tournament.format !== 'random_doubles') {
+          return { ok: false, error: 'Campeonato Random Doubles não encontrado.' };
+        }
+        if (!session || session.userId !== tournament.organizerUserId) {
+          return { ok: false, error: 'Somente o organizador pode iniciar o campeonato.' };
+        }
+        if (tournament.status !== 'inscricoes_abertas') {
+          return { ok: false, error: 'Este campeonato já foi iniciado.' };
+        }
+
+        const activeParticipants = tournament.participants.filter((p) => !p.isKicked);
+        if (activeParticipants.length < 2) {
+          return {
+            ok: false,
+            error: 'São necessários pelo menos 2 participantes inscritos para iniciar.',
+          };
+        }
+
+        if (get().pendingTournamentIds.includes(tournamentId)) {
+          await syncQueuedTournament(tournamentId);
+          if (get().pendingTournamentIds.includes(tournamentId)) {
+            return {
+              ok: false,
+              error: 'Aguarde a sincronização dos participantes antes de sortear as equipes.',
+            };
+          }
+        }
+
+        try {
+          const result = await postTournamentAction(
+            `/api/tournaments/${encodeURIComponent(tournamentId)}/start-random-doubles`,
+            { catalogEntries }
+          );
+          if (!result.ok || !result.tournament) return result;
+          set((state) => ({
+            tournaments: state.tournaments.map((item) =>
+              item.id === tournamentId ? result.tournament! : item
+            ),
+          }));
+          return { ok: true, tournamentId };
+        } catch {
+          return {
+            ok: false,
+            error: 'Não foi possível sortear as equipes. Verifique a conexão e tente novamente.',
+          };
+        }
+      },
+
+      saveRandomDoublesTeam: async (tournamentId, teamSnapshot) => {
+        const session = useAuthStore.getState().session;
+        const tournament = get().tournaments.find((item) => item.id === tournamentId);
+        if (!tournament || tournament.format !== 'random_doubles') {
+          return { ok: false, error: 'Campeonato Random Doubles não encontrado.' };
+        }
+        if (!session) {
+          return { ok: false, error: 'Entre na sua conta para editar sua equipe.' };
+        }
+
+        try {
+          const result = await postTournamentAction(
+            `/api/tournaments/${encodeURIComponent(tournamentId)}/random-doubles-team`,
+            { teamSnapshot }
+          );
+          if (!result.ok || !result.tournament) return result;
+          set((state) => ({
+            tournaments: state.tournaments.map((item) =>
+              item.id === tournamentId ? result.tournament! : item
+            ),
+          }));
+          return { ok: true, tournamentId };
+        } catch {
+          return {
+            ok: false,
+            error: 'Não foi possível salvar a equipe. Verifique a conexão e tente novamente.',
           };
         }
       },

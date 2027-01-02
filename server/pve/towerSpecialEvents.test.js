@@ -306,7 +306,7 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
         phase: 'ready',
         currentFloor: 2,
         floorsCleared: 1,
-        coins: 40,
+        coins: 30,
         freeNatureSwaps: 0,
         freeEvSwaps: 0,
         party: [
@@ -344,7 +344,7 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
     expect(sameNat.ok).toBe(true);
     expect(sameNat.unchanged).toBe(true);
     expect(sameNat.cost).toBe(0);
-    expect(sameNat.towerRun.coins).toBe(40);
+    expect(sameNat.towerRun.coins).toBe(30);
 
     const sameEv = await manager.changeTowerMemberEvKit({
       userId,
@@ -354,16 +354,16 @@ describe('Habilidades aleatórias e 5 novos Eventos Especiais da Torre Roguelike
     expect(sameEv.ok).toBe(true);
     expect(sameEv.unchanged).toBe(true);
     expect(sameEv.cost).toBe(0);
-    expect(sameEv.towerRun.coins).toBe(40);
+    expect(sameEv.towerRun.coins).toBe(30);
 
-    // 2. Troca de Natureza cobra 30 moedas (sobram 10)
+    // 2. Troca de Natureza cobra 20 moedas (sobram 10)
     const natRes = await manager.changeTowerMemberNature({
       userId,
       partyIndex: 0,
       nature: 'Jolly',
     });
     expect(natRes.ok).toBe(true);
-    expect(natRes.cost).toBe(30);
+    expect(natRes.cost).toBe(20);
     expect(natRes.usedFreeVoucher).toBe(false);
     expect(natRes.towerRun.coins).toBe(10);
 

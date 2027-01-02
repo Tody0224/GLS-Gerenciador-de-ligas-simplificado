@@ -18,7 +18,11 @@ import {
   mergeTournamentVotes,
   proposePokemonVote,
 } from './tournamentPokemonVotes.js';
-import { propagateTopCutBracket, ShowdownBridge } from './showdownBridge.js';
+import {
+  propagateTopCutBracket,
+  serializeTeamSnapshotToPokePaste,
+  ShowdownBridge,
+} from './showdownBridge.js';
 import { createShowdownLocalServer } from './showdownLocalServer.js';
 import { kickTournamentParticipant } from './tournamentKick.js';
 import {
@@ -32,6 +36,10 @@ import {
   submitTournamentAuctionLineup,
   toPublicTournament,
 } from './tournamentModes.js';
+import {
+  startTournamentRandomDoubles,
+  updateRandomDoublesParticipantTeam,
+} from './randomDoublesTeams.js';
 import { UserPresenceTracker } from './userPresence.js';
 import { sendJsonWithEtag } from './httpCache.js';
 import { PvEManager } from './pve/pveManager.js';
@@ -1750,7 +1758,13 @@ app.get('/api/tournaments', async (req, res) => {
 
     return sendJsonWithEtag(req, res, {
       ok: true,
-      tournaments: rawTournaments.map((tournament) => toPublicTournament(tournament, viewerUserId)),
+      tournaments: rawTournaments.map((tournament) =>
+        toPublicTournament(
+          tournament,
+          viewerUserId,
+          showdownBridge.getLiveTournamentMatchRoomMap(tournament.id)
+        )
+      ),
     });
   } catch (err) {
     return handleDbRouteError(err, res, 'Erro ao carregar campeonatos.', 'Erro em GET /api/tournaments:');
@@ -1907,6 +1921,98 @@ app.post('/api/tournaments/:id/start-auction', async (req, res) => {
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/start-auction:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao iniciar o leilão.' });
+  }
+});
+
+app.post('/api/tournaments/:id/start-random-doubles', async (req, res) => {
+  try {
+    if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Entre na sua conta para iniciar o campeonato.',
+      });
+    }
+
+    const { id } = req.params;
+    const rawCatalog = Array.isArray(req.body?.catalogEntries) ? req.body.catalogEntries : [];
+    const catalogEntries = rawCatalog
+      .slice(0, 2000)
+      .map((entry) => ({
+        id: Number(entry?.id),
+        name: typeof entry?.name === 'string' ? entry.name.slice(0, 80) : '',
+      }))
+      .filter((entry) => Number.isInteger(entry.id) && entry.id > 0 && entry.name);
+
+    const result = await updateTournamentAtomically(id, (tournament) => {
+      const started = startTournamentRandomDoubles(tournament, callerId, { catalogEntries });
+      if (started.ok) cancelOpenPokemonVotes(tournament);
+      return started;
+    });
+
+    if (!result.ok) {
+      return res.status(result.status ?? 400).json({
+        ok: false,
+        error: result.error ?? 'Não foi possível iniciar o Random Doubles.',
+      });
+    }
+
+    return res.json({
+      ok: true,
+      tournament: toPublicTournament(
+        result.tournament,
+        callerId,
+        showdownBridge.getLiveTournamentMatchRoomMap(id)
+      ),
+    });
+  } catch (err) {
+    console.error('Erro em POST /api/tournaments/:id/start-random-doubles:', err);
+    return res.status(500).json({ ok: false, error: 'Erro ao iniciar o Random Doubles.' });
+  }
+});
+
+app.post('/api/tournaments/:id/random-doubles-team', async (req, res) => {
+  try {
+    if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Entre na sua conta para editar sua equipe.',
+      });
+    }
+
+    const { id } = req.params;
+    const incomingTeam = req.body?.teamSnapshot;
+
+    const result = await updateTournamentAtomically(id, (tournament) =>
+      updateRandomDoublesParticipantTeam({
+        tournament,
+        userId: callerId,
+        teamSnapshot: incomingTeam,
+        serializeTeamSnapshot: serializeTeamSnapshotToPokePaste,
+      })
+    );
+
+    if (!result.ok) {
+      return res.status(result.status ?? 400).json({
+        ok: false,
+        error: result.error ?? 'Não foi possível salvar os ajustes da equipe.',
+      });
+    }
+
+    return res.json({
+      ok: true,
+      tournament: toPublicTournament(
+        result.tournament,
+        callerId,
+        showdownBridge.getLiveTournamentMatchRoomMap(id)
+      ),
+    });
+  } catch (err) {
+    console.error('Erro em POST /api/tournaments/:id/random-doubles-team:', err);
+    return res.status(500).json({ ok: false, error: 'Erro ao salvar a equipe do Random Doubles.' });
   }
 });
 
@@ -2155,7 +2261,11 @@ app.put('/api/tournaments/:id', async (req, res) => {
       }
       return res.json({
         ok: true,
-        tournament: toPublicTournament(savedTournament),
+        tournament: toPublicTournament(
+          savedTournament,
+          null,
+          showdownBridge.getLiveTournamentMatchRoomMap(id)
+        ),
       });
     }
 
@@ -2177,7 +2287,11 @@ app.put('/api/tournaments/:id', async (req, res) => {
     ) {
       return res.json({
         ok: true,
-        tournament: toPublicTournament(db.tournaments[idx]),
+        tournament: toPublicTournament(
+          db.tournaments[idx],
+          null,
+          showdownBridge.getLiveTournamentMatchRoomMap(id)
+        ),
       });
     } else if (idx === -1) {
       db.tournaments.unshift(mergeTournamentVotes(tournament, null));
@@ -2195,7 +2309,11 @@ app.put('/api/tournaments/:id', async (req, res) => {
     saveLocalDatabase(db);
     return res.json({
       ok: true,
-      tournament: toPublicTournament(idx === -1 ? db.tournaments[0] : db.tournaments[idx]),
+      tournament: toPublicTournament(
+        idx === -1 ? db.tournaments[0] : db.tournaments[idx],
+        null,
+        showdownBridge.getLiveTournamentMatchRoomMap(id)
+      ),
     });
   } catch (err) {
     return handleDbRouteError(err, res, 'Erro ao salvar campeonato.', 'Erro em PUT /api/tournaments:');

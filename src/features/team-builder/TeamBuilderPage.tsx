@@ -274,7 +274,7 @@ export const TeamBuilderPage: React.FC = () => {
   const allowedRegulationIdSet = useMemo(() => {
     if (!currentRegulation || allPokemon.length === 0) return undefined;
     const allowed = allPokemon
-      .filter((p) => isPokemonAllowedInRegulation(p.id, currentRegulation))
+      .filter((p) => isPokemonAllowedInRegulation(p.id, currentRegulation, p.name, p.dexNumber))
       .map((p) => p.id);
     return new Set(allowed);
   }, [allPokemon, currentRegulation]);
@@ -434,7 +434,9 @@ export const TeamBuilderPage: React.FC = () => {
 
   const allowedInRegulation = useMemo(() => {
     if (!currentRegulation) return [];
-    return allPokemon.filter((p) => isPokemonAllowedInRegulation(p.id, currentRegulation, p.name));
+    return allPokemon.filter((p) =>
+      isPokemonAllowedInRegulation(p.id, currentRegulation, p.name, p.dexNumber)
+    );
   }, [allPokemon, currentRegulation]);
 
   const moveDataSignature = moveQueries

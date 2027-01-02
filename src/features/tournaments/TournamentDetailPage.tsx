@@ -27,12 +27,18 @@ import {
   Vote,
   UserX,
   SlidersHorizontal,
+  Eye,
+  Radio,
+  Shuffle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useToastStore } from '../../store/useToastStore';
 import { useRegulationsStore } from '../../store/useRegulationsStore';
 import { useTeamsStore } from '../../store/useTeamsStore';
 import { useTournamentsStore } from '../../store/useTournamentsStore';
+import { fetchAllPokemonIndex } from '../../services/pokeapi/endpoints';
 import {
   hasParticipantSubmittedTeam,
   SeriesFormat,
@@ -43,6 +49,7 @@ import {
   suggestTopCutSize,
 } from '../../domain/calculators/swissEngine';
 import { getVersionLabel } from '../../domain/constants/versionGroups';
+import { getRegulationExclusionTagMeta } from '../../domain/constants/regulationExclusionTags';
 import { getRuleTypeLabel } from '../../domain/validators/regulationValidator';
 import { validateTeamAgainstRegulation } from '../../domain/validators/teamValidator';
 import { buildTeamPreview } from '../../domain/calculators/teamPreview';
@@ -57,6 +64,7 @@ import { InviteFriendsPanel } from './components/InviteFriendsPanel';
 import { PokemonBanVotingPanel } from './components/PokemonBanVotingPanel';
 import { ShowdownBattleModal } from './components/ShowdownBattleModal';
 import { TournamentRegulationEditorModal } from './components/TournamentRegulationEditorModal';
+import { RandomDoublesTeamEditorModal } from './components/RandomDoublesTeamEditorModal';
 import { GlsCornerTicks } from '../../components/gls';
 
 type DetailTab = 'draft' | 'auction' | 'swiss' | 'top_cut' | 'participants' | 'friends' | 'votes';
@@ -81,6 +89,8 @@ export const TournamentDetailPage: React.FC = () => {
     startSnakeDraft,
     submitSnakeDraftPick,
     startPokemonAuction,
+    startRandomDoubles,
+    saveRandomDoublesTeam,
     nominateAuctionPokemon,
     submitAuctionBid,
     resolveAuctionLot,
@@ -133,8 +143,12 @@ export const TournamentDetailPage: React.FC = () => {
     battleUrl: string;
     mode: 'player' | 'spectator';
   } | null>(null);
+  const [isStartingRandomDoubles, setIsStartingRandomDoubles] = useState(false);
+  const [showDrawnRosterBuilds, setShowDrawnRosterBuilds] = useState(false);
+  const [isRandomDoublesEditorOpen, setIsRandomDoublesEditorOpen] = useState(false);
   const isSnakeDraft = tournament?.format === 'snake_draft';
   const isPokemonAuction = tournament?.format === 'pokemon_auction';
+  const isRandomDoubles = tournament?.format === 'random_doubles';
   const isDraftComplete = tournament?.draft?.status === 'completed';
 
   useEffect(() => {
@@ -188,13 +202,20 @@ export const TournamentDetailPage: React.FC = () => {
   const myTeamSubmitted = myParticipant
     ? isPokemonAuction
       ? hasAuctionRoster(myParticipant)
+      : isRandomDoubles
+      ? true
       : hasParticipantSubmittedTeam(myParticipant)
     : false;
 
   const readyParticipants = isPokemonAuction
     ? tournament.participants.filter(hasAuctionRoster)
+    : isRandomDoubles
+    ? tournament.participants.filter((participant) => !participant.isKicked)
     : tournament.participants.filter(hasParticipantSubmittedTeam);
   const pendingParticipantsCount = tournament.participants.length - readyParticipants.length;
+  const liveMatches = (tournament.matches || []).filter(
+    (match) => !match.isBye && !match.isCompleted && Boolean(match.showdownBattleRoomId)
+  );
 
   const maxSlots = tournament.maxParticipants ?? 64;
   const canEditTournamentConfig =
@@ -372,7 +393,29 @@ export const TournamentDetailPage: React.FC = () => {
     });
   };
 
+  const handleStartRandomDoubles = async () => {
+    setStartError('');
+    setPendingStartConfirmCount(null);
+    setIsStartingRandomDoubles(true);
+    try {
+      const catalog = await fetchAllPokemonIndex().catch(() => []);
+      const catalogEntries = catalog.map((p) => ({ id: p.id, name: p.name }));
+      const res = await startRandomDoubles(tournament.id, catalogEntries);
+      if (!res.ok) {
+        setStartError(res.error ?? 'Não foi possível sortear as equipes de Random Doubles.');
+        return;
+      }
+      setActiveTab('swiss');
+    } finally {
+      setIsStartingRandomDoubles(false);
+    }
+  };
+
   const handleStartTournament = (dropPending = false) => {
+    if (isRandomDoubles) {
+      void handleStartRandomDoubles();
+      return;
+    }
     setStartError('');
     setPendingStartConfirmCount(null);
     const res = startSwissPhase(tournament.id, { dropPendingParticipants: dropPending });
@@ -590,7 +633,9 @@ export const TournamentDetailPage: React.FC = () => {
               {tournament.seriesFormat}
             </span>
             <span className="px-3 py-1.5 rounded-sm bg-[#080A0E] border border-[#28313C] font-semibold text-[#38C8E8]">
-              {isSnakeDraft
+              {isRandomDoubles
+                ? 'Random Doubles (10 → 4)'
+                : isSnakeDraft
                 ? 'Draft Snake simultâneo'
                 : isPokemonAuction
                 ? 'Leilão Pokémon'
@@ -623,6 +668,24 @@ export const TournamentDetailPage: React.FC = () => {
             <span className="text-[#8793A1]">
               {getRuleTypeLabel(tournament.regulationSnapshot.ruleType)}
             </span>
+            {tournament.regulationSnapshot.excludedTags &&
+              tournament.regulationSnapshot.excludedTags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 ml-1">
+                  {tournament.regulationSnapshot.excludedTags.map((tagId) => {
+                    const meta = getRegulationExclusionTagMeta(tagId);
+                    if (!meta) return null;
+                    return (
+                      <span
+                        key={tagId}
+                        title={meta.description}
+                        className="px-1.5 py-0.5 rounded-sm bg-rose-950/50 border border-rose-700/60 text-[10px] font-mono text-rose-200"
+                      >
+                        {meta.label}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
@@ -689,7 +752,30 @@ export const TournamentDetailPage: React.FC = () => {
 
       {/* Painel do Participante Inscrito (Envio / Troca de Equipe antes do início) */}
       {isParticipant &&
+        isRandomDoubles &&
+        tournament.status === 'inscricoes_abertas' &&
+        myParticipant && (
+        <div className="rounded-sm border border-emerald-700/50 bg-emerald-950/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <CheckCircle2 className="w-4 h-4" />
+              Vaga Confirmada • Sorteio Automático
+            </span>
+            <p className="text-xs text-[#8793A1]">
+              Sua inscrição no Random Doubles está pronta. Ao iniciar o campeonato, 10 Pokémon compatíveis com{' '}
+              <strong className="text-[#F0F2F5]">{tournament.regulationSnapshot.name}</strong> serão sorteados automaticamente (escolha 4 por combate).
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#080A0E] border border-[#28313C] font-mono text-xs font-bold text-[#38C8E8] shrink-0">
+            <Shuffle className="w-3.5 h-3.5" />
+            <span>10 Sorteados • 4 no Combate</span>
+          </span>
+        </div>
+      )}
+
+      {isParticipant &&
         !isPokemonAuction &&
+        !isRandomDoubles &&
         tournament.status === 'inscricoes_abertas' &&
         myParticipant && (
         <div
@@ -860,6 +946,197 @@ export const TournamentDetailPage: React.FC = () => {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Equipe Sorteada do Participante no Random Doubles */}
+      {isRandomDoubles &&
+        tournament.status !== 'inscricoes_abertas' &&
+        myParticipant?.teamSnapshot &&
+        myParticipant.teamSnapshot.members.filter(Boolean).length > 0 && (
+        <div className="rounded-sm bg-[#11151B] border border-[#28313C] p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shuffle className="w-4 h-4 text-[#38C8E8] shrink-0" />
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#F0F2F5]">
+                  Sua Equipe Sorteada (10 Pokémon • Escolha 4 por combate)
+                </h3>
+                <p className="text-[11px] text-[#8793A1]">
+                  Seus 10 Pokémon já ficam prontos na arena; a cada partida você seleciona 4 para entrar em campo.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+              {tournament.status !== 'finalizado' && (
+                <button
+                  type="button"
+                  onClick={() => setIsRandomDoublesEditorOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#38C8E8] hover:bg-[#5CD4EE] text-xs font-mono font-bold text-[#080A0E] transition-colors"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Editar Equipe (10)</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowDrawnRosterBuilds((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#1A2029] hover:bg-[#28313C] border border-[#28313C] text-xs font-mono font-semibold text-[#F0F2F5]"
+              >
+                {showDrawnRosterBuilds ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5 text-[#38C8E8]" />
+                    <span>Ocultar builds</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#38C8E8]" />
+                    <span>Ver builds (10)</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <TeamPreviewStrip teamPreview={myParticipant.teamPreview} />
+
+          {showDrawnRosterBuilds && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#28313C]">
+              {myParticipant.teamSnapshot.members
+                .filter((m): m is NonNullable<typeof m> => Boolean(m))
+                .map((member) => {
+                  const previewItem = myParticipant.teamPreview.find(
+                    (p) => p.pokemonId === member.pokemonId
+                  );
+                  const statLabel =
+                    myParticipant.teamSnapshot?.statSystem === 'champions_sp' ? 'SP' : 'EVs';
+                  const evSummary = [
+                    member.evs.hp ? `${member.evs.hp} HP` : '',
+                    member.evs.attack ? `${member.evs.attack} Atk` : '',
+                    member.evs.defense ? `${member.evs.defense} Def` : '',
+                    member.evs.specialAttack ? `${member.evs.specialAttack} SpA` : '',
+                    member.evs.specialDefense ? `${member.evs.specialDefense} SpD` : '',
+                    member.evs.speed ? `${member.evs.speed} Spe` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' / ');
+                  return (
+                    <div
+                      key={`${member.slot}-${member.pokemonId}`}
+                      className="rounded-sm bg-[#080A0E] border border-[#28313C] p-3 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={
+                              previewItem?.spriteUrl ||
+                              `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${member.pokemonId}.png`
+                            }
+                            alt={member.speciesName}
+                            className="w-9 h-9 object-contain shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="block font-bold text-[#F0F2F5] capitalize truncate">
+                              {member.speciesName.replace(/-/g, ' ')}
+                            </span>
+                            <span className="block text-[11px] text-[#38C8E8] capitalize truncate">
+                              {member.heldItem ? member.heldItem.replace(/-/g, ' ') : 'Sem item'} •{' '}
+                              {member.ability.replace(/-/g, ' ')}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#8793A1] capitalize shrink-0">
+                          {member.nature}
+                        </span>
+                      </div>
+
+                      {evSummary && (
+                        <div className="font-mono text-[10px] tabular-nums text-[#8793A1]">
+                          {statLabel}: {evSummary}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1 font-mono text-[11px] text-[#F0F2F5]">
+                        {member.moves.filter((mv): mv is string => Boolean(mv)).map((mv) => (
+                          <div
+                            key={mv}
+                            className="px-2 py-1 rounded-sm bg-[#11151B] border border-[#28313C]/80 capitalize truncate"
+                          >
+                            {mv.replace(/-/g, ' ')}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Faixa de Partidas ao Vivo Agora */}
+      {liveMatches.length > 0 && (
+        <div className="rounded-sm bg-[#11151B] border border-emerald-700/50 p-4 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
+            <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+              Acontecendo Agora ({liveMatches.length})
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {liveMatches.map((match) => {
+              const pA = tournament.participants.find((p) => p.userId === match.playerAId);
+              const pB = tournament.participants.find((p) => p.userId === match.playerBId);
+              const isInMatch =
+                Boolean(session?.userId) &&
+                (session?.userId === match.playerAId || session?.userId === match.playerBId);
+              return (
+                <div
+                  key={match.id}
+                  className="rounded-sm bg-[#080A0E] border border-[#28313C] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="block font-mono text-[10px] uppercase text-emerald-300">
+                      {match.roundLabel}
+                    </span>
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#F0F2F5]">
+                      <span className="truncate">{pA?.username ?? 'Jogador A'}</span>
+                      <span className="font-mono tabular-nums px-1.5 py-0.5 rounded-sm bg-[#11151B] border border-[#28313C] text-[#38C8E8] shrink-0">
+                        {match.scoreA} × {match.scoreB}
+                      </span>
+                      <span className="truncate">{pB?.username ?? 'Jogador B'}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={launchingMatchId === match.id}
+                    onClick={() =>
+                      void handleLaunchShowdownBattle(
+                        match.id,
+                        isInMatch ? 'player' : 'spectator'
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-mono text-[11px] font-bold uppercase tracking-wider shrink-0 transition-colors ${
+                      isInMatch
+                        ? 'bg-[#38C8E8] hover:bg-[#5CD4EE] text-[#080A0E]'
+                        : 'bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/50 text-emerald-200 hover:text-white'
+                    }`}
+                  >
+                    {isInMatch ? <Swords className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>
+                      {launchingMatchId === match.id
+                        ? 'Abrindo...'
+                        : isInMatch
+                        ? 'Batalhar'
+                        : 'Assistir'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -1233,11 +1510,18 @@ export const TournamentDetailPage: React.FC = () => {
                       </p>
                       <button
                         type="button"
+                        disabled={isStartingRandomDoubles}
                         onClick={() => handleStartTournament(false)}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-xs font-mono font-bold uppercase tracking-wider text-white"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-mono font-bold uppercase tracking-wider text-white"
                       >
-                        <Play className="w-4 h-4" />
-                        <span>Encerrar Inscrições e Iniciar Fase Suíça</span>
+                        {isRandomDoubles ? <Shuffle className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                        <span>
+                          {isRandomDoubles
+                            ? isStartingRandomDoubles
+                              ? 'Sorteando Equipes...'
+                              : 'Sortear Equipes (10) e Iniciar'
+                            : 'Encerrar Inscrições e Iniciar Fase Suíça'}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -1268,7 +1552,9 @@ export const TournamentDetailPage: React.FC = () => {
               </h3>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#8793A1]">
                 <EyeOff className="w-3.5 h-3.5 text-[#38C8E8]" />
-                <span>Apenas os 6 Pokémon inscritos são exibidos (golpes, itens e EVs ocultos)</span>
+                <span>
+                  Apenas os {isRandomDoubles ? 10 : 6} Pokémon inscritos são exibidos (golpes, itens e EVs ocultos)
+                </span>
               </span>
             </div>
 
@@ -1322,6 +1608,11 @@ export const TournamentDetailPage: React.FC = () => {
                             <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded-sm bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 shrink-0">
                               <CheckCircle2 className="w-3 h-3" />
                               Equipe Pronta
+                            </span>
+                          ) : isRandomDoubles && tournament.status === 'inscricoes_abertas' ? (
+                            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded-sm bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 shrink-0">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Inscrito (Sorteio)
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded-sm bg-amber-950/60 text-amber-300 border border-amber-700/60 shrink-0">
@@ -1393,7 +1684,11 @@ export const TournamentDetailPage: React.FC = () => {
 
                       <TeamPreviewStrip
                         teamPreview={participant.teamPreview}
-                        emptyLabel="Aguardando envio de equipe"
+                        emptyLabel={
+                          isRandomDoubles
+                            ? 'Aguardando sorteio inicial'
+                            : 'Aguardando envio de equipe'
+                        }
                       />
                     </div>
                   );
@@ -1470,6 +1765,13 @@ export const TournamentDetailPage: React.FC = () => {
                         versionGroup: savedSnap.versionGroup,
                         battleFormat: savedSnap.battleFormat,
                         ruleType: savedSnap.ruleType,
+                        ...(savedSnap.statSystem ? { statSystem: savedSnap.statSystem } : {}),
+                        ...(savedSnap.allowedMechanics
+                          ? { allowedMechanics: [...savedSnap.allowedMechanics] }
+                          : {}),
+                        ...(savedSnap.excludedTags
+                          ? { excludedTags: [...savedSnap.excludedTags] }
+                          : {}),
                         allowedPokemonIds: [...savedSnap.allowedPokemonIds],
                         bannedPokemonIds: [...savedSnap.bannedPokemonIds],
                         updatedAt: savedSnap.updatedAt,
@@ -1482,6 +1784,28 @@ export const TournamentDetailPage: React.FC = () => {
           }}
         />
       )}
+
+      {isRandomDoubles &&
+        tournament.status !== 'inscricoes_abertas' &&
+        tournament.status !== 'finalizado' &&
+        myParticipant?.teamSnapshot && (
+          <RandomDoublesTeamEditorModal
+            isOpen={isRandomDoublesEditorOpen}
+            tournament={tournament}
+            teamSnapshot={myParticipant.teamSnapshot}
+            onClose={() => setIsRandomDoublesEditorOpen(false)}
+            onSaveTeam={async (nextTeam) => {
+              const res = await saveRandomDoublesTeam(tournament.id, nextTeam);
+              if (res.ok) {
+                pushToast({
+                  variant: 'success',
+                  title: 'Equipe do Random Doubles atualizada!',
+                });
+              }
+              return res;
+            }}
+          />
+        )}
     </div>
   );
 };

@@ -11,8 +11,11 @@ import {
   ArrowRight,
   Trash2,
   Clock,
+  Eye,
+  Radio,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useToastStore } from '../../store/useToastStore';
 import { useRegulationsStore } from '../../store/useRegulationsStore';
 import {
   extractInviteCode,
@@ -27,6 +30,7 @@ import {
   CreateTournamentFormValues,
   CreateTournamentModal,
 } from './components/CreateTournamentModal';
+import { ShowdownBattleModal } from './components/ShowdownBattleModal';
 import { GlsCornerTicks, GlsGlyphTournaments, GlsSectionHeader } from '../../components/gls';
 
 function getStatusBadge(status: Tournament['status']) {
@@ -56,8 +60,15 @@ function getStatusBadge(status: Tournament['status']) {
 
 export const TournamentsPage: React.FC = () => {
   const session = useAuthStore((s) => s.session);
+  const pushToast = useToastStore((s) => s.pushToast);
   const { regulations, activeRegulationId } = useRegulationsStore();
-  const { tournaments, createTournament, joinTournament, deleteTournament } = useTournamentsStore();
+  const {
+    tournaments,
+    createTournament,
+    joinTournament,
+    deleteTournament,
+    syncTournamentsFromServer,
+  } = useTournamentsStore();
   const navigate = useNavigate();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -65,6 +76,12 @@ export const TournamentsPage: React.FC = () => {
   const [inviteError, setInviteError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [launchingMatchKey, setLaunchingMatchKey] = useState<string | null>(null);
+  const [spectatingSession, setSpectatingSession] = useState<{
+    tournamentId: string;
+    matchId: string;
+    battleUrl: string;
+  } | null>(null);
 
   const userRegulations = useMemo(
     () => regulations.filter((r) => !r.ownerUserId || r.ownerUserId === session?.userId),
@@ -85,6 +102,93 @@ export const TournamentsPage: React.FC = () => {
       ),
     [tournaments, session?.userId]
   );
+
+  const otherActiveTournaments = useMemo(
+    () =>
+      tournaments.filter(
+        (t) =>
+          t.organizerUserId !== session?.userId &&
+          !t.participants.some((p) => p.userId === session?.userId) &&
+          t.status !== 'finalizado'
+      ),
+    [tournaments, session?.userId]
+  );
+
+  const liveMatches = useMemo(() => {
+    const items: {
+      tournament: Tournament;
+      match: Tournament['matches'][number];
+      playerAName: string;
+      playerBName: string;
+    }[] = [];
+
+    for (const tournament of tournaments) {
+      if (tournament.status !== 'suico_em_andamento' && tournament.status !== 'top_cut') {
+        continue;
+      }
+      for (const match of tournament.matches) {
+        if (match.isBye || match.isCompleted || !match.showdownBattleRoomId) continue;
+        const pA = tournament.participants.find((p) => p.userId === match.playerAId);
+        const pB = tournament.participants.find((p) => p.userId === match.playerBId);
+        items.push({
+          tournament,
+          match,
+          playerAName: pA?.username ?? 'Jogador A',
+          playerBName: pB?.username ?? 'Jogador B',
+        });
+      }
+    }
+
+    return items;
+  }, [tournaments]);
+
+  const handleSpectateLiveMatch = async (tournamentId: string, matchId: string) => {
+    const key = `${tournamentId}:${matchId}`;
+    setLaunchingMatchKey(key);
+    try {
+      const response = await fetch(
+        `/api/tournaments/${tournamentId}/matches/${matchId}/battle/prepare`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
+          },
+          body: JSON.stringify({
+            userId: session?.userId ?? '',
+            username: session?.username ?? 'Espectador',
+            mode: 'spectate',
+          }),
+        }
+      );
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        battleUrl?: string;
+      };
+      if (!response.ok || !data.ok || !data.battleUrl) {
+        pushToast({
+          variant: 'error',
+          title: 'Não foi possível assistir à partida',
+          description: data.error ?? 'A batalha não está disponível para transmissão no momento.',
+        });
+        return;
+      }
+      setSpectatingSession({
+        tournamentId,
+        matchId,
+        battleUrl: data.battleUrl,
+      });
+    } catch {
+      pushToast({
+        variant: 'error',
+        title: 'Falha ao conectar à arena',
+        description: 'Verifique sua conexão e tente novamente.',
+      });
+    } finally {
+      setLaunchingMatchKey(null);
+    }
+  };
 
   const handleCreateTournament = (values: CreateTournamentFormValues) => {
     const created = createTournament(values);
@@ -158,6 +262,7 @@ export const TournamentsPage: React.FC = () => {
     const isTeamPending =
       myEntry &&
       tournament.status === 'inscricoes_abertas' &&
+      tournament.format !== 'random_doubles' &&
       (tournament.format === 'pokemon_auction'
         ? tournament.pokemonAuction?.status !== 'completed' ||
           (tournament.pokemonAuction.rosters[myEntry.userId]?.length ?? 0) !==
@@ -168,7 +273,7 @@ export const TournamentsPage: React.FC = () => {
     return (
       <div
         key={tournament.id}
-        className="relative w-full md:w-[calc(50%-0.5rem)] max-w-xl rounded-sm bg-[#11151B] border border-[#28313C] hover:border-[#38C8E8]/50 p-5 flex flex-col justify-between gap-4 transition-colors"
+        className="relative w-full rounded-sm bg-[#11151B] border border-[#28313C] hover:border-[#38C8E8]/50 p-5 flex flex-col justify-between gap-4 transition-colors"
       >
         <GlsCornerTicks />
         <div className="space-y-3">
@@ -235,7 +340,9 @@ export const TournamentsPage: React.FC = () => {
               <span className="font-semibold text-[#F0F2F5]">{tournament.seriesFormat}</span>
               <span className="text-[#28313C]">/</span>
               <span className="font-semibold text-[#38C8E8]">
-                {tournament.format === 'snake_draft'
+                {tournament.format === 'random_doubles'
+                  ? 'Random Doubles'
+                  : tournament.format === 'snake_draft'
                   ? 'Draft Snake'
                   : tournament.format === 'pokemon_auction'
                   ? 'Leilão'
@@ -348,7 +455,7 @@ export const TournamentsPage: React.FC = () => {
         <GlsSectionHeader
           title="Campeonatos"
           glyph={<GlsGlyphTournaments className="w-4 h-4" />}
-          subtitle="Organize campeonatos com fase suíça, Top Cut, Snake Draft ou Leilão e convide treinadores por link."
+          subtitle="Organize campeonatos com fase suíça, Top Cut, Random Doubles, Draft ou Leilão e assista às batalhas ao vivo."
           rightSlot={
             <button
               type="button"
@@ -394,6 +501,67 @@ export const TournamentsPage: React.FC = () => {
         {inviteError && <p className="mt-2 text-xs text-rose-400">{inviteError}</p>}
       </div>
 
+      {liveMatches.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
+            <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+              Batalhas ao Vivo Agora ({liveMatches.length})
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {liveMatches.map(({ tournament, match, playerAName, playerBName }) => {
+              const key = `${tournament.id}:${match.id}`;
+              return (
+                <div
+                  key={key}
+                  className="rounded-sm bg-[#11151B] border border-emerald-700/50 p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-[#8793A1]">
+                      <span className="inline-flex items-center gap-1 text-emerald-300 font-bold">
+                        <span className="w-1.5 h-1.5 bg-emerald-400 animate-pulse" />
+                        Ao vivo
+                      </span>
+                      <span className="text-[#28313C]">/</span>
+                      <span className="truncate text-[#38C8E8]">{tournament.name}</span>
+                      <span className="text-[#28313C]">/</span>
+                      <span>{match.roundLabel}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                      <span className="truncate">{playerAName}</span>
+                      <span className="font-mono text-xs tabular-nums px-1.5 py-0.5 rounded-sm bg-[#080A0E] border border-[#28313C] text-[#38C8E8] shrink-0">
+                        {match.scoreA} × {match.scoreB}
+                      </span>
+                      <span className="truncate">{playerBName}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      to={`/campeonatos/${tournament.id}`}
+                      className="px-2.5 py-1.5 rounded-sm bg-[#1A2029] hover:bg-[#28313C] border border-[#28313C] text-[11px] font-medium text-[#F0F2F5]"
+                    >
+                      Torneio
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={launchingMatchKey === key}
+                      onClick={() => void handleSpectateLiveMatch(tournament.id, match.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/60 disabled:opacity-50 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-200 hover:text-white transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{launchingMatchKey === key ? 'Abrindo...' : 'Assistir'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-3">
         <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#8793A1]">
           Meus Campeonatos — Organizador ({organizedTournaments.length})
@@ -420,7 +588,7 @@ export const TournamentsPage: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {organizedTournaments.map((t) => renderTournamentCard(t, true))}
           </div>
         )}
@@ -436,11 +604,22 @@ export const TournamentsPage: React.FC = () => {
             Nenhum campeonato externo inscrito no momento. Cole um link ou código de convite acima para participar.
           </div>
         ) : (
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {participatingTournaments.map((t) => renderTournamentCard(t, false))}
           </div>
         )}
       </section>
+
+      {otherActiveTournaments.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#8793A1]">
+            Outros Campeonatos Ativos ({otherActiveTournaments.length})
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {otherActiveTournaments.map((t) => renderTournamentCard(t, false))}
+          </div>
+        </section>
+      )}
 
       </div>
 
@@ -451,6 +630,42 @@ export const TournamentsPage: React.FC = () => {
         onClose={() => setIsCreateOpen(false)}
         onSubmit={handleCreateTournament}
       />
+
+      {spectatingSession && (() => {
+        const targetTournament = tournaments.find((t) => t.id === spectatingSession.tournamentId);
+        const targetMatch = targetTournament?.matches.find(
+          (m) => m.id === spectatingSession.matchId
+        );
+        if (!targetTournament || !targetMatch) return null;
+        const pA = targetTournament.participants.find((p) => p.userId === targetMatch.playerAId);
+        const pB = targetTournament.participants.find((p) => p.userId === targetMatch.playerBId);
+
+        return (
+          <ShowdownBattleModal
+            isOpen={true}
+            tournamentId={targetTournament.id}
+            matchId={targetMatch.id}
+            battleUrl={spectatingSession.battleUrl}
+            mode="spectator"
+            currentUserId={session?.userId ?? ''}
+            currentUsername={session?.username ?? 'Espectador'}
+            isOrganizer={targetTournament.organizerUserId === session?.userId}
+            playerAName={pA?.username ?? 'Jogador A'}
+            playerBName={pB?.username ?? 'Jogador B'}
+            seriesFormat={targetTournament.seriesFormat}
+            initialScoreA={targetMatch.scoreA}
+            initialScoreB={targetMatch.scoreB}
+            onClose={() => {
+              setSpectatingSession(null);
+              void syncTournamentsFromServer();
+            }}
+            onSyncRequired={() => syncTournamentsFromServer()}
+            onNextGameReady={() =>
+              handleSpectateLiveMatch(targetTournament.id, targetMatch.id)
+            }
+          />
+        );
+      })()}
     </div>
   );
 };

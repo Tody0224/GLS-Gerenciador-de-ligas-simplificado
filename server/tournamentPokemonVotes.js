@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
+import {
+  isPokemonExcludedByRegulationTags,
+  sanitizeExcludedTags,
+} from './regulationExclusionTags.js';
 
 function isAllowed(regulation, pokemonId) {
+  if (isPokemonExcludedByRegulationTags(pokemonId, null, regulation)) {
+    return false;
+  }
   return regulation.ruleType === 'only_selected'
     ? regulation.allowedPokemonIds.includes(pokemonId)
     : !regulation.bannedPokemonIds.includes(pokemonId);
@@ -281,6 +288,21 @@ export function applyOrganizerRegulationUpdate(tournament, organizerUserId, next
       : base.description ?? '';
 
   const now = new Date().toISOString();
+  const allowedMechanics = Array.isArray(nextRegulation.allowedMechanics)
+    ? nextRegulation.allowedMechanics.filter((m) => typeof m === 'string')
+    : Array.isArray(base.allowedMechanics)
+    ? [...base.allowedMechanics]
+    : undefined;
+  const excludedTags = sanitizeExcludedTags(
+    nextRegulation.excludedTags ?? base.excludedTags
+  );
+  const statSystem =
+    nextRegulation.statSystem === 'champions_sp'
+      ? 'champions_sp'
+      : nextRegulation.statSystem === 'ev'
+      ? 'ev'
+      : base.statSystem;
+
   const updatedSnapshot = {
     ...base,
     id: base.id || nextRegulation.id || crypto.randomUUID(),
@@ -290,6 +312,9 @@ export function applyOrganizerRegulationUpdate(tournament, organizerUserId, next
     versionGroup,
     battleFormat,
     ruleType,
+    ...(statSystem ? { statSystem } : {}),
+    ...(allowedMechanics ? { allowedMechanics } : {}),
+    excludedTags,
     allowedPokemonIds: sanitizePokemonIdArray(
       nextRegulation.allowedPokemonIds ?? base.allowedPokemonIds
     ),
