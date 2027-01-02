@@ -357,10 +357,10 @@ export const TowerVisualItemManager: React.FC<TowerVisualItemManagerProps> = ({
   const sourceHint = (() => {
     if (!activeSource) {
       if (hasShopSelector && shopTargetBackpack) {
-        return 'Destino da Vitrine: Mochila — itens comprados abaixo serão guardados na Mochila.';
+        return 'Destino da Vitrine: Mochila — itens comprados serão guardados na Mochila.';
       }
       return hasShopSelector
-        ? 'Clique em um Pokémon ou selecione "Alvo: Mochila" para escolher o destino da Vitrine abaixo, ou use "Trocar" para mover itens.'
+        ? 'Clique em um Pokémon ou selecione "Alvo: Mochila" para escolher o destino da Vitrine, ou use "Trocar" para mover itens.'
         : 'Arraste um item ou clique na imagem de um Pokémon / slot da Mochila para equipar ou trocar.';
     }
     if (activeSource.kind === 'party') {

@@ -20,8 +20,8 @@
       "id": "demo-trainer-001",
       "username": "treinador",
       "normalizedUsername": "treinador",
-      "passwordHash": "ddf6a00db87529c5812f4a93765f4fd50e28108a2bcb50e3fe371a6fbf9bb380",
-      "salt": "2fb09ea9e86211a97a7568c8a59f7cc7",
+      "passwordHash": "scrypt:1931ac2c7644b4d4a9490735c193bbb438c61d1390b7e30e3ec7ad0bef60ee163a8d75a591889fb74e753cce65c81b2ac1c77728432d9feb886b7bb5ac021b86",
+      "salt": "51f3b4dca9d37f75601aa1d8c68030fe",
       "createdAt": "2026-12-02T17:34:30.272Z"
     },
     {
@@ -3248,6 +3248,7 @@
       "updatedAt": "2026-12-01T18:46:52.655Z"
     }
   ],
+  "deletedTournamentIds": [],
   "accountSessions": [
     {
       "tokenHash": "50d7940275fdedbd29b2f6f0326f1fe9f61e85d0c4501f3d0e3ddb5cac66c2df",
@@ -3268,6 +3269,16 @@
       "tokenHash": "c2802b69d23a126faf09981f6626002750ffdb359e90db457830eaeb3d5d28c6",
       "userId": "e610fd6c-2b8f-427d-a0f9-9aa5f045b1d4",
       "expiresAt": "2027-01-10T00:29:20.952Z"
+    },
+    {
+      "tokenHash": "76adc3708b5dec6347441d8349816d7614064e300d919f505ba339aeffc2678f",
+      "userId": "demo-trainer-001",
+      "expiresAt": "2027-02-01T01:23:16.366Z"
+    },
+    {
+      "tokenHash": "27cbec8e7f213a55b8225d3119521db7b223ec48ea8aa8c8548f330286bf5571",
+      "userId": "demo-trainer-001",
+      "expiresAt": "2027-02-01T01:23:51.604Z"
     }
   ],
   "accountData": {
@@ -5572,5 +5583,8 @@
         }
       }
     }
-  }
+  },
+  "pveProfiles": {},
+  "pveDailyEntries": {},
+  "bugReports": []
 }

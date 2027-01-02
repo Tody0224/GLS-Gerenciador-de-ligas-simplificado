@@ -3989,7 +3989,7 @@ export function getRouteNodeForFloor(routeGraph = [], floorNumber = 1, divisionO
 }
 
 export function getTowerCoinsRewardForTier(floorNumber, isMilestone = false, tier = 'normal') {
-  const base = getTowerCoinsRewardForFloor(floorNumber, isMilestone);
+  const base = Math.round(getTowerCoinsRewardForFloor(floorNumber, isMilestone) * 1.1);
   const safeTier =
     tier === 'milestone' ? 'milestone' : TOWER_ENEMY_TIERS.includes(tier) ? tier : 'normal';
   const cfg = TOWER_ENEMY_TIER_CONFIG[safeTier] || TOWER_ENEMY_TIER_CONFIG.normal;
@@ -4607,6 +4607,25 @@ export function getLegalAbilitiesForMember(member, format = 'singles') {
  * evitando que todo Pokémon inicial ou recrutado venha sempre com sua melhor habilidade competitiva
  * (especialmente Habilidades Ocultas, que ficam reservadas ao Laboratório e ao Mentor).
  */
+export const TOWER_NATURES_LIST = Array.from(Dex.natures.all()).filter(
+  (nature) => Boolean(nature?.exists && nature?.name)
+);
+
+/**
+ * Sorteia aleatoriamente uma entre as 25 naturezas oficiais para Pokémon iniciais,
+ * recrutados nos andares ou recebidos por eventos especiais, incentivando o uso
+ * estratégico da troca de natureza na loja.
+ */
+export function pickRandomNature(rng = Math.random, fallbackNature = null) {
+  if (TOWER_NATURES_LIST.length === 0) return fallbackNature || null;
+  const rand = typeof rng === 'function' ? rng() : Math.random();
+  const idx = Math.min(
+    TOWER_NATURES_LIST.length - 1,
+    Math.max(0, Math.floor(rand * TOWER_NATURES_LIST.length))
+  );
+  return TOWER_NATURES_LIST[idx]?.name || fallbackNature || null;
+}
+
 export function pickRandomRegularAbilityForSpecies(
   speciesName,
   rng = Math.random,
@@ -5386,6 +5405,7 @@ export function resolveUniqueChoicePreviews(
         levelOffset: Number(choice.levelOffset) || 0,
         customItem: choice.customItem || null,
         customAbility: choice.customAbility || null,
+        customNature: choice.customNature || null,
         battlesWon: 0,
       };
       const resolved = getBuildForMember(member, normalizedFormat);
@@ -5423,6 +5443,7 @@ export function resolveUniqueChoicePreviews(
         levelOffset: Number(choice.levelOffset) || 0,
         customItem: isItemlessChoice ? TOWER_ITEMLESS_SENTINEL : chosenItem,
         customAbility: choice.customAbility || preview.ability || null,
+        customNature: choice.customNature || preview.nature || null,
         preview,
       };
     })
@@ -6083,6 +6104,7 @@ export function rollSelectiveRandomChoices({
     const chosenAbility = resolved?.stage?.species
       ? pickRandomRegularAbilityForSpecies(resolved.stage.species, rng, format, resolved.ability)
       : null;
+    const chosenNature = pickRandomNature(rng, resolved?.nature || null);
     let chosenItem = resolved?.item || 'Sitrus Berry';
     const itemId = Dex.toID(chosenItem);
     if (resolved && (!itemId || usedChoiceItemIds.has(itemId))) {
@@ -6091,7 +6113,12 @@ export function rollSelectiveRandomChoices({
     usedChoiceItemIds.add(Dex.toID(chosenItem));
 
     const preview = buildMemberPreview(
-      { ...memberDraft, customItem: chosenItem, customAbility: chosenAbility },
+      {
+        ...memberDraft,
+        customItem: chosenItem,
+        customAbility: chosenAbility,
+        customNature: chosenNature,
+      },
       format,
       { explicitLevelBase, teamLevelBonus, overrideItem: chosenItem }
     );
@@ -6104,6 +6131,7 @@ export function rollSelectiveRandomChoices({
       levelOffset,
       customItem: chosenItem,
       customAbility: chosenAbility,
+      customNature: chosenNature,
       preview,
     };
   });

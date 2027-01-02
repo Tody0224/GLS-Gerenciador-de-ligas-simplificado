@@ -1855,6 +1855,7 @@ export class PvEManager {
                 levelOffset: 0,
                 customItem: replacement.customItem || null,
                 customAbility: replacement.customAbility || null,
+                customNature: replacement.customNature || null,
               };
             }
           }
@@ -1908,6 +1909,7 @@ export class PvEManager {
                 levelOffset: Number(replacement.levelOffset) || 0,
                 customItem: TOWER_ITEMLESS_SENTINEL,
                 customAbility: replacement.customAbility || null,
+                customNature: replacement.customNature || null,
               };
             }
           }
@@ -2091,6 +2093,7 @@ export class PvEManager {
         levelOffset: 0,
         customItem: c.customItem || null,
         customAbility: c.customAbility || null,
+        customNature: c.customNature || null,
       })),
       pendingBranchEvolutions: [],
       pendingSignatureMoves: [],
@@ -2198,6 +2201,7 @@ export class PvEManager {
         setIndex: picked.setIndex || 0,
         customItem: picked.customItem || null,
         customAbility: picked.customAbility || null,
+        customNature: picked.customNature || null,
         levelOffset: 0,
         battlesWon: 0,
       }));
@@ -2287,6 +2291,7 @@ export class PvEManager {
           setIndex: picked.setIndex || 0,
           customItem: TOWER_ITEMLESS_SENTINEL,
           customAbility: picked.customAbility || null,
+          customNature: picked.customNature || null,
           levelOffset: Number(picked.levelOffset) || 0,
           battlesWon: 0,
         };
@@ -2486,6 +2491,7 @@ export class PvEManager {
       levelOffset: 0,
       customItem: replacement.customItem || null,
       customAbility: replacement.customAbility || null,
+      customNature: replacement.customNature || null,
     };
 
     run.starterRerollsUsed = nextUsed;
@@ -2677,6 +2683,7 @@ export class PvEManager {
       levelOffset: Number(c.levelOffset) || 0,
       customItem: TOWER_ITEMLESS_SENTINEL,
       customAbility: c.customAbility || null,
+      customNature: c.customNature || null,
     }));
     run.updatedAt = new Date().toISOString();
 
@@ -4700,6 +4707,7 @@ export class PvEManager {
         levelOffset: Number(c.levelOffset) || 0,
         customItem: TOWER_ITEMLESS_SENTINEL,
         customAbility: c.customAbility || null,
+        customNature: c.customNature || null,
       }));
     } else {
       run.pendingChoices = [];
@@ -5451,6 +5459,7 @@ export class PvEManager {
               levelOffset: Number(c.levelOffset) || 0,
               customItem: TOWER_ITEMLESS_SENTINEL,
               customAbility: c.customAbility || null,
+              customNature: c.customNature || null,
             }));
             this.ensureLockedFloorShopStocks(run, run.format === 'doubles' ? 'doubles' : 'singles', effectiveMods);
             needsRewardDraft = true;

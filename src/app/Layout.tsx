@@ -7,6 +7,7 @@ import {
   KeyRound,
   Sparkles,
   Swords,
+  Bug,
 } from 'lucide-react';
 import { useRegulationsStore } from '../store/useRegulationsStore';
 import { useTeamsStore } from '../store/useTeamsStore';
@@ -253,6 +254,14 @@ export const Layout: React.FC = () => {
                 </>
               )}
             </NavLink>
+            <NavLink to="/bugs" className={linkClass}>
+              {({ isActive }) => (
+                <>
+                  <Bug className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#38C8E8]' : ''}`} />
+                  <span>Bugs</span>
+                </>
+              )}
+            </NavLink>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -378,6 +387,10 @@ export const Layout: React.FC = () => {
               {socialBadgeCount}
             </span>
           )}
+        </NavLink>
+        <NavLink to="/bugs" className={mobileLinkClass}>
+          <Bug className="h-5 w-5" />
+          <span>Bugs</span>
         </NavLink>
       </nav>
 

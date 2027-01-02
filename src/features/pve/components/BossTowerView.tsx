@@ -1503,9 +1503,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
           {augmentViewTab === 'items' ? (
             <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-                <Package className="w-4 h-4 text-amber-300" />
-                <span>Itens & Mochila</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                  <Package className="w-4 h-4 text-amber-300" />
+                  <span>Itens &amp; Mochila</span>
+                </div>
+                <span className="text-[11px] text-[#8793A1]">
+                  A Loja de Itens abre após vencer o combate deste andar.
+                </span>
               </div>
               <TowerVisualItemManager
                 party={activeRun.party}
@@ -1929,9 +1934,14 @@ export const BossTowerView: React.FC<BossTowerViewProps> = ({
 
         {readyViewTab === 'items' ? (
           <main className="gls-panel p-4 sm:p-5 space-y-4 min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
-              <Package className="w-4 h-4 text-amber-300" />
-              <span>Itens & Mochila</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F0F2F5]">
+                <Package className="w-4 h-4 text-amber-300" />
+                <span>Itens &amp; Mochila</span>
+              </div>
+              <span className="text-[11px] text-[#8793A1]">
+                A Loja de Itens abre após vencer o combate deste andar.
+              </span>
             </div>
             <TowerVisualItemManager
               party={activeRun.party}

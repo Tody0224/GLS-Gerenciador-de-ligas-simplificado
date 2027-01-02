@@ -31,7 +31,6 @@ import {
 } from '../../../domain/models/pve';
 import {
   computeTowerRewardStepsState,
-  getNextRewardTabAfterSkip,
   getPvESpriteCandidates,
   resolveEvKitDisplay,
   TOWER_REWARD_STEP_ORDER,
@@ -289,7 +288,7 @@ const REWARD_STEP_LABELS: Record<PvETowerRewardStep, string> = {
   loja: 'Evento Especial',
   moves: 'Dojo de Golpes',
   abilities: 'Laboratório de Habilidades',
-  items: 'Itens & Mochila',
+  items: 'Loja de Itens',
 };
 
 const StepSkipHeader: React.FC<{
@@ -299,8 +298,6 @@ const StepSkipHeader: React.FC<{
   status: 'pending' | 'done' | 'skipped';
   skipReason?: TowerRewardSkipReason;
   doneLabel?: string;
-  skipDisabled?: boolean;
-  onSkip?: () => void;
 }> = ({
   icon,
   title,
@@ -308,8 +305,6 @@ const StepSkipHeader: React.FC<{
   status,
   skipReason,
   doneLabel = 'Etapa concluída',
-  skipDisabled = false,
-  onSkip,
 }) => (
   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#222B36] pb-3.5">
     <div className="space-y-1 min-w-0">
@@ -336,19 +331,6 @@ const StepSkipHeader: React.FC<{
       </div>
       <p className="text-xs text-[#8793A1]">{description}</p>
     </div>
-
-    {onSkip && status === 'pending' && (
-      <button
-        type="button"
-        disabled={skipDisabled}
-        onClick={onSkip}
-        data-testid="tower-skip-step-btn"
-        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] rounded text-xs font-semibold text-[#C3CCD6] bg-[#0B0E14] border border-[#2D3847] hover:border-[#4A5A70] hover:text-[#F0F2F5] transition-colors shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-      >
-        <SkipForward className="w-3.5 h-3.5" />
-        <span>Pular etapa</span>
-      </button>
-    )}
   </div>
 );
 
@@ -367,7 +349,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
   onRerollRecruit,
   onBuyShop,
   onResolveSpecialEvent,
-  onSkipRewardStep,
+  onSkipRewardStep: _onSkipRewardStep,
   onSwapPartyItems,
   onChangeEvKit,
   onChangeSp,
@@ -663,7 +645,7 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
     },
     {
       id: 'items',
-      label: 'Itens',
+      label: 'Loja de Itens',
       subtitle:
         itemsStatus === 'skipped'
           ? SKIP_REASON_SUBTITLE[skipReasons.items || 'manual']
@@ -707,32 +689,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
       return;
     }
     setActiveTab(tabId);
-  };
-
-  const handleSkipStep = async (step: PvETowerRewardStep) => {
-    if (!onSkipRewardStep) return;
-    setNotice(null);
-    setError(null);
-    setPendingSwapChoiceId(null);
-    const res = await onSkipRewardStep(step);
-    if (res.ok) {
-      const nextState = computeTowerRewardStepsState(run, [step]);
-      const nextTab = getNextRewardTabAfterSkip(
-        step,
-        nextState.statuses,
-        hasPendingSignatureMove
-      );
-      if (nextTab === 'combate') {
-        onPickChoice({ proceed: true });
-        return;
-      }
-      setActiveTab(nextTab);
-      if (nextTab === 'time' && hasPendingSignatureMove) {
-        setNotice('Você ainda tem um golpe assinatura grátis para resgatar na aba Time.');
-      }
-    } else {
-      setError(res.error || 'Não foi possível pular esta etapa.');
-    }
   };
 
   const teammateItems = new Set(
@@ -1017,8 +973,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 status={timeStatus}
                 skipReason={skipReasons.time}
                 doneLabel="Recrutamento concluído"
-                skipDisabled={mutatingRun}
-                onSkip={() => void handleSkipStep('time')}
               />
 
               {hasPendingSignatureMove && onClaimSignatureMove && (
@@ -1291,8 +1245,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 status={lojaStatus}
                 skipReason={skipReasons.loja}
                 doneLabel="Evento concluído"
-                skipDisabled={mutatingRun}
-                onSkip={() => void handleSkipStep('loja')}
               />
 
               {megaEvent && itemPurchasedThisFloor && (
@@ -1326,27 +1278,16 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                   }}
                 />
               ) : !megaEvent ? (
-                <div className="rounded border border-dashed border-[#2C3745] bg-[#0B0E14] p-6 text-center space-y-3">
+                <div className="rounded border border-dashed border-[#2C3745] bg-[#0B0E14] p-6 text-center space-y-2">
                   <ShoppingBag className="w-7 h-7 text-[#6E7C8C] mx-auto" />
                   <div className="space-y-1">
                     <div className="text-sm font-semibold text-[#F0F2F5]">
                       Evento fechado neste andar
                     </div>
                     <p className="text-xs text-[#8793A1] max-w-md mx-auto">
-                      Nenhum evento especial disponível nesta parada. Pule esta etapa para liberar o Combate.
+                      Nenhum evento especial disponível nesta parada.
                     </p>
                   </div>
-                  {onSkipRewardStep && lojaStatus === 'pending' && (
-                    <button
-                      type="button"
-                      disabled={mutatingRun}
-                      onClick={() => void handleSkipStep('loja')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-[#38C8E8] text-[#080A0E] hover:bg-[#5DD5F0] cursor-pointer disabled:opacity-45"
-                    >
-                      <SkipForward className="w-3.5 h-3.5" />
-                      <span>Pular etapa do Evento</span>
-                    </button>
-                  )}
                 </div>
               ) : isItemShopBlocked ? (
                 <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-200 flex items-center gap-2">
@@ -1693,8 +1634,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 status={movesStatus}
                 skipReason={skipReasons.moves}
                 doneLabel={`${moveUsed}/${moveMax} ${moveUsed === 1 ? 'Golpe alterado' : 'Golpes alterados'}`}
-                skipDisabled={mutatingRun}
-                onSkip={() => void handleSkipStep('moves')}
               />
 
               {movePurchasedThisFloor && (
@@ -1934,8 +1873,6 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                 status={abilitiesStatus}
                 skipReason={skipReasons.abilities}
                 doneLabel={`${abilityUsed}/${abilityMax} ${abilityUsed === 1 ? 'Habilidade alterada' : 'Habilidades alteradas'}`}
-                skipDisabled={mutatingRun}
-                onSkip={() => void handleSkipStep('abilities')}
               />
 
               {abilityPurchasedThisFloor && (
@@ -2044,49 +1981,20 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             </div>
           )}
 
-          {/* ================= ABA: ITENS (até 3/3 + MOCHILA) ================= */}
+          {/* ================= ABA: LOJA DE ITENS (até 3/3 + MOCHILA) ================= */}
           {activeTab === 'items' && (
-            <div className="space-y-4">
+            <div className="space-y-5">
               <StepSkipHeader
                 icon={<Package className="w-4 h-4 text-amber-300" />}
-                title={`Itens & Mochila (${itemUsed}/${itemMax} compras por vitória)`}
+                title={`Loja de Itens (${itemUsed}/${itemMax} compras por vitória)`}
                 description={
                   isFreeFor('items')
                     ? `1ª compra grátis (${itemMax - itemUsed} restantes)`
-                    : `${itemCost} moedas cada`
+                    : `${itemCost} moedas cada · equipe direto em um Pokémon ou guarde na Mochila`
                 }
                 status={itemsStatus}
                 skipReason={skipReasons.items}
                 doneLabel={`${itemUsed}/${itemMax} ${itemUsed === 1 ? 'Item adquirido' : 'Itens adquiridos'}`}
-                skipDisabled={mutatingRun}
-                onSkip={() => void handleSkipStep('items')}
-              />
-
-              {/* Troca visual de itens + seleção do destino da Vitrine (Pokémon ou Mochila) */}
-              <TowerVisualItemManager
-                party={run.party}
-                inventory={inventory}
-                maxInventorySlots={maxInventorySlots}
-                mutatingRun={mutatingRun}
-                selectedShopIndex={isItemShopBlocked ? undefined : safeShopPartyIdx}
-                shopTargetBackpack={!isItemShopBlocked && shopTargetBag}
-                onSelectShopIndex={
-                  isItemShopBlocked
-                    ? undefined
-                    : (idx) => {
-                        selectPartyMember(idx);
-                      }
-                }
-                onSelectShopBackpack={
-                  isItemShopBlocked
-                    ? undefined
-                    : () => {
-                        setShopTargetBag(true);
-                        setSelectedShopItem('');
-                      }
-                }
-                onSwapItems={onSwapPartyItems}
-                onManageInventory={onManageInventory}
               />
 
               {isItemShopBlocked ? (
@@ -2102,16 +2010,63 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                     <div className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                       <span>
-                        Limite de itens por vitória atingido ({itemUsed}/{itemMax}) — a Mochila segue liberada.
+                        Limite de itens por vitória atingido ({itemUsed}/{itemMax}) — você ainda pode trocar e gerenciar a Mochila abaixo.
                       </span>
                     </div>
                   )}
 
-                  {(shopMember || shopTargetBag) && shop && (
-                    <div className="space-y-3 border-t border-[#222B36] pt-3">
+                  {shop && (
+                    <div className="space-y-3" data-testid="tower-item-shop-vitrine">
+                      {/* Seletor rápido do destino da compra (Pokémon ou Mochila) */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {run.party.map((mon, idx) => {
+                          const isSelected = !shopTargetBag && idx === safeShopPartyIdx;
+                          return (
+                            <button
+                              key={`item-shop-target-${mon.lineId}-${idx}`}
+                              type="button"
+                              onClick={() => selectPartyMember(idx)}
+                              className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'border-[#38C8E8] bg-[#13202E] text-[#F0F2F5]'
+                                  : 'border-[#242E3B] bg-[#0B0E14] text-[#C3CCD6] hover:border-[#3E4C5E]'
+                              }`}
+                            >
+                              <SpriteBox
+                                dexNum={mon.dexNum}
+                                species={mon.species}
+                                spriteId={mon.spriteId}
+                                size="sm"
+                              />
+                              <span className="truncate max-w-[90px]">{mon.species}</span>
+                              <span className="font-mono text-[9px] text-amber-200/80 truncate max-w-[78px]">
+                                {mon.item ? `· ${mon.item}` : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShopTargetBag(true);
+                            setSelectedShopItem('');
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                            shopTargetBag
+                              ? 'border-[#38C8E8] bg-[#13202E] text-[#38C8E8] font-semibold'
+                              : 'border-[#242E3B] bg-[#0B0E14] text-amber-300 hover:border-amber-400/60'
+                          }`}
+                        >
+                          <Backpack className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Mochila ({inventory.length}/{maxInventorySlots})
+                          </span>
+                        </button>
+                      </div>
+
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-[11px] text-[#8793A1]">
-                          Vitrine com {shop.items.length} itens ·{' '}
+                          Vitrine da Loja ({shop.items.length} itens) ·{' '}
                           {shopTargetBag ? (
                             <>
                               Enviando para{' '}
@@ -2213,75 +2168,113 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
-                        {shop.items.map((it) => {
-                          const isPurchased = Boolean(it.purchased);
-                          const isCurrent = !shopTargetBag && shopMember?.item === it.name;
-                          const blockedByFinal = Boolean(
-                            !shopTargetBag && it.requiresNotFullyEvolved && shopMember?.isFinalStage
-                          );
-                          const blockedByClause = !shopTargetBag && teammateItems.has(it.name);
-                          const disabled = isPurchased
-                            ? true
-                            : shopTargetBag
-                              ? itemPurchasedThisFloor || inventoryFull
-                              : itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
-                          const isSelected = selectedShopItem === it.name && !isPurchased;
-                          return (
-                            <button
-                              key={it.name}
-                              type="button"
-                              disabled={disabled}
-                              onClick={() => setSelectedShopItem(it.name)}
-                              className={`rounded border px-3 py-2 text-left transition-colors flex items-start gap-2.5 ${
-                                disabled
-                                  ? 'border-[#1E2633] bg-[#090C11] opacity-45 cursor-not-allowed'
-                                  : isSelected
-                                    ? shopTargetBag
-                                      ? 'border-[#38C8E8] bg-[#38C8E8]/12 cursor-pointer'
-                                      : 'border-amber-400 bg-amber-500/12 cursor-pointer'
-                                    : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
-                              }`}
-                            >
-                              <div className="w-8 h-8 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center shrink-0 mt-0.5">
-                                <ItemSprite
-                                  name={it.name}
-                                  className="w-6 h-6 object-contain"
-                                />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-semibold text-[#F0F2F5] truncate">
-                                    {it.name}
-                                  </span>
-                                  <span
-                                    className={`font-mono text-[10px] shrink-0 ${
-                                      isPurchased ? 'text-emerald-300 font-semibold' : 'text-[#8793A1]'
-                                    }`}
-                                  >
-                                    {isPurchased
-                                      ? 'Comprado'
-                                      : isCurrent
-                                        ? 'Atual'
-                                        : blockedByClause
-                                          ? 'Em uso'
-                                          : blockedByFinal
-                                            ? 'Só pré-evo'
-                                            : it.category}
-                                  </span>
+                      {shop.items.length === 0 ? (
+                        <div className="rounded border border-dashed border-[#2C3745] bg-[#0B0E14] p-4 text-center text-xs text-[#8793A1]">
+                          Nenhum item disponível na vitrine agora. Use &ldquo;Rolar&rdquo; para carregar novos itens.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 tall:max-h-64 tall:overflow-y-auto tall:pr-1">
+                          {shop.items.map((it) => {
+                            const isPurchased = Boolean(it.purchased);
+                            const isCurrent = !shopTargetBag && shopMember?.item === it.name;
+                            const blockedByFinal = Boolean(
+                              !shopTargetBag && it.requiresNotFullyEvolved && shopMember?.isFinalStage
+                            );
+                            const blockedByClause = !shopTargetBag && teammateItems.has(it.name);
+                            const disabled = isPurchased
+                              ? true
+                              : shopTargetBag
+                                ? itemPurchasedThisFloor || inventoryFull
+                                : itemPurchasedThisFloor || isCurrent || blockedByFinal || blockedByClause;
+                            const isSelected = selectedShopItem === it.name && !isPurchased;
+                            return (
+                              <button
+                                key={it.name}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => setSelectedShopItem(it.name)}
+                                className={`rounded border px-3 py-2 text-left transition-colors flex items-start gap-2.5 ${
+                                  disabled
+                                    ? 'border-[#1E2633] bg-[#090C11] opacity-45 cursor-not-allowed'
+                                    : isSelected
+                                      ? shopTargetBag
+                                        ? 'border-[#38C8E8] bg-[#38C8E8]/12 cursor-pointer'
+                                        : 'border-amber-400 bg-amber-500/12 cursor-pointer'
+                                      : 'border-[#242E3B] bg-[#0B0E14] hover:border-[#3E4C5E] cursor-pointer'
+                                }`}
+                              >
+                                <div className="w-8 h-8 rounded bg-[#141A24] border border-[#222B36] flex items-center justify-center shrink-0 mt-0.5">
+                                  <ItemSprite
+                                    name={it.name}
+                                    className="w-6 h-6 object-contain"
+                                  />
                                 </div>
-                                <p className="text-[10px] text-[#8793A1] mt-0.5 line-clamp-2">
-                                  {it.description}
-                                </p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-[#F0F2F5] truncate">
+                                      {it.name}
+                                    </span>
+                                    <span
+                                      className={`font-mono text-[10px] shrink-0 ${
+                                        isPurchased ? 'text-emerald-300 font-semibold' : 'text-[#8793A1]'
+                                      }`}
+                                    >
+                                      {isPurchased
+                                        ? 'Comprado'
+                                        : isCurrent
+                                          ? 'Atual'
+                                          : blockedByClause
+                                            ? 'Em uso'
+                                            : blockedByFinal
+                                              ? 'Só pré-evo'
+                                              : it.category}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-[#8793A1] mt-0.5 line-clamp-2">
+                                    {it.description}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
               )}
+
+              {/* Troca visual de itens + Mochila */}
+              <div className="space-y-2.5 border-t border-[#222B36] pt-4">
+                <div className="text-xs font-semibold text-[#C3CCD6]">
+                  Mochila &amp; Trocas entre Pokémon
+                </div>
+                <TowerVisualItemManager
+                  party={run.party}
+                  inventory={inventory}
+                  maxInventorySlots={maxInventorySlots}
+                  mutatingRun={mutatingRun}
+                  selectedShopIndex={isItemShopBlocked ? undefined : safeShopPartyIdx}
+                  shopTargetBackpack={!isItemShopBlocked && shopTargetBag}
+                  onSelectShopIndex={
+                    isItemShopBlocked
+                      ? undefined
+                      : (idx) => {
+                          selectPartyMember(idx);
+                        }
+                  }
+                  onSelectShopBackpack={
+                    isItemShopBlocked
+                      ? undefined
+                      : () => {
+                          setShopTargetBag(true);
+                          setSelectedShopItem('');
+                        }
+                  }
+                  onSwapItems={onSwapPartyItems}
+                  onManageInventory={onManageInventory}
+                />
+              </div>
             </div>
           )}
 
@@ -2317,12 +2310,12 @@ export const TowerRewardHub: React.FC<TowerRewardHubProps> = ({
             <div className="text-xs text-[#8793A1]">
               {combatUnlocked ? (
                 <span className="text-emerald-300 font-medium">
-                  Todas as {totalSteps} etapas foram resolvidas! A aba Combate está liberada.
+                  Todas as etapas concluídas. Pronto para o combate!
                 </span>
               ) : (
                 <span className="text-amber-300 font-medium flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Atenção: existem etapas pendentes ({resolvedCount}/{totalSteps}). Você pode ir para o combate ou revisar as etapas.</span>
+                  <span>Atenção: você está pulando etapas com pendências ({resolvedCount}/{totalSteps}).</span>
                 </span>
               )}
             </div>

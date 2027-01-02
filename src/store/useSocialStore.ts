@@ -19,6 +19,14 @@ export function buildConversationId(userAId: string, userBId: string): string {
   return [userAId, userBId].sort().join('__');
 }
 
+function buildSocialAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = useAuthStore.getState().session?.token;
+  return {
+    ...(extra ?? {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 interface SocialActionResult {
   ok: boolean;
   error?: string;
@@ -54,9 +62,10 @@ export const useSocialStore = create<SocialState>()(
       initSocialForUser: async (userId) => {
         if (!userId) return;
         try {
+          const headers = buildSocialAuthHeaders();
           const [fRes, mRes] = await Promise.all([
-            fetch(`/api/friendships/${userId}`, { cache: 'no-store' }),
-            fetch(`/api/messages/${userId}`, { cache: 'no-store' }),
+            fetch(`/api/friendships/${userId}`, { cache: 'no-store', headers }),
+            fetch(`/api/messages/${userId}`, { cache: 'no-store', headers }),
           ]);
           const fData = await fRes.json();
           const mData = await mRes.json();
@@ -143,13 +152,16 @@ export const useSocialStore = create<SocialState>()(
         try {
           const res = await fetch('/api/friendships/request', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: buildSocialAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ requesterId: session.userId, targetUsername: trimmed }),
           });
           const data = await res.json();
           if (data.ok) {
             try {
-              const fRes = await fetch(`/api/friendships/${session.userId}`, { cache: 'no-store' });
+              const fRes = await fetch(`/api/friendships/${session.userId}`, {
+                cache: 'no-store',
+                headers: buildSocialAuthHeaders(),
+              });
               const fData = await fRes.json();
               if (fData.ok) set({ friendships: fData.friendships });
             } catch {}
@@ -259,9 +271,13 @@ export const useSocialStore = create<SocialState>()(
       acceptFriendRequest: async (friendshipId) => {
         const session = useAuthStore.getState().session;
         try {
-          await fetch(`/api/friendships/${friendshipId}/accept`, { method: 'POST' });
+          const headers = buildSocialAuthHeaders();
+          await fetch(`/api/friendships/${friendshipId}/accept`, { method: 'POST', headers });
           if (session) {
-            const fRes = await fetch(`/api/friendships/${session.userId}`, { cache: 'no-store' });
+            const fRes = await fetch(`/api/friendships/${session.userId}`, {
+              cache: 'no-store',
+              headers,
+            });
             const fData = await fRes.json();
             if (fData.ok) {
               set({ friendships: fData.friendships });
@@ -281,9 +297,13 @@ export const useSocialStore = create<SocialState>()(
       declineFriendRequest: async (friendshipId) => {
         const session = useAuthStore.getState().session;
         try {
-          await fetch(`/api/friendships/${friendshipId}/decline`, { method: 'POST' });
+          const headers = buildSocialAuthHeaders();
+          await fetch(`/api/friendships/${friendshipId}/decline`, { method: 'POST', headers });
           if (session) {
-            const fRes = await fetch(`/api/friendships/${session.userId}`, { cache: 'no-store' });
+            const fRes = await fetch(`/api/friendships/${session.userId}`, {
+              cache: 'no-store',
+              headers,
+            });
             const fData = await fRes.json();
             if (fData.ok) {
               set({ friendships: fData.friendships });
@@ -300,9 +320,13 @@ export const useSocialStore = create<SocialState>()(
       cancelFriendRequest: async (friendshipId) => {
         const session = useAuthStore.getState().session;
         try {
-          await fetch(`/api/friendships/${friendshipId}/cancel`, { method: 'POST' });
+          const headers = buildSocialAuthHeaders();
+          await fetch(`/api/friendships/${friendshipId}/cancel`, { method: 'POST', headers });
           if (session) {
-            const fRes = await fetch(`/api/friendships/${session.userId}`, { cache: 'no-store' });
+            const fRes = await fetch(`/api/friendships/${session.userId}`, {
+              cache: 'no-store',
+              headers,
+            });
             const fData = await fRes.json();
             if (fData.ok) {
               set({ friendships: fData.friendships });
@@ -319,9 +343,13 @@ export const useSocialStore = create<SocialState>()(
       removeFriend: async (friendshipId) => {
         const session = useAuthStore.getState().session;
         try {
-          await fetch(`/api/friendships/${friendshipId}`, { method: 'DELETE' });
+          const headers = buildSocialAuthHeaders();
+          await fetch(`/api/friendships/${friendshipId}`, { method: 'DELETE', headers });
           if (session) {
-            const fRes = await fetch(`/api/friendships/${session.userId}`, { cache: 'no-store' });
+            const fRes = await fetch(`/api/friendships/${session.userId}`, {
+              cache: 'no-store',
+              headers,
+            });
             const fData = await fRes.json();
             if (fData.ok) {
               set({ friendships: fData.friendships });
@@ -363,7 +391,7 @@ export const useSocialStore = create<SocialState>()(
         try {
           const res = await fetch('/api/messages', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: buildSocialAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               senderId: session.userId,
               senderUsername: session.username,
@@ -375,7 +403,10 @@ export const useSocialStore = create<SocialState>()(
           const data = await res.json();
           if (data.ok) {
             try {
-              const mRes = await fetch(`/api/messages/${session.userId}`, { cache: 'no-store' });
+              const mRes = await fetch(`/api/messages/${session.userId}`, {
+                cache: 'no-store',
+                headers: buildSocialAuthHeaders(),
+              });
               const mData = await mRes.json();
               if (mData.ok) set({ messages: mData.messages });
             } catch {}
@@ -432,7 +463,7 @@ export const useSocialStore = create<SocialState>()(
 
         void fetch('/api/messages/read', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildSocialAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ userId: session.userId, friendUserId }),
         }).catch(() => {});
       },
@@ -448,6 +479,7 @@ export const useSocialStore = create<SocialState>()(
 
         void fetch(`/api/messages/${session.userId}/${friendUserId}`, {
           method: 'DELETE',
+          headers: buildSocialAuthHeaders(),
         }).catch(() => {});
       },
     }),

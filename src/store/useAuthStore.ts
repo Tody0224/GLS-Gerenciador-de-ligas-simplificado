@@ -504,7 +504,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await fetch('/api/auth/change-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+        },
         body: JSON.stringify({
           userId: session.userId,
           currentPassword,

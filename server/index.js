@@ -185,11 +185,38 @@ function handleDbRouteError(err, res, fallbackMessage, logLabel) {
   return res.status(500).json({ ok: false, error: fallbackMessage });
 }
 
+function timingSafeHexEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function hashPasswordServer(password, salt) {
-  return crypto
+  const derived = crypto.scryptSync(String(password), String(salt), 64).toString('hex');
+  return `scrypt:${derived}`;
+}
+
+function verifyPasswordServer(password, salt, storedHash) {
+  if (typeof password !== 'string' || typeof storedHash !== 'string' || !storedHash) {
+    return { valid: false, needsRehash: false };
+  }
+  if (storedHash.startsWith('scrypt:')) {
+    const expectedHex = storedHash.slice('scrypt:'.length);
+    const derivedHex = crypto.scryptSync(password, String(salt || ''), 64).toString('hex');
+    return { valid: timingSafeHexEqual(derivedHex, expectedHex), needsRehash: false };
+  }
+  if (storedHash === 'seed-hash-1234') {
+    return { valid: timingSafeHexEqual(password, '1234'), needsRehash: true };
+  }
+  const legacyHash = crypto
     .createHash('sha256')
-    .update(`${salt}:${password}`, 'utf8')
+    .update(`${String(salt || '')}:${password}`, 'utf8')
     .digest('hex');
+  return { valid: timingSafeHexEqual(legacyHash, storedHash), needsRehash: true };
 }
 
 function generateSaltServer() {
@@ -303,6 +330,7 @@ function createInitialSeedData() {
     accountData: {},
     pveProfiles,
     pveDailyEntries,
+    bugReports: [],
   };
 }
 
@@ -348,6 +376,7 @@ function loadLocalDatabase() {
       accountData: parsed.accountData && typeof parsed.accountData === 'object' ? parsed.accountData : {},
       pveProfiles: parsed.pveProfiles && typeof parsed.pveProfiles === 'object' ? parsed.pveProfiles : {},
       pveDailyEntries: parsed.pveDailyEntries && typeof parsed.pveDailyEntries === 'object' ? parsed.pveDailyEntries : {},
+      bugReports: Array.isArray(parsed.bugReports) ? parsed.bugReports : [],
     };
   } catch (err) {
     console.error('Erro ao ler db.json, recriando banco local:', err);
@@ -441,6 +470,17 @@ async function initPostgresDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (user_id, date_key)
     );
+    CREATE TABLE IF NOT EXISTS gls_bug_reports (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NULL,
+      username TEXT NOT NULL,
+      category TEXT NOT NULL,
+      area TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL,
+      images JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'recebido',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 
   await pool.query(`
@@ -455,6 +495,7 @@ async function initPostgresDatabase() {
     CREATE INDEX IF NOT EXISTS idx_gls_messages_recipient_unread ON gls_messages (recipient_id) WHERE read_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_gls_tournaments_updated_at ON gls_tournaments (updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_gls_pve_daily_date_key ON gls_pve_daily_entries (date_key);
+    CREATE INDEX IF NOT EXISTS idx_gls_bug_reports_created_at ON gls_bug_reports (created_at DESC);
   `);
 
   await pool.query('DELETE FROM gls_account_sessions WHERE expires_at < NOW()');
@@ -540,8 +581,62 @@ function mapPgMessage(row) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const presenceTracker = new UserPresenceTracker();
-app.use(cors());
+
+const rateLimitBuckets = new Map();
+function checkRateLimit(req, bucketKey, maxRequests, windowMs) {
+  const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+  const key = `${bucketKey}:${clientIp}`;
+  const now = Date.now();
+  const existing = rateLimitBuckets.get(key);
+  if (!existing || now >= existing.resetAt) {
+    if (rateLimitBuckets.size > 1000) {
+      for (const [k, v] of rateLimitBuckets.entries()) {
+        if (now >= v.resetAt) rateLimitBuckets.delete(k);
+      }
+    }
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (existing.count >= maxRequests) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+app.use(
+  cors((req, callback) => {
+    const origin = req.get('Origin');
+    if (!origin) {
+      return callback(null, { origin: false });
+    }
+    try {
+      const originUrl = new URL(origin);
+      const hostHeader = (req.get('X-Forwarded-Host') || req.get('Host') || '')
+        .split(',')[0]
+        .trim();
+      const sameHost = Boolean(hostHeader) && originUrl.host === hostHeader;
+      const isLocal = originUrl.hostname === 'localhost' || originUrl.hostname === '127.0.0.1';
+      const rawAppUrl = (process.env.APP_URL || '').trim();
+      let matchesAppUrl = false;
+      if (rawAppUrl) {
+        try {
+          matchesAppUrl = originUrl.origin === new URL(rawAppUrl).origin;
+        } catch {
+          matchesAppUrl = false;
+        }
+      }
+      if (sameHost || isLocal || matchesAppUrl) {
+        return callback(null, { origin: true });
+      }
+    } catch {
+      // Origin inválida
+    }
+    return callback(null, { origin: false });
+  })
+);
 app.use(compression({ threshold: 1024 }));
 
 app.get(['/healthz', '/api/health'], (_req, res) => {
@@ -874,6 +969,9 @@ app.get('/api/users', async (req, res) => {
 app.post('/api/auth/register', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    if (!checkRateLimit(req, 'auth:register', 20, 10 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Muitas tentativas em sequência. Aguarde alguns minutos.' });
+    }
     const { username, password } = req.body ?? {};
     const trimmed = typeof username === 'string' ? username.trim() : '';
     const normalized = trimmed.toLowerCase();
@@ -978,6 +1076,9 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    if (!checkRateLimit(req, 'auth:login', 30, 5 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Muitas tentativas de entrada. Aguarde alguns minutos.' });
+    }
     const { username, password } = req.body ?? {};
     const trimmed = typeof username === 'string' ? username.trim() : '';
     const normalized = trimmed.toLowerCase();
@@ -1019,16 +1120,30 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
-    const computedHash = hashPasswordServer(password, user.salt);
-    const isValid =
-      computedHash === user.passwordHash ||
-      (user.passwordHash === 'seed-hash-1234' && password === '1234');
-
-    if (!isValid) {
+    const verified = verifyPasswordServer(password, user.salt, user.passwordHash);
+    if (!verified.valid) {
       return res.status(401).json({
         ok: false,
         error: 'Senha incorreta. Tente novamente.',
       });
+    }
+
+    if (verified.needsRehash) {
+      const upgradedSalt = generateSaltServer();
+      const upgradedHash = hashPasswordServer(password, upgradedSalt);
+      if (shouldUsePool()) {
+        await pool.query(
+          'UPDATE gls_users SET salt = $1, password_hash = $2 WHERE id = $3',
+          [upgradedSalt, upgradedHash, user.id]
+        );
+      } else {
+        const db = loadLocalDatabase();
+        const idx = db.users.findIndex((u) => u.id === user.id);
+        if (idx !== -1) {
+          db.users[idx] = { ...db.users[idx], salt: upgradedSalt, passwordHash: upgradedHash };
+          saveLocalDatabase(db);
+        }
+      }
     }
 
     const token = await createAccountToken(user.id);
@@ -1046,9 +1161,19 @@ app.post('/api/auth/login', async (req, res) => {
 app.post('/api/auth/change-password', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    if (!checkRateLimit(req, 'auth:change-password', 15, 10 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Muitas tentativas em sequência. Aguarde alguns minutos.' });
+    }
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre novamente para alterar sua senha.' });
+    }
     const { userId, currentPassword, newPassword } = req.body ?? {};
+    if (userId && userId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado para alterar senha de outra conta.' });
+    }
 
-    if (!userId || typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
       return res.status(400).json({ ok: false, error: 'Dados incompletos para alterar senha.' });
     }
 
@@ -1062,19 +1187,15 @@ app.post('/api/auth/change-password', async (req, res) => {
     if (shouldUsePool()) {
       const { rows } = await pool.query(
         'SELECT id, password_hash, salt FROM gls_users WHERE id = $1 LIMIT 1',
-        [userId]
+        [callerId]
       );
       if (rows.length === 0) {
         return res.status(404).json({ ok: false, error: 'Conta de usuário não encontrada.' });
       }
 
       const user = rows[0];
-      const currentHash = hashPasswordServer(currentPassword, user.salt);
-      const isCurrentValid =
-        currentHash === user.password_hash ||
-        (user.password_hash === 'seed-hash-1234' && currentPassword === '1234');
-
-      if (!isCurrentValid) {
+      const verified = verifyPasswordServer(currentPassword, user.salt, user.password_hash);
+      if (!verified.valid) {
         return res.status(401).json({ ok: false, error: 'A senha atual está incorreta.' });
       }
 
@@ -1082,25 +1203,21 @@ app.post('/api/auth/change-password', async (req, res) => {
       const newHash = hashPasswordServer(newPassword, newSalt);
       await pool.query(
         'UPDATE gls_users SET salt = $1, password_hash = $2 WHERE id = $3',
-        [newSalt, newHash, userId]
+        [newSalt, newHash, callerId]
       );
 
       return res.json({ ok: true });
     }
 
     const db = loadLocalDatabase();
-    const userIndex = db.users.findIndex((u) => u.id === userId);
+    const userIndex = db.users.findIndex((u) => u.id === callerId);
     if (userIndex === -1) {
       return res.status(404).json({ ok: false, error: 'Conta de usuário não encontrada.' });
     }
 
     const user = db.users[userIndex];
-    const currentHash = hashPasswordServer(currentPassword, user.salt);
-    const isCurrentValid =
-      currentHash === user.passwordHash ||
-      (user.passwordHash === 'seed-hash-1234' && currentPassword === '1234');
-
-    if (!isCurrentValid) {
+    const verified = verifyPasswordServer(currentPassword, user.salt, user.passwordHash);
+    if (!verified.valid) {
       return res.status(401).json({ ok: false, error: 'A senha atual está incorreta.' });
     }
 
@@ -1126,7 +1243,14 @@ function invalidateFriendshipCaches() {
 app.get('/api/friendships/:userId', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para ver amizades.' });
+    }
     const { userId } = req.params;
+    if (callerId !== userId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado às amizades de outro treinador.' });
+    }
     const cacheKey = `friendships:${userId}`;
     const cached = dbCache.get(cacheKey);
     if (cached !== undefined) {
@@ -1159,12 +1283,17 @@ app.get('/api/friendships/:userId', async (req, res) => {
 app.post('/api/friendships/request', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
-    const { requesterId, targetUsername } = req.body ?? {};
-    const trimmed = typeof targetUsername === 'string' ? targetUsername.trim() : '';
-
-    if (!requesterId) {
+    const callerId = await accountUser(req);
+    if (!callerId) {
       return res.status(401).json({ ok: false, error: 'Faça login para adicionar amigos.' });
     }
+    presenceTracker.markOnline(callerId);
+    const { requesterId: bodyRequesterId, targetUsername } = req.body ?? {};
+    if (bodyRequesterId && bodyRequesterId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Solicitação de amizade inválida.' });
+    }
+    const requesterId = callerId;
+    const trimmed = typeof targetUsername === 'string' ? targetUsername.trim() : '';
 
     if (!trimmed) {
       return res.status(400).json({ ok: false, error: 'Digite o nome de usuário do treinador.' });
@@ -1368,17 +1497,28 @@ app.post('/api/friendships/request', async (req, res) => {
 app.post('/api/friendships/:id/accept', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para aceitar solicitações.' });
+    }
     const { id } = req.params;
     const now = new Date().toISOString();
 
     if (shouldUsePool()) {
-      const result = await pool.query(
+      const { rows } = await pool.query(
+        'SELECT addressee_id FROM gls_friendships WHERE id = $1 LIMIT 1',
+        [id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+      }
+      if (rows[0].addressee_id !== callerId) {
+        return res.status(403).json({ ok: false, error: 'Apenas quem recebeu o convite pode aceitar.' });
+      }
+      await pool.query(
         `UPDATE gls_friendships SET status = 'accepted', updated_at = $1 WHERE id = $2`,
         [now, id]
       );
-      if (result.rowCount === 0) {
-        return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
-      }
       invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
@@ -1387,6 +1527,9 @@ app.post('/api/friendships/:id/accept', async (req, res) => {
     const idx = db.friendships.findIndex((f) => f.id === id);
     if (idx === -1) {
       return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+    }
+    if (db.friendships[idx].addresseeId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Apenas quem recebeu o convite pode aceitar.' });
     }
 
     db.friendships[idx] = { ...db.friendships[idx], status: 'accepted', updatedAt: now };
@@ -1401,12 +1544,33 @@ app.post('/api/friendships/:id/accept', async (req, res) => {
 app.post('/api/friendships/:id/decline', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para recusar solicitações.' });
+    }
     if (shouldUsePool()) {
+      const { rows } = await pool.query(
+        'SELECT requester_id, addressee_id FROM gls_friendships WHERE id = $1 LIMIT 1',
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+      }
+      if (rows[0].addressee_id !== callerId && rows[0].requester_id !== callerId) {
+        return res.status(403).json({ ok: false, error: 'Acesso negado a esta solicitação.' });
+      }
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
       invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
+    const existing = db.friendships.find((f) => f.id === req.params.id);
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+    }
+    if (existing.addresseeId !== callerId && existing.requesterId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado a esta solicitação.' });
+    }
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
     invalidateFriendshipCaches();
@@ -1419,12 +1583,33 @@ app.post('/api/friendships/:id/decline', async (req, res) => {
 app.post('/api/friendships/:id/cancel', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para cancelar solicitações.' });
+    }
     if (shouldUsePool()) {
+      const { rows } = await pool.query(
+        'SELECT requester_id, addressee_id FROM gls_friendships WHERE id = $1 LIMIT 1',
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+      }
+      if (rows[0].requester_id !== callerId && rows[0].addressee_id !== callerId) {
+        return res.status(403).json({ ok: false, error: 'Acesso negado a esta solicitação.' });
+      }
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
       invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
+    const existing = db.friendships.find((f) => f.id === req.params.id);
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+    }
+    if (existing.requesterId !== callerId && existing.addresseeId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado a esta solicitação.' });
+    }
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
     invalidateFriendshipCaches();
@@ -1437,12 +1622,33 @@ app.post('/api/friendships/:id/cancel', async (req, res) => {
 app.delete('/api/friendships/:id', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para gerenciar amizades.' });
+    }
     if (shouldUsePool()) {
+      const { rows } = await pool.query(
+        'SELECT requester_id, addressee_id FROM gls_friendships WHERE id = $1 LIMIT 1',
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ ok: false, error: 'Amizade não encontrada.' });
+      }
+      if (rows[0].requester_id !== callerId && rows[0].addressee_id !== callerId) {
+        return res.status(403).json({ ok: false, error: 'Acesso negado a esta amizade.' });
+      }
       await pool.query('DELETE FROM gls_friendships WHERE id = $1', [req.params.id]);
       invalidateFriendshipCaches();
       return res.json({ ok: true });
     }
     const db = loadLocalDatabase();
+    const existing = db.friendships.find((f) => f.id === req.params.id);
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'Amizade não encontrada.' });
+    }
+    if (existing.requesterId !== callerId && existing.addresseeId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado a esta amizade.' });
+    }
     db.friendships = db.friendships.filter((f) => f.id !== req.params.id);
     saveLocalDatabase(db);
     invalidateFriendshipCaches();
@@ -1458,7 +1664,14 @@ app.delete('/api/friendships/:id', async (req, res) => {
 app.get('/api/messages/:userId', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para ver mensagens.' });
+    }
     const { userId } = req.params;
+    if (callerId !== userId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado às mensagens de outro treinador.' });
+    }
     const cacheKey = `messages:${userId}`;
     const cached = dbCache.get(cacheKey);
     if (cached !== undefined) {
@@ -1492,14 +1705,19 @@ app.post('/api/messages', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
     const callerId = await accountUser(req);
-    if (callerId) {
-      presenceTracker.markOnline(callerId);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para enviar mensagens.' });
     }
-    const { senderId, senderUsername, recipientId, text, attachment } = req.body ?? {};
-    const trimmed = typeof text === 'string' ? text.trim() : '';
+    presenceTracker.markOnline(callerId);
+    const { senderId: bodySenderId, senderUsername, recipientId, text, attachment } = req.body ?? {};
+    if (bodySenderId && bodySenderId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Remetente inválido para esta sessão.' });
+    }
+    const senderId = callerId;
+    const trimmed = typeof text === 'string' ? text.trim().slice(0, 4000) : '';
 
-    if (!senderId || !recipientId) {
-      return res.status(400).json({ ok: false, error: 'Remetente ou destinatário inválido.' });
+    if (!recipientId || typeof recipientId !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Destinatário inválido.' });
     }
 
     if (!trimmed && !attachment) {
@@ -1607,8 +1825,16 @@ app.post('/api/messages', async (req, res) => {
 app.post('/api/messages/read', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
-    const { userId, friendUserId } = req.body ?? {};
-    if (!userId || !friendUserId) {
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para atualizar mensagens.' });
+    }
+    const { userId: bodyUserId, friendUserId } = req.body ?? {};
+    if (bodyUserId && bodyUserId !== callerId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado.' });
+    }
+    const userId = callerId;
+    if (!friendUserId || typeof friendUserId !== 'string') {
       return res.status(400).json({ ok: false, error: 'Parâmetros inválidos.' });
     }
 
@@ -1648,11 +1874,18 @@ app.post('/api/messages/read', async (req, res) => {
 app.delete('/api/messages/:userId/:friendUserId', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
-    const convId = buildConversationId(req.params.userId, req.params.friendUserId);
+    const callerId = await accountUser(req);
+    if (!callerId) {
+      return res.status(401).json({ ok: false, error: 'Entre na sua conta para limpar conversas.' });
+    }
+    if (callerId !== req.params.userId) {
+      return res.status(403).json({ ok: false, error: 'Acesso negado à conversa de outro treinador.' });
+    }
+    const convId = buildConversationId(callerId, req.params.friendUserId);
 
     if (shouldUsePool()) {
       await pool.query('DELETE FROM gls_messages WHERE conversation_id = $1', [convId]);
-      dbCache.delete(`messages:${req.params.userId}`);
+      dbCache.delete(`messages:${callerId}`);
       dbCache.delete(`messages:${req.params.friendUserId}`);
       return res.json({ ok: true });
     }
@@ -1660,7 +1893,7 @@ app.delete('/api/messages/:userId/:friendUserId', async (req, res) => {
     const db = loadLocalDatabase();
     db.messages = db.messages.filter((m) => m.conversationId !== convId);
     saveLocalDatabase(db);
-    dbCache.delete(`messages:${req.params.userId}`);
+    dbCache.delete(`messages:${callerId}`);
     dbCache.delete(`messages:${req.params.friendUserId}`);
     return res.json({ ok: true });
   } catch (err) {
@@ -1727,10 +1960,8 @@ app.get('/api/tournaments', async (req, res) => {
   try {
     if (!requireDbAvailable(res)) return;
     res.setHeader('Cache-Control', 'no-store');
-    const viewerUserId =
-      typeof req.query?.viewerUserId === 'string' && req.query.viewerUserId
-        ? req.query.viewerUserId
-        : null;
+    const callerId = await accountUser(req);
+    const viewerUserId = callerId || null;
 
     let rawTournaments = dbCache.get('tournaments:list');
     if (rawTournaments === undefined) {
@@ -1849,15 +2080,22 @@ app.post('/api/tournaments/:id/pokemon-proposals/:proposalId/cancel', async (req
 });
 
 app.post('/api/tournaments/:id/draft-pick', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para enviar um pick.' });
+  }
   const { id } = req.params;
-  const { userId, pokemonId } = req.body ?? {};
-  if (typeof userId !== 'string' || !userId || !Number.isInteger(pokemonId)) {
+  const { userId: bodyUserId, pokemonId } = req.body ?? {};
+  if (bodyUserId && bodyUserId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Identidade inválida para enviar o pick.' });
+  }
+  if (!Number.isInteger(pokemonId)) {
     return res.status(400).json({ ok: false, error: 'Dados do pick inválidos.' });
   }
 
   try {
     const result = await updateTournamentAtomically(id, (tournament) =>
-      resolveTournamentDraftPick(tournament, userId, pokemonId)
+      resolveTournamentDraftPick(tournament, callerId, pokemonId)
     );
     if (!result.ok) {
       return res.status(result.status ?? 400).json({
@@ -1865,7 +2103,7 @@ app.post('/api/tournaments/:id/draft-pick', async (req, res) => {
         error: result.error ?? 'Não foi possível registrar o pick.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/draft-pick:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao registrar pick do draft.' });
@@ -1873,15 +2111,19 @@ app.post('/api/tournaments/:id/draft-pick', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/start-draft', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para iniciar o draft.' });
+  }
   const { id } = req.params;
-  const { organizerUserId, eligiblePokemonIds } = req.body ?? {};
-  if (typeof organizerUserId !== 'string' || !organizerUserId) {
-    return res.status(400).json({ ok: false, error: 'Organizador inválido.' });
+  const { organizerUserId: bodyOrganizerId, eligiblePokemonIds } = req.body ?? {};
+  if (bodyOrganizerId && bodyOrganizerId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Apenas o organizador autenticado pode iniciar o draft.' });
   }
 
   try {
     const result = await updateTournamentAtomically(id, (tournament) => {
-      const started = startTournamentSnakeDraft(tournament, organizerUserId, eligiblePokemonIds);
+      const started = startTournamentSnakeDraft(tournament, callerId, eligiblePokemonIds);
       if (started.ok) cancelOpenPokemonVotes(tournament);
       return started;
     });
@@ -1891,7 +2133,7 @@ app.post('/api/tournaments/:id/start-draft', async (req, res) => {
         error: result.error ?? 'Não foi possível iniciar o Draft Snake.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/start-draft:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao iniciar o Draft Snake.' });
@@ -1899,15 +2141,19 @@ app.post('/api/tournaments/:id/start-draft', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/start-auction', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para iniciar o leilão.' });
+  }
   const { id } = req.params;
-  const { organizerUserId, eligiblePokemonIds } = req.body ?? {};
-  if (typeof organizerUserId !== 'string' || !organizerUserId) {
-    return res.status(400).json({ ok: false, error: 'Organizador inválido.' });
+  const { organizerUserId: bodyOrganizerId, eligiblePokemonIds } = req.body ?? {};
+  if (bodyOrganizerId && bodyOrganizerId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Apenas o organizador autenticado pode iniciar o leilão.' });
   }
 
   try {
     const result = await updateTournamentAtomically(id, (tournament) => {
-      const started = startTournamentPokemonAuction(tournament, organizerUserId, eligiblePokemonIds);
+      const started = startTournamentPokemonAuction(tournament, callerId, eligiblePokemonIds);
       if (started.ok) cancelOpenPokemonVotes(tournament);
       return started;
     });
@@ -1917,7 +2163,7 @@ app.post('/api/tournaments/:id/start-auction', async (req, res) => {
         error: result.error ?? 'Não foi possível iniciar o leilão.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/start-auction:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao iniciar o leilão.' });
@@ -2017,20 +2263,22 @@ app.post('/api/tournaments/:id/random-doubles-team', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/auction-nomination', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para indicar um Pokémon.' });
+  }
   const { id } = req.params;
-  const { userId, pokemonId, openingBid } = req.body ?? {};
-  if (
-    typeof userId !== 'string' ||
-    !userId ||
-    !Number.isInteger(pokemonId) ||
-    !Number.isInteger(openingBid)
-  ) {
+  const { userId: bodyUserId, pokemonId, openingBid } = req.body ?? {};
+  if (bodyUserId && bodyUserId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Identidade inválida para indicação.' });
+  }
+  if (!Number.isInteger(pokemonId) || !Number.isInteger(openingBid)) {
     return res.status(400).json({ ok: false, error: 'Dados da indicação inválidos.' });
   }
 
   try {
     const result = await updateTournamentAtomically(id, (tournament) =>
-      nominateTournamentAuctionPokemon(tournament, userId, pokemonId, openingBid)
+      nominateTournamentAuctionPokemon(tournament, callerId, pokemonId, openingBid)
     );
     if (!result.ok) {
       return res.status(result.status ?? 400).json({
@@ -2038,7 +2286,7 @@ app.post('/api/tournaments/:id/auction-nomination', async (req, res) => {
         error: result.error ?? 'Não foi possível registrar a indicação.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/auction-nomination:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao registrar a indicação.' });
@@ -2046,15 +2294,22 @@ app.post('/api/tournaments/:id/auction-nomination', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/auction-bid', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para dar um lance.' });
+  }
   const { id } = req.params;
-  const { userId, amount } = req.body ?? {};
-  if (typeof userId !== 'string' || !userId || !Number.isInteger(amount)) {
+  const { userId: bodyUserId, amount } = req.body ?? {};
+  if (bodyUserId && bodyUserId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Identidade inválida para lance.' });
+  }
+  if (!Number.isInteger(amount)) {
     return res.status(400).json({ ok: false, error: 'Dados do lance inválidos.' });
   }
 
   try {
     const result = await updateTournamentAtomically(id, (tournament) =>
-      submitTournamentAuctionBid(tournament, userId, amount)
+      submitTournamentAuctionBid(tournament, callerId, amount)
     );
     if (!result.ok) {
       return res.status(result.status ?? 400).json({
@@ -2062,7 +2317,7 @@ app.post('/api/tournaments/:id/auction-bid', async (req, res) => {
         error: result.error ?? 'Não foi possível registrar o lance.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/auction-bid:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao registrar o lance.' });
@@ -2070,17 +2325,28 @@ app.post('/api/tournaments/:id/auction-bid', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/resolve-auction', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para atualizar o leilão.' });
+  }
   try {
-    const result = await updateTournamentAtomically(req.params.id, (tournament) =>
-      resolveTournamentAuctionLot(tournament)
-    );
+    const result = await updateTournamentAtomically(req.params.id, (tournament) => {
+      const isAllowed =
+        tournament.organizerUserId === callerId ||
+        (Array.isArray(tournament.participants) &&
+          tournament.participants.some((p) => p.userId === callerId));
+      if (!isAllowed) {
+        return { ok: false, status: 403, error: 'Apenas participantes podem resolver o lote do leilão.' };
+      }
+      return resolveTournamentAuctionLot(tournament);
+    });
     if (!result.ok) {
       return res.status(result.status ?? 400).json({
         ok: false,
         error: result.error ?? 'Não foi possível encerrar o lote.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/resolve-auction:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao encerrar o lote.' });
@@ -2088,14 +2354,16 @@ app.post('/api/tournaments/:id/resolve-auction', async (req, res) => {
 });
 
 app.post('/api/tournaments/:id/auction-lineup', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para salvar a seleção.' });
+  }
   const { id } = req.params;
-  const { userId, matchId, selectedPokemonIds, activePokemonIds } = req.body ?? {};
-  if (
-    typeof userId !== 'string' ||
-    !userId ||
-    typeof matchId !== 'string' ||
-    !matchId
-  ) {
+  const { userId: bodyUserId, matchId, selectedPokemonIds, activePokemonIds } = req.body ?? {};
+  if (bodyUserId && bodyUserId !== callerId) {
+    return res.status(403).json({ ok: false, error: 'Identidade inválida para seleção.' });
+  }
+  if (typeof matchId !== 'string' || !matchId) {
     return res.status(400).json({ ok: false, error: 'Dados da seleção inválidos.' });
   }
 
@@ -2103,7 +2371,7 @@ app.post('/api/tournaments/:id/auction-lineup', async (req, res) => {
     const result = await updateTournamentAtomically(id, (tournament) =>
       submitTournamentAuctionLineup(
         tournament,
-        userId,
+        callerId,
         matchId,
         selectedPokemonIds,
         activePokemonIds
@@ -2115,7 +2383,7 @@ app.post('/api/tournaments/:id/auction-lineup', async (req, res) => {
         error: result.error ?? 'Não foi possível salvar a seleção da partida.',
       });
     }
-    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, userId) });
+    return res.json({ ok: true, tournament: toPublicTournament(result.tournament, callerId) });
   } catch (err) {
     console.error('Erro em POST /api/tournaments/:id/auction-lineup:', err);
     return res.status(500).json({ ok: false, error: 'Erro ao salvar a seleção da partida.' });
@@ -2189,8 +2457,27 @@ app.post('/api/tournaments/:id/regulation', async (req, res) => {
   }
 });
 
+function canUserMutateTournament(existing, incoming, callerId) {
+  if (!existing) {
+    return incoming?.organizerUserId === callerId;
+  }
+  if (existing.organizerUserId === callerId) return true;
+  const inExisting =
+    Array.isArray(existing.participants) &&
+    existing.participants.some((p) => p?.userId === callerId);
+  const joiningViaInvite =
+    existing.status === 'inscricoes_abertas' &&
+    Array.isArray(incoming?.participants) &&
+    incoming.participants.some((p) => p?.userId === callerId);
+  return inExisting || joiningViaInvite;
+}
+
 app.put('/api/tournaments/:id', async (req, res) => {
   if (!requireDbAvailable(res)) return;
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Entre na sua conta para salvar campeonatos.' });
+  }
   tournamentReadCache.delete(req.params.id);
   dbCache.delete('tournaments:list');
   try {
@@ -2224,20 +2511,32 @@ app.put('/api/tournaments/:id', async (req, res) => {
           'SELECT data FROM gls_tournaments WHERE id = $1 FOR UPDATE',
           [id]
         );
+        const existing = rows.length ? rows[0].data : null;
+        if (!canUserMutateTournament(existing, tournament, callerId)) {
+          await client.query('ROLLBACK');
+          transactionStarted = false;
+          return res.status(403).json({
+            ok: false,
+            error: 'Sem permissão para modificar este campeonato.',
+          });
+        }
         if (
-          rows.length &&
-          ((rows[0].data.format === 'snake_draft' &&
-            rows[0].data.draft?.status === 'in_progress') ||
-            (rows[0].data.format === 'pokemon_auction' &&
-              rows[0].data.pokemonAuction?.status === 'in_progress'))
+          existing &&
+          ((existing.format === 'snake_draft' &&
+            existing.draft?.status === 'in_progress') ||
+            (existing.format === 'pokemon_auction' &&
+              existing.pokemonAuction?.status === 'in_progress'))
         ) {
-          savedTournament = rows[0].data;
+          savedTournament = existing;
         } else {
+          const safeIncoming = existing
+            ? { ...tournament, organizerUserId: existing.organizerUserId }
+            : { ...tournament, organizerUserId: callerId };
           savedTournament = mergeTournamentVotes(mergePreservedAuctionLineups(
-            tournament,
-            rows.length ? rows[0].data : null
-          ), rows.length ? rows[0].data : null);
-          if (rows.length && rows[0].data.status === 'inscricoes_abertas' &&
+            safeIncoming,
+            existing
+          ), existing);
+          if (existing && existing.status === 'inscricoes_abertas' &&
               savedTournament.status === 'suico_em_andamento' &&
               hasInvalidPokemonVoteTeams(savedTournament)) {
             await client.query('ROLLBACK');
@@ -2263,7 +2562,7 @@ app.put('/api/tournaments/:id', async (req, res) => {
         ok: true,
         tournament: toPublicTournament(
           savedTournament,
-          null,
+          callerId,
           showdownBridge.getLiveTournamentMatchRoomMap(id)
         ),
       });
@@ -2278,29 +2577,37 @@ app.put('/api/tournaments/:id', async (req, res) => {
       });
     }
     const idx = db.tournaments.findIndex((t) => t.id === id);
+    const existing = idx !== -1 ? db.tournaments[idx] : null;
+    if (!canUserMutateTournament(existing, tournament, callerId)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Sem permissão para modificar este campeonato.',
+      });
+    }
     if (
-      idx !== -1 &&
-      ((db.tournaments[idx].format === 'snake_draft' &&
-        db.tournaments[idx].draft?.status === 'in_progress') ||
-        (db.tournaments[idx].format === 'pokemon_auction' &&
-          db.tournaments[idx].pokemonAuction?.status === 'in_progress'))
+      existing &&
+      ((existing.format === 'snake_draft' &&
+        existing.draft?.status === 'in_progress') ||
+        (existing.format === 'pokemon_auction' &&
+          existing.pokemonAuction?.status === 'in_progress'))
     ) {
       return res.json({
         ok: true,
         tournament: toPublicTournament(
-          db.tournaments[idx],
-          null,
+          existing,
+          callerId,
           showdownBridge.getLiveTournamentMatchRoomMap(id)
         ),
       });
-    } else if (idx === -1) {
-      db.tournaments.unshift(mergeTournamentVotes(tournament, null));
+    } else if (!existing) {
+      db.tournaments.unshift(mergeTournamentVotes({ ...tournament, organizerUserId: callerId }, null));
     } else {
+      const safeIncoming = { ...tournament, organizerUserId: existing.organizerUserId };
       const merged = mergeTournamentVotes(
-        mergePreservedAuctionLineups(tournament, db.tournaments[idx]),
-        db.tournaments[idx]
+        mergePreservedAuctionLineups(safeIncoming, existing),
+        existing
       );
-      if (db.tournaments[idx].status === 'inscricoes_abertas' &&
+      if (existing.status === 'inscricoes_abertas' &&
           merged.status === 'suico_em_andamento' && hasInvalidPokemonVoteTeams(merged)) {
         return res.status(409).json({ ok: false, error: 'Há equipes incompatíveis com os Pokémon banidos por votação.' });
       }
@@ -2311,7 +2618,7 @@ app.put('/api/tournaments/:id', async (req, res) => {
       ok: true,
       tournament: toPublicTournament(
         idx === -1 ? db.tournaments[0] : db.tournaments[idx],
-        null,
+        callerId,
         showdownBridge.getLiveTournamentMatchRoomMap(id)
       ),
     });
@@ -2442,18 +2749,32 @@ app.post('/api/tournaments/:id/matches/:matchId/battle/prepare', async (req, res
   }
 });
 
-app.post('/api/tournaments/:id/matches/:matchId/battle/leave', (req, res) => {
-  const { id, matchId } = req.params;
-  const { userId, gameNumber } = req.body ?? {};
-  if (typeof userId === 'string' && userId) {
-    showdownBridge.markPlayerLeave(id, matchId, userId, Number(gameNumber) || 1);
+app.post('/api/tournaments/:id/matches/:matchId/battle/leave', async (req, res) => {
+  const callerId = await accountUser(req);
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: 'Sessão inválida para sair da batalha.' });
   }
+  const { id, matchId } = req.params;
+  const { gameNumber } = req.body ?? {};
+  showdownBridge.markPlayerLeave(id, matchId, callerId, Number(gameNumber) || 1);
   return res.json({ ok: true });
 });
 
-app.post('/api/tournaments/:id/matches/:matchId/battle/room', (req, res) => {
+app.post('/api/tournaments/:id/matches/:matchId/battle/room', async (req, res) => {
   const { id, matchId } = req.params;
-  const { battleRoomId, gameNumber } = req.body ?? {};
+  const { battleRoomId, gameNumber, token } = req.body ?? {};
+  const callerId = await accountUser(req);
+  const signedPayload = typeof token === 'string' ? showdownBridge.verifySignedToken(token) : null;
+  const hasValidMatchToken = Boolean(
+    signedPayload &&
+      signedPayload.kind !== 'friendly' &&
+      signedPayload.tournamentId === id &&
+      signedPayload.matchId === matchId &&
+      signedPayload.role !== 'spectator'
+  );
+  if (!callerId && !hasValidMatchToken) {
+    return res.status(401).json({ ok: false, error: 'Acesso não autorizado para registrar sala.' });
+  }
   if (typeof battleRoomId === 'string' && battleRoomId.startsWith('battle-')) {
     tournamentReadCache.delete(id);
     showdownBridge.registerBattleRoom(id, matchId, battleRoomId, Number(gameNumber) || 1);
@@ -4382,6 +4703,202 @@ app.use('/showdown-client', (req, res, next) => {
 // Evita que JS/CSS ausentes de /showdown-client caiam no fallback HTML do React
 app.use('/showdown-client', (_req, res) => {
   return res.status(404).send('Asset do Pokémon Showdown não encontrado.');
+});
+
+// ==========================================
+// REPORTES DE BUGS (TEXTO + IMAGENS)
+// ==========================================
+const BUG_REPORT_CATEGORIES = new Set([
+  'visual',
+  'batalha',
+  'pve',
+  'campeonatos',
+  'equipes',
+  'outro',
+]);
+const SAFE_BUG_IMAGE_DATA_URL_RE =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const memoryBugReports = [];
+
+function normalizeBugReportImages(rawImages) {
+  if (!Array.isArray(rawImages)) return { ok: true, images: [] };
+  if (rawImages.length > 4) {
+    return { ok: false, error: 'Envie no máximo 4 imagens por relato.' };
+  }
+  const normalized = [];
+  for (const img of rawImages) {
+    if (typeof img !== 'string') {
+      return { ok: false, error: 'Formato de imagem inválido.' };
+    }
+    const trimmed = img.trim();
+    if (!trimmed) continue;
+    if (trimmed.length > 1_900_000) {
+      return { ok: false, error: 'Uma das imagens excede o tamanho máximo permitido.' };
+    }
+    if (!SAFE_BUG_IMAGE_DATA_URL_RE.test(trimmed)) {
+      return {
+        ok: false,
+        error: 'Apenas imagens PNG, JPG, WEBP ou GIF são aceitas.',
+      };
+    }
+    normalized.push(trimmed);
+  }
+  return { ok: true, images: normalized };
+}
+
+function toPublicBugReport(row) {
+  return {
+    id: row.id,
+    username: row.username || 'Convidado',
+    category: row.category || 'outro',
+    area: row.area || '',
+    description: row.description || '',
+    images: Array.isArray(row.images) ? row.images : [],
+    status: row.status || 'recebido',
+    createdAt: row.createdAt || new Date().toISOString(),
+  };
+}
+
+app.get('/api/bug-reports', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (shouldUsePool()) {
+      const { rows } = await pool.query(
+        `SELECT id, username, category, area, description, images, status, created_at
+         FROM gls_bug_reports
+         ORDER BY created_at DESC
+         LIMIT 50`
+      );
+      return res.json({
+        ok: true,
+        reports: rows.map((r) =>
+          toPublicBugReport({
+            id: r.id,
+            username: r.username,
+            category: r.category,
+            area: r.area,
+            description: r.description,
+            images: Array.isArray(r.images) ? r.images : [],
+            status: r.status,
+            createdAt: new Date(r.created_at).toISOString(),
+          })
+        ),
+      });
+    }
+
+    if (!DATABASE_URL && !FORCE_DB_UNAVAILABLE) {
+      const db = loadLocalDatabase();
+      const reports = (Array.isArray(db.bugReports) ? db.bugReports : [])
+        .slice(0, 50)
+        .map(toPublicBugReport);
+      return res.json({ ok: true, reports });
+    }
+
+    return res.json({ ok: true, reports: memoryBugReports.slice(0, 50).map(toPublicBugReport) });
+  } catch (err) {
+    return handleDbRouteError(
+      err,
+      res,
+      'Não foi possível carregar os relatos.',
+      'Erro em GET /api/bug-reports:'
+    );
+  }
+});
+
+app.post('/api/bug-reports', async (req, res) => {
+  try {
+    if (!checkRateLimit(req, 'bug-reports:create', 10, 10 * 60 * 1000)) {
+      return res.status(429).json({
+        ok: false,
+        error: 'Muitos relatos enviados em sequência. Aguarde alguns minutos.',
+      });
+    }
+
+    const callerId = await accountUser(req, { allowGuest: true });
+    let resolvedUsername = 'Convidado';
+    if (callerId && !isGuestUserId(callerId)) {
+      const userRec = await getUserRecordById(callerId);
+      if (userRec?.username) {
+        resolvedUsername = userRec.username;
+      }
+    }
+
+    const { category, area, description, images } = req.body ?? {};
+    const safeCategory =
+      typeof category === 'string' && BUG_REPORT_CATEGORIES.has(category.trim())
+        ? category.trim()
+        : 'outro';
+    const safeArea = typeof area === 'string' ? area.trim().slice(0, 80) : '';
+    const safeDescription = typeof description === 'string' ? description.trim() : '';
+
+    if (safeDescription.length < 8) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Descreva o problema com pelo menos 8 caracteres.',
+      });
+    }
+    if (safeDescription.length > 3000) {
+      return res.status(400).json({
+        ok: false,
+        error: 'A descrição pode ter no máximo 3000 caracteres.',
+      });
+    }
+
+    const imageCheck = normalizeBugReportImages(images);
+    if (!imageCheck.ok) {
+      return res.status(400).json({ ok: false, error: imageCheck.error });
+    }
+
+    const report = {
+      id: `bug-${crypto.randomUUID()}`,
+      userId: callerId || null,
+      username: resolvedUsername,
+      category: safeCategory,
+      area: safeArea,
+      description: safeDescription,
+      images: imageCheck.images,
+      status: 'recebido',
+      createdAt: new Date().toISOString(),
+    };
+
+    if (shouldUsePool()) {
+      await pool.query(
+        `INSERT INTO gls_bug_reports (id, user_id, username, category, area, description, images, status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+        [
+          report.id,
+          report.userId,
+          report.username,
+          report.category,
+          report.area,
+          report.description,
+          JSON.stringify(report.images),
+          report.status,
+          report.createdAt,
+        ]
+      );
+      return res.status(201).json({ ok: true, report: toPublicBugReport(report) });
+    }
+
+    if (!DATABASE_URL && !FORCE_DB_UNAVAILABLE) {
+      const db = loadLocalDatabase();
+      const prev = Array.isArray(db.bugReports) ? db.bugReports : [];
+      db.bugReports = [report, ...prev].slice(0, 200);
+      saveLocalDatabase(db);
+      return res.status(201).json({ ok: true, report: toPublicBugReport(report) });
+    }
+
+    memoryBugReports.unshift(report);
+    if (memoryBugReports.length > 100) memoryBugReports.length = 100;
+    return res.status(201).json({ ok: true, report: toPublicBugReport(report) });
+  } catch (err) {
+    return handleDbRouteError(
+      err,
+      res,
+      'Não foi possível registrar o relato.',
+      'Erro em POST /api/bug-reports:'
+    );
+  }
 });
 
 app.all('/api/*', (_req, res) => {

@@ -293,11 +293,7 @@ export const FriendlyBattleOverlay: React.FC = () => {
       {!activeArena && !isDockHiddenRoute && (
         <div className="fixed bottom-[4.6rem] right-3 lg:bottom-0 lg:right-4 z-40 flex flex-col items-end">
           <div
-            className={`overflow-hidden bg-[#11151B] border border-[#28313C] border-t-2 border-t-[#38C8E8] shadow-2xl transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-sm lg:rounded-b-none lg:border-b-0 ${
-              isDockOpen
-                ? 'w-[calc(100vw-1.5rem)] sm:w-[400px]'
-                : 'w-[264px] sm:w-80'
-            }`}
+            className="w-[calc(100vw-1.5rem)] sm:w-[360px] overflow-hidden bg-[#11151B] border border-[#28313C] border-t-2 border-t-[#38C8E8] shadow-2xl transition-shadow duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-sm lg:rounded-b-none lg:border-b-0"
           >
             <div className="h-[2px] w-full gls-rainbow-line opacity-80" />
             {/* Barra superior destacada (sempre visível para abrir/recolher) */}

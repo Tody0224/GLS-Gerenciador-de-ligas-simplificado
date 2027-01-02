@@ -305,11 +305,16 @@ export const useTournamentsStore = create<TournamentsState>()(
         const fetchStartEpoch = syncMutationEpoch;
         set({ isSyncing: true });
         try {
-          const viewerUserId = useAuthStore.getState().session?.userId;
+          const authSession = useAuthStore.getState().session;
+          const viewerUserId = authSession?.userId;
+          const token = authSession?.token;
           const query = viewerUserId
             ? `?viewerUserId=${encodeURIComponent(viewerUserId)}`
             : '';
-          const res = await fetch(`/api/tournaments${query}`, { cache: 'no-store' });
+          const res = await fetch(`/api/tournaments${query}`, {
+            cache: 'no-store',
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
@@ -1210,7 +1215,10 @@ export const useTournamentsStore = create<TournamentsState>()(
         try {
           const response = await fetch(`/api/tournaments/${tournamentId}/start-draft`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+            },
             body: JSON.stringify({
               organizerUserId: session.userId,
               eligiblePokemonIds: allowedPokemonIds,
@@ -1258,7 +1266,10 @@ export const useTournamentsStore = create<TournamentsState>()(
         try {
           const response = await fetch(`/api/tournaments/${tournamentId}/draft-pick`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+            },
             body: JSON.stringify({ userId: session.userId, pokemonId }),
           });
           const data = (await response.json()) as {

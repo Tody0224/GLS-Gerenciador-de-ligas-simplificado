@@ -47,6 +47,11 @@ const AmigosPage = lazy(() =>
 const PvEPage = lazy(() =>
   import('../features/pve/PvEPage').then(({ PvEPage }) => ({ default: PvEPage }))
 );
+const BugReportsPage = lazy(() =>
+  import('../features/bugs/BugReportsPage').then(({ BugReportsPage }) => ({
+    default: BugReportsPage,
+  }))
+);
 
 const PageSuspense: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Suspense fallback={<LoadingSkeleton variant="page" />}>
@@ -182,6 +187,14 @@ export const AppRouter: React.FC = () => {
                   <AmigosPage />
                 </PageSuspense>
               </DatabaseFeatureGate>
+            }
+          />
+          <Route
+            path="/bugs"
+            element={
+              <PageSuspense>
+                <BugReportsPage />
+              </PageSuspense>
             }
           />
         </Route>

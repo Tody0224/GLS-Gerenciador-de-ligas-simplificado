@@ -110,7 +110,11 @@ describe('account data API', () => {
     };
     const url = `${baseUrl}/api/tournaments/${tournament.id}`;
     const put = await fetch(url, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${owner.token}`,
+      },
       body: JSON.stringify({ tournament }),
     });
     expect(put.status).toBe(200);
@@ -156,6 +160,15 @@ describe('account data API', () => {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tournament }),
+    })).status).toBe(401);
+
+    expect((await fetch(url, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${owner.token}`,
+      },
+      body: JSON.stringify({ tournament }),
     })).status).toBe(200);
 
     expect((await fetch(url, { method: 'DELETE' })).status).toBe(401);
@@ -173,7 +186,10 @@ describe('account data API', () => {
 
     expect((await fetch(url, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${owner.token}`,
+      },
       body: JSON.stringify({ tournament }),
     })).status).toBe(410);
 
@@ -183,7 +199,10 @@ describe('account data API', () => {
 
     expect((await fetch(restartedUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${owner.token}`,
+      },
       body: JSON.stringify({ tournament }),
     })).status).toBe(410);
 

@@ -16,6 +16,7 @@ import {
   isMegaStoneCompatibleWithMember,
   isRareLegendaryLine,
   isRestrictedLegendaryLine,
+  pickRandomNature,
   pickRandomRegularAbilityForSpecies,
   resolveStageFromLine,
   resolveUniqueTeamBuilds,
@@ -566,6 +567,7 @@ export function resolveSpecialEventAction({
     const setIndex = Math.floor(rng() * 2);
     const stageObj = resolveStageFromLine(pickedLine, nextStageIndex, branchId);
     const randomAbility = pickRandomRegularAbilityForSpecies(stageObj.species, rng, format);
+    const randomNature = pickRandomNature(rng);
 
     const usedItemsAfterSwap = getOwnedItemIdSet(
       { ...run, party: run.party.filter((_, i) => i !== idx) },
@@ -582,6 +584,7 @@ export function resolveSpecialEventAction({
       setIndex,
       customItem: giftItem,
       customAbility: randomAbility,
+      customNature: randomNature,
       levelOffset: Number(outgoing.levelOffset) || 0,
       battlesWon: 0,
     };
